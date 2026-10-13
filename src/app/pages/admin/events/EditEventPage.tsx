@@ -259,16 +259,18 @@ export function EditEventPage() {
 
 	/**
 	 * Handle BCE date input change
-	 * Only allows negative numbers (digits with optional minus sign)
+	 * Accepts positive or negative numbers, but always stores as negative (abs(x) * -1)
 	 */
 	const handleDateBCEChange = (e: React.ChangeEvent<HTMLInputElement>) => {
 		const rawValue = e.target.value;
 		// Only allow digits and optional leading minus sign
 		const sanitized = rawValue.replace(/[^\d-]/g, '');
-		// Ensure it's a valid negative number or empty
+		// Ensure it's a valid number or empty
 		const finalValue = sanitized === '-' ? '' : sanitized;
 		
-		const numericValue = finalValue === '' ? 0 : parseInt(finalValue, 10);
+		// Always store as negative: abs(x) * -1
+		// User can type positive or negative, but we store as negative internally
+		const numericValue = finalValue === '' ? 0 : Math.abs(parseInt(finalValue, 10)) * -1;
 		
 		// Update local state immediately for responsiveness
 		setEvent(prev => prev ? { ...prev, dateBCE: numericValue } : null);
@@ -601,7 +603,7 @@ export function EditEventPage() {
 						{event.dateBCE && (
 
 							<div className="flex-1">
-							<Label className="text-sm font-normal text-muted-foreground">BCE (positive integer)</Label>
+							<Label className="text-sm font-normal text-muted-foreground">BCE (integer)</Label>
 							<Input
 								type="text"
 								value={event.dateBCE && event.dateBCE !== 0 ? String(event.dateBCE) : ''}
