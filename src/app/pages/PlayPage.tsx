@@ -102,7 +102,7 @@ export function PlayPage() {
 				if (data.state?.incorrectCardStack?.length > 0) {
 					data.state.incorrectCardStack = await Promise.all(
 						data.state.incorrectCardStack.map(async (cardOrId) => {
-							console.log('transform cardOrId', typeof cardOrId, cardOrId)
+							// console.log('transform cardOrId', typeof cardOrId, cardOrId)
 							if (typeof cardOrId === 'string') {
 								return await getEventById(cardOrId);
 							} else if (cardOrId.title) {
@@ -216,7 +216,11 @@ export function PlayPage() {
 	const guideClass = `guide-${guideLevel}`;
 
 	// no more cards left to draw. we will disable the button (permanently) and revise the verbiage.
-	const drawStackEmpty = ! drawnCard && (!gameState?.remainingEventCount || gameState.remainingEventCount <= 0);
+	// memoize --- const drawStackEmpty = ! drawnCard && (!gameState?.remainingEventCount || gameState.remainingEventCount <= 0);
+	const drawStackEmpty = useMemo(() =>
+		!drawnCard && (!gameState?.remainingEventCount || gameState.remainingEventCount <= 0),
+		[drawnCard, gameState?.remainingEventCount]
+	);
 
 	const handleToggleAll = () => {
 		// Set the global override
@@ -251,9 +255,9 @@ export function PlayPage() {
 		return ret
 	}
 
-	const checkForGameEnd = () => {
+	const checkForGameEnd = (currentGameState: GameState, currentDrawnCard: Event | null) => {
+		console.log('checkForGameEnd()', currentGameState, currentDrawnCard)
 		setGameState(prevGameState => {
-			console.log('checkForGameEnd()', prevGameState?.state.state, userSession)
 			if( ! prevGameState) return prevGameState;
 
 			// obv if the game state is already complete, we do nothing.
@@ -273,24 +277,27 @@ export function PlayPage() {
 			let newVictor = '';
 			let newGameEndDescription = '';
 
+			console.log('currentGameState.remainingEventCount', currentGameState.remainingEventCount)
 			
 			// now, based on type of game and number of players....
-			if (gameState.gameMode === 'collaborative') {
+			if (currentGameState.gameMode === 'collaborative') {
 
 				// maybe when the player surrenders, it marks something in the gamestate and then calls me so that I can handle it.
 				if(playerSurrendered) {
+					console.log('surrendered.')
 					// set game state to complete
 					newGameState = 'complete'
 					// set victor to empty string
 					newVictor = ''
 					// set gameEndDescription: `PLAYER NAME made too many mistakes`
 					newGameEndDescription = `${userSession.username} gave up!`
-
+					
 					
 					// console.log('check against strike limit')
 					// Check for DEFEAT: Too many strikes in the incorrect stack
 					// console.log (getStrikeCount(), gameState.settings.strikeLimit)
-				} else if (getStrikeCount() >= prevGameState.settings.strikeLimit) {
+				} else if (getStrikeCount() >= currentGameState.settings.strikeLimit) {
+					console.log('too many strikes.')
 					// set game state to complete
 					newGameState = 'complete'
 					// set victor to empty string
@@ -301,18 +308,21 @@ export function PlayPage() {
 					
 					// Check if timeline has reached target score (for collaborative mode)
 					// console.log('check agains targetScore')
-				} else if (prevGameState.state.timelineCollaborative.length >= prevGameState.settings.targetScore) {
+				} else if (currentGameState.state.timelineCollaborative.length >= currentGameState.settings.targetScore) {
+					console.log('acheived target score.')
 					// set game state to complete
 					newGameState = 'complete'
 					// set victor to playerID
 					newVictor = userSession._id
 					// set gameEndDescription: `PLAYER NAME successfully arranged ${prevGameState.settings.targetScore} events in their timeline!`
-					newGameEndDescription = `${userSession.username} successfully arranged ${prevGameState.settings.targetScore} events in their timeline!`
+					newGameEndDescription = `${userSession.username} successfully arranged ${currentGameState.settings.targetScore} events in their timeline!`
 					
 					
-					// console.log('check agains empty draw stack')
-					// Check for DEFEAT: no cards left in draw stack
-				} else if (drawStackEmpty) {
+				// console.log('check agains empty draw stack')
+				// Check for DEFEAT: no cards left in draw stack
+				// can't use "non-reactive constant"} else if (drawStackEmpty) {
+				} else if (!currentDrawnCard && (!currentGameState.remainingEventCount || currentGameState.remainingEventCount <= 0)) {
+					console.log('exhausted alotted events.')
 					// set game state to complete
 					newGameState = 'complete'
 					// set victor to playerID
@@ -380,7 +390,7 @@ export function PlayPage() {
 
 	useEffect(() => {
     if (playerSurrendered) {
-        checkForGameEnd();
+			checkForGameEnd(gameState, drawnCard);
     }
 	}, [playerSurrendered, checkForGameEnd]);
 
@@ -672,21 +682,21 @@ export function PlayPage() {
 		// Store the drawn card ID before clearing it, so we can use it below
 		const drawnCardId = drawnCard._id;
 
-		// Update the timeline immediately with the new event ID
-		// This ensures the UI updates right away, before the API call
-		setGameState({
-			...gameState,                         // Copy all top-level properties
+		// make our own gameState to set with setGameState but also to pass along to other fnctions so that they aren't out of date.
+		const newGameState = {
+			...gameState,
 			state: {
-				...gameState.state,                 // Copy all state properties
+				...gameState.state,
 				timelineCollaborative: [...gameState.state.timelineCollaborative, drawnCardId]
 			}
-		});
+		};
 
+		setGameState(newGameState);
 		setDrawnCard(null);
 		setIsPaused(false);
 		setNewlyPlacedId(drawnCardId);
 		setTimeout(() => setNewlyPlacedId(null), 6000);
-		checkForGameEnd()
+		checkForGameEnd(newGameState, null);
 
 		// Report the successful move to the server
 		const response = await reportMove(drawnCardId, true);
@@ -728,19 +738,21 @@ export function PlayPage() {
 			drawnCard.strikes = [strike];
 		}
 
-		setGameState({
+		const newGameState = {
 			...gameState,
 			state: {
 				...gameState.state,
 				incorrectCardStack: [...gameState.state.incorrectCardStack, drawnCard]
 			}
-		});
+		};
+
+		setGameState(newGameState)
 
 		setDrawnCard(null);
 		setIsPaused(false);
 		setNewlyIncorrectId(drawnCardId);
 		setTimeout(() => setNewlyIncorrectId(null), 6000);
-		checkForGameEnd();
+		checkForGameEnd(newGameState, null);
 
 		// Report the incorrect move to the server
 		reportMove(drawnCardId, false, a, b);
