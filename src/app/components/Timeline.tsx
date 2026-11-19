@@ -40,7 +40,7 @@ function PlacementOption({ spliceStartIndex, before, after, drawnCard, onPlace, 
 			<Button
 				variant={drawnCard ? "secondary" : "outline"}
 				size="lg"
-				className={`w-full justify-start transition-none ${drawnCard ? `opacity-100 cursor-pointer ${guideClass}` : "opacity-20 pointer-events-none text-muted-foreground/50"}`}
+				className={`w-full justify-start transition-none ${drawnCard ? `opacity-100 cursor-pointer ${guideClass} bg-sky-500/50` : "opacity-20 pointer-events-none text-muted-foreground/50"}`}
 				data-splicestartindex={spliceStartIndex}
 				onClick={() => onPlace({ a, b, aDisplay, bDisplay})}
 				tabIndex={drawnCard ? 0 : -1}
@@ -211,17 +211,21 @@ export function Timeline({ events: eventIds, gameId, drawnCard, handleCorrectMov
 
 	let correctPosition = -9 // known wrong. valid values are 0 and up
 	if(drawnCard) {
-		// console.log('events[0].date', events[0].date)
-		// console.log('events[events.length - 1].date', events[events.length - 1].date, events.length - 1)
+		console.log('-----------------------')
+		console.log('events[0].date', events[0].dateBCE, events[0].date)
+		console.log(`events[${events.length - 1}].date`, events[events.length - 1].dateBCE, events[events.length - 1].date)
+		console.log('drawnCard:', drawnCard.dateBCE, drawnCard.date)
 		// which is the correct position?
 		if(drawnCard.dateBCE) {
 			// BCE
-			// console.log('drawnCard.dateBCE must be BCE', drawnCard.date)
 			// todo - dates BCE can still have months/days stored in an arbitrary year in the event.date.
+			console.log('considering dateBCE')
 			if(! events[0].dateBCE || drawnCard.dateBCE < events[0].dateBCE) {
 				correctPosition = 0
+				console.log('dateBCE zero shortcut')
 			} else if(events[events.length - 1].dateBCE && drawnCard.dateBCE > events[events.length - 1].dateBCE) {
 				correctPosition = events.length
+				console.log('dateBCE last shortcut')
 			} else {
 				events.forEach((event, index) => {
 					if(correctPosition === -9) { // still not set
@@ -230,16 +234,18 @@ export function Timeline({ events: eventIds, gameId, drawnCard, handleCorrectMov
 							correctPosition = index
 						}
 					}
-
+					
 				})
 			}
 		} else {
 			// CE
-			// console.log('drawnCard.date must be CE', drawnCard.date)
+			console.log('considering date CE')
 			if(events[0].date && drawnCard.date < events[0].date) {
 				correctPosition = 0
+				console.log('date zero shortcut')
 			} else if(events[events.length - 1].date && drawnCard.date > events[events.length - 1].date) {
 				correctPosition = events.length
+				console.log('date last shortcut')
 			} else {
 				events.forEach((event, index) => {
 					if(correctPosition === -9) { // still not set
@@ -254,7 +260,7 @@ export function Timeline({ events: eventIds, gameId, drawnCard, handleCorrectMov
 				}
 			}
 		}
-		// console.log('correctPosition', correctPosition)
+		console.log('correctPosition', correctPosition)
 	}
 
 	const onPlace = drawnCard? handleIncorrectMove : doNotDoAnything;
