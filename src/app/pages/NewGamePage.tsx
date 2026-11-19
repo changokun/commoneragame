@@ -470,7 +470,7 @@ export function NewGamePage() {
 
 					// console.log('formDataformDataformDataformData', formData.filterTags)
 					// console.log('tagstagstgas', tags)
-					console.log('formData', formData)
+					// console.log('formData', formData)
 
 	return (
 		<TooltipProvider>

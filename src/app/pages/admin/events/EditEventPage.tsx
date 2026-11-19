@@ -543,7 +543,7 @@ export function EditEventPage() {
 		return <div className="p-8">Event not found</div>;
 	}
 
-	console.log('event needed', event)
+	// console.log('event needed', event)
 
 	return (
 		<div className="max-w-2xl mx-auto p-2 space-y-6 relative">
