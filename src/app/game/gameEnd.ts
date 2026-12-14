@@ -1,0 +1,113 @@
+/**
+ * Game-end rules: has the game been won or lost?
+ *
+ * WHY THIS IS A PLAIN MODULE AND NOT PART OF <PlayPage>:
+ * PlayPage owns the React state (useState) and the API calls. The DECISION
+ * of whether the game is over is pure logic: give it the facts, get an
+ * answer back. Keeping it here means tests can check every rule (surrender,
+ * strikes, target score, empty deck) by calling one function, with no
+ * rendering, no network and no hooks.
+ *
+ * This file was moved out of PlayPage.tsx without changing behaviour.
+ */
+
+import { Event, GameState } from "../types";
+
+/**
+ * Count every strike currently in play.
+ *
+ * Strikes are stored on the cards: each card in the incorrect stack carries
+ * the strikes it earned, and so does a card that was redrawn from that stack
+ * and is now in the player's hand.
+ *
+ * @param incorrectCardStack - Cards that were placed wrongly (state.incorrectCardStack)
+ * @param drawnCard - The card in the player's hand, if any
+ * @returns The total number of strikes
+ */
+export function countStrikes(incorrectCardStack: any[], drawnCard: Event | null): number {
+	// Add up the strikes on every card in the incorrect stack
+	let total = incorrectCardStack.reduce((count: number, card: any) => {
+		return count + (card.strikes ? card.strikes.length : 0);
+	}, 0);
+	// Plus any strikes on the card currently drawn
+	if (drawnCard && drawnCard.strikes) {
+		total += drawnCard.strikes.length;
+	}
+	return total;
+}
+
+/**
+ * The outcome when a game ends.
+ * `victor` is the winning player's id, or '' for a loss.
+ * `description` is the sentence shown on the end screen.
+ */
+export interface GameEndResult {
+	state: "complete";
+	victor: string;
+	description: string;
+}
+
+/**
+ * Everything the game-end rules need to know.
+ * Passing one object (instead of five positional arguments) keeps call
+ * sites readable and makes it hard to mix up the order.
+ */
+export interface GameEndInput {
+	/** The game state after the latest move */
+	gameState: GameState;
+	/** The card in the player's hand after the latest move, if any */
+	drawnCard: Event | null;
+	/** Total strikes, usually from countStrikes() */
+	strikeCount: number;
+	/** True once the player has confirmed they give up */
+	playerSurrendered: boolean;
+	/** The player at this device, used for the victor id and end-screen text */
+	player: { _id: string; username: string };
+}
+
+/**
+ * Decide whether the game has just ended, and how.
+ *
+ * Only collaborative games are handled so far. The rules are checked in
+ * this order, and the first one that applies wins:
+ *   1. The player surrendered: loss.
+ *   2. Strikes reached the strike limit: loss.
+ *   3. The timeline reached the target score: win.
+ *   4. No card in hand and nothing left to draw: counted as a win
+ *      (victor is the player).
+ *
+ * @param input - See GameEndInput
+ * @returns The result if the game is over, or null if play continues
+ */
+export function getGameEndResult(input: GameEndInput): GameEndResult | null {
+	const { gameState, drawnCard, strikeCount, playerSurrendered, player } = input;
+
+	if (gameState.gameMode !== "collaborative") {
+		console.warn("not yet developed for competetive play.");
+		return null;
+	}
+
+	if (playerSurrendered) {
+		return { state: "complete", victor: "", description: `${player.username} gave up!` };
+	}
+
+	if (strikeCount >= gameState.settings.strikeLimit) {
+		return { state: "complete", victor: "", description: `${player.username} made too many mistakes` };
+	}
+
+	if (gameState.state.timelineCollaborative.length >= gameState.settings.targetScore) {
+		return {
+			state: "complete",
+			victor: player._id,
+			description: `${player.username} successfully arranged ${gameState.settings.targetScore} events in their timeline!`,
+		};
+	}
+
+	// "can't use non-reactive constant" drawStackEmpty from PlayPage here,
+	// so the same check is repeated with the values passed in.
+	if (!drawnCard && (!gameState.remainingEventCount || gameState.remainingEventCount <= 0)) {
+		return { state: "complete", victor: player._id, description: `The entire draw pile was exhausted!` };
+	}
+
+	return null;
+}

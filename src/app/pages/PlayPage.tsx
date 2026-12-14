@@ -25,6 +25,7 @@ import { DrawPanelHorizontal } from "../components/DrawPanelHorizontal";
 import { DrawPanelVertical } from "../components/DrawPanelVertical";
 import { getToken, getPlayerId, ensureAuth } from "../services/auth";
 import { getApiUrl } from "../config";
+import { countStrikes, getGameEndResult } from "../game/gameEnd";
 
 export function PlayPage() {
 	const { gameId: urlGameId } = useParams();
@@ -237,23 +238,16 @@ export function PlayPage() {
 	};
 	
 
+	// Total strikes, using the gameState and drawnCard of THIS render.
+	// It is a function, not a plain const, on purpose: handleIncorrectMove adds
+	// a strike to drawnCard (by mutating it) and only then checks for game end,
+	// so the count has to be taken at call time to include that new strike.
+	// The counting rule itself is a plain function in ../game/gameEnd.ts.
 	const getStrikeCount = (): number => {
 		if (!gameState) {
-			// console.warn(`getStrikeCount() short circuit no gameState`)
 			return 0;
 		}
-		// get the lengths of all the card strikes
-		let ret = gameState.state.incorrectCardStack.reduce((count: number, card: any) => {
-			return count + (card.strikes ? card.strikes.length : 0);
-		}, 0);
-		// then we must also add any strikes in the drawnCard card.
-		// console.log('getStrikeCount thinks this is drawnCard', drawnCard)
-		if(drawnCard && drawnCard.strikes) {
-			ret += drawnCard.strikes.length;
-		}
-
-		// console.log(`getStrikeCount() says`, ret, typeof ret)
-		return ret
+		return countStrikes(gameState.state.incorrectCardStack, drawnCard);
 	}
 
 	const checkForGameEnd = (currentGameState: GameState, currentDrawnCard: Event | null) => {
@@ -274,115 +268,67 @@ export function PlayPage() {
 				return prevGameState;
 			}
 
-			let newGameState = '';
-			let newVictor = '';
-			let newGameEndDescription = '';
-
 			console.log('currentGameState.remainingEventCount', currentGameState.remainingEventCount)
-			
-			// now, based on type of game and number of players....
-			if (currentGameState.gameMode === 'collaborative') {
 
-				// maybe when the player surrenders, it marks something in the gamestate and then calls me so that I can handle it.
-				if(playerSurrendered) {
-					console.log('surrendered.')
-					// set game state to complete
-					newGameState = 'complete'
-					// set victor to empty string
-					newVictor = ''
-					// set gameEndDescription: `PLAYER NAME made too many mistakes`
-					newGameEndDescription = `${userSession.username} gave up!`
-					
-					
-					// console.log('check against strike limit')
-					// Check for DEFEAT: Too many strikes in the incorrect stack
-					// console.log (getStrikeCount(), gameState.settings.strikeLimit)
-				} else if (getStrikeCount() >= currentGameState.settings.strikeLimit) {
-					console.log('too many strikes.')
-					// set game state to complete
-					newGameState = 'complete'
-					// set victor to empty string
-					newVictor = ''
-					// set gameEndDescription: `PLAYER NAME made too many mistakes`
-					newGameEndDescription = `${userSession.username} made too many mistakes`
-					
-					
-					// Check if timeline has reached target score (for collaborative mode)
-					// console.log('check agains targetScore')
-				} else if (currentGameState.state.timelineCollaborative.length >= currentGameState.settings.targetScore) {
-					console.log('acheived target score.')
-					// set game state to complete
-					newGameState = 'complete'
-					// set victor to playerID
-					newVictor = userSession._id
-					// set gameEndDescription: `PLAYER NAME successfully arranged ${prevGameState.settings.targetScore} events in their timeline!`
-					newGameEndDescription = `${userSession.username} successfully arranged ${currentGameState.settings.targetScore} events in their timeline!`
-					
-					
-				// console.log('check agains empty draw stack')
-				// Check for DEFEAT: no cards left in draw stack
-				// can't use "non-reactive constant"} else if (drawStackEmpty) {
-				} else if (!currentDrawnCard && (!currentGameState.remainingEventCount || currentGameState.remainingEventCount <= 0)) {
-					console.log('exhausted alotted events.')
-					// set game state to complete
-					newGameState = 'complete'
-					// set victor to playerID
-					newVictor = userSession._id
-					// set gameEndDescription: 'The entire draw pile was exhausted!'
-					newGameEndDescription = `The entire draw pile was exhausted!`
-				}
+			// The rules (surrender, strikes, target score, empty deck) live in
+			// ../game/gameEnd.ts as a plain function. This component only applies
+			// the answer: update React state and tell the API.
+			// Note: strikeCount comes from this render's gameState/drawnCard (see
+			// getStrikeCount), while the other rules use currentGameState.
+			const result = getGameEndResult({
+				gameState: currentGameState,
+				drawnCard: currentDrawnCard,
+				strikeCount: getStrikeCount(),
+				playerSurrendered,
+				player: userSession,
+			});
 
+			if (result) {
+				console.log('game over:', result.description);
 
-				if(newGameState || newVictor) {
-					// also update the api (asynchronous)
-					(async () => {
-						try {
-							const apiUrl = getApiUrl();
-							console.log('updating EOGame state with API')
-							const response = await fetch(`${apiUrl}/games/${gameId}/state`, {
-								method: 'POST',
-								headers: {
-									'Content-Type': 'application/json',
-									'Authorization': `Bearer ${getToken()}`,
-								},
-								body: JSON.stringify({
-									state: newGameState,
-									victor: newVictor
-								})
-							});
-							// console.log('game state update response', response)
-							// Expect 204 No Content response - no response body to parse
-							if (response.status !== 204) {
-								console.error('Unexpected response status:', response.status);
-							}
-						} catch (error) {
-							console.error('Failed to report game state to API:', error);
+				// Tell the API the game is over. This runs in the background
+				// (fire-and-forget): the UI updates right away, without waiting.
+				(async () => {
+					try {
+						const apiUrl = getApiUrl();
+						console.log('updating EOGame state with API')
+						const response = await fetch(`${apiUrl}/games/${gameId}/state`, {
+							method: 'POST',
+							headers: {
+								'Content-Type': 'application/json',
+								'Authorization': `Bearer ${getToken()}`,
+							},
+							body: JSON.stringify({
+								state: result.state,
+								victor: result.victor
+							})
+						});
+						// Expect 204 No Content response - no response body to parse
+						if (response.status !== 204) {
+							console.error('Unexpected response status:', response.status);
 						}
-					})();
-					
+					} catch (error) {
+						console.error('Failed to report game state to API:', error);
+					}
+				})();
 
-
-					return {
-						...prevGameState,
-						state: {
-							...prevGameState.state,
-							state: newGameState,
-							victor: newVictor
-						},
-						viewData: {
-							...prevGameState.viewData,
-							gameEndDescription: newGameEndDescription
-						}
-					};
-
-				} else {
-					console.log('nop! not end of game')
-				}
-				
-				
-			} else {
-				console.warn('not yet developed for competetive play.')
+				// Returning a new object from the setGameState updater is what
+				// makes React re-render with the game marked complete.
+				return {
+					...prevGameState,
+					state: {
+						...prevGameState.state,
+						state: result.state,
+						victor: result.victor
+					},
+					viewData: {
+						...prevGameState.viewData,
+						gameEndDescription: result.description
+					}
+				};
 			}
+
+			console.log('nop! not end of game')
 			
 			return prevGameState;
 		})

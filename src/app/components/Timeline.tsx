@@ -6,6 +6,7 @@ import { formatEventDateForComparison, formatEventDateForDisplay } from "../util
 import { EventCard } from "./EventCard";
 import { Event, GameState } from "../types";
 import { getApiUrl } from "../config";
+import { findCorrectPosition, sortEventsByDate } from "../game/placement";
 
 // interface TimelineCardProps {
 //   event: any;
@@ -73,24 +74,6 @@ interface PlacementOptionProps {
 	drawnCard: any;
   onPlace: (placement: { a: string; b: string }) => void; 
 	guideClass: string;
-}
-
-function sortEventsByDate(events: Event[]): Event[] {
-  return events.sort((a, b) => {
-		if(a.dateBCE && b.dateBCE) {
-			// todo still ignoring months/days
-			if(a.dateBCE < b.dateBCE) return -1;
-			if(a.dateBCE > b.dateBCE) return 1;
-			return 0;
-		} else if(a.dateBCE && ! b.dateBCE) {
-			return -1
-		} else if(!a.dateBCE && b.dateBCE) {
-			return 1
-		}
-		if(a.date < b.date) return -1;
-		if(a.date > b.date) return 1;
-		return 0;
-  });
 }
 
 function doNotDoAnything() {
@@ -210,58 +193,12 @@ export function Timeline({ events: eventIds, gameId, drawnCard, handleCorrectMov
     );
   }
 
-	let correctPosition = -9 // known wrong. valid values are 0 and up
-	if(drawnCard) {
-		console.log('-----------------------')
-		console.log('events[0].date', events[0].dateBCE, events[0].date)
-		console.log(`events[${events.length - 1}].date`, events[events.length - 1].dateBCE, events[events.length - 1].date)
-		console.log('drawnCard:', drawnCard.dateBCE, drawnCard.date)
-		// which is the correct position?
-		if(drawnCard.dateBCE) {
-			// BCE
-			// todo - dates BCE can still have months/days stored in an arbitrary year in the event.date.
-			console.log('considering dateBCE')
-			if(! events[0].dateBCE || drawnCard.dateBCE < events[0].dateBCE) {
-				correctPosition = 0
-				console.log('dateBCE zero shortcut')
-			} else if(events[events.length - 1].dateBCE && drawnCard.dateBCE > events[events.length - 1].dateBCE) {
-				correctPosition = events.length
-				console.log('dateBCE last shortcut')
-			} else {
-				events.forEach((event, index) => {
-					if(correctPosition === -9) { // still not set
-						// console.log('index', index, event.dateBCE)
-						if( ! event.dateBCE || event.dateBCE > drawnCard.dateBCE) {
-							correctPosition = index
-						}
-					}
-					
-				})
-			}
-		} else {
-			// CE
-			console.log('considering date CE')
-			if(events[0].date && drawnCard.date < events[0].date) {
-				correctPosition = 0
-				console.log('date zero shortcut')
-			} else if(events[events.length - 1].date && drawnCard.date > events[events.length - 1].date) {
-				correctPosition = events.length
-				console.log('date last shortcut')
-			} else {
-				events.forEach((event, index) => {
-					if(correctPosition === -9) { // still not set
-						// console.log('index', index, event.date)
-						if(event.date && event.date > drawnCard.date) {
-							correctPosition = index
-						}
-					}
-				})
-				if(correctPosition === -9) {
-					console.log('correctPosition?????', correctPosition, 'drawnCard.date', drawnCard.date)
-				}
-			}
-		}
-		console.log('correctPosition', correctPosition)
+	// Which "Place here" gap is the right one for the drawn card?
+	// The rule lives in ../game/placement.ts as a plain function, so it can be
+	// tested without rendering this component. null when no card is drawn.
+	const correctPosition: number | null = drawnCard ? findCorrectPosition(events, drawnCard) : null;
+	if (drawnCard) {
+		console.log('correctPosition', correctPosition, 'drawnCard:', drawnCard.dateBCE, drawnCard.date);
 	}
 
 	const onPlace = drawnCard? handleIncorrectMove : doNotDoAnything;
