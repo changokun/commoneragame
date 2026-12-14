@@ -3,6 +3,7 @@ import { Button } from "../../../components/ui/button";
 import { Loader2, Heart, Flag, MessageSquare, ChevronUp, ChevronDown, Download, Upload } from "lucide-react";
 import { Event, Feedback } from "../../../types";
 import { formatEventDateForDisplay } from "../../../utils";
+import { chronologicalSortKey } from "../../../game/placement";
 import { adminFetch } from "../../../services/adminAuth";
 import { DIFFICULTY_LABELS, STATUS_LABELS } from "../../../constants";
 
@@ -286,19 +287,12 @@ export function EventsPage() {
   const getSortValue = useCallback((event: Event): number | Date | null => {
     switch (sortBy) {
       case 'date':
-				if( ! event.dateSortIndex) {
-					if (typeof event.dateBCE === 'number' && event.dateBCE < 0) {
-						// dateBCE is negative: -500 = 500 BCE, -1000 = 1000 BCE
-						// Multiply by large factor to ensure BCE dates sort before CE dates
-						// More negative dateBCE = earlier date = more negative result
-						event.dateSortIndex = event.dateBCE * 10_000_000_000_000;
-					} else if (event.date) {
-						console.log(event.date, typeof event.date)
-						event.dateSortIndex = new Date(event.date).getTime();
-					} else {
-						event.dateSortIndex = Infinity; // No date - sort last
-					}
-					console.log('event.dateSortIndex', event.dateSortIndex)
+				// Cache the key on the event so sorting large lists stays fast.
+				// chronologicalSortKey keeps every BCE event before year 1 CE.
+				// (The old key, dateBCE * 10^13 ms, put 1-6 BCE among CE events:
+				// 5 BCE sorted like 385 CE.)
+				if (event.dateSortIndex === undefined) {
+					event.dateSortIndex = chronologicalSortKey(event);
 				}
 
 				return event.dateSortIndex;

@@ -11,6 +11,7 @@ import { TagPicker, DatePicker, TimePicker } from 'rsuite';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../../components/ui/select";
 import { adminFetch } from "../../../services/adminAuth";
 import { DIFFICULTY_LABELS, STATUS_LABELS } from "../../../constants";
+import { wallClockToPickerDate, pickerDateToWallClock, formatEventDateLabel } from "../../../eventDates";
 
 
 interface TagOption {
@@ -87,7 +88,10 @@ export function EditEventPage() {
 		description: string;
 		tags: string[];
 		datePrecision: string;
-		date: Date | null;  // Changed from string
+		// The API's wall-clock ISO string, kept as a string on purpose:
+		// turning it into a Date would shift it by the browser's timezone.
+		// It is converted only at the picker (see ../../../eventDates.ts).
+		date: string | null;
 		dateBCE: number;
 		difficulty: number;
 		status: string;
@@ -120,11 +124,8 @@ export function EditEventPage() {
 				}
 				let data = await response.json();
 
-				data.event.date = data.event.date ? new Date(data.event.date) : null;
-				console.log('aha?', typeof new Date(data.event.date))
-				console.log('data.event.date', typeof data.event.date, data.event.date)
-
-				console.log('response with Date obj', data)
+				// Leave data.event.date as the API's string (see originalValues above)
+				console.log('event from API', data)
 
 				data.event.feedbacks = data.feedbacks; // the api/db treats them as separate elements, but on this side, i'm putting feedbacks as a subobject.
 				
@@ -141,7 +142,7 @@ export function EditEventPage() {
 					description: data.event.description || '',
 					tags: normalizedTags,
 					datePrecision: data.event.datePrecision || 'year',
-					date: data.event.date || '',
+					date: data.event.date || null,
 					dateBCE: data.event.dateBCE || 0,
 					difficulty: data.event.difficulty || 3,
 					status: data.event.status || '',
@@ -201,10 +202,6 @@ export function EditEventPage() {
 			}
 			
 			// Update original values and event state on success
-			// but first, if it is the date, parse to a date obj
-			if(field === 'date' && value) {
-				value = new Date(value)
-			}
 			setOriginalValues(prev => ({ ...prev, [field]: value }));
 			setEvent(prev => ({ ...prev!, [field]: value }));
 			setSaveStatus(prev => ({ ...prev, [field]: 'success' }));
@@ -249,11 +246,14 @@ export function EditEventPage() {
 	};
 
 	/**
-	 * Handle date picker change - called when user selects a date
+	 * Handle date picker change - called when user selects a date or time.
+	 * The picker returns a Date in the browser's timezone; convert it back to
+	 * the API's wall-clock string so the numbers the admin picked are the
+	 * numbers stored, wherever the admin is.
 	 */
 	const handleDateChange = (newDate: Date | null) => {
 		if (newDate) {
-			saveField('date', newDate); // Store full Date with time
+			saveField('date', pickerDateToWallClock(newDate));
 		}
 	};
 
@@ -371,34 +371,6 @@ export function EditEventPage() {
 		} catch {
 			// If date parsing fails, return the raw string
 			return isoString;
-		}
-	};
-
-	const formatDateLabel = (dateObj: Date | null, datePrecision: string): string => {
-		if (!dateObj) return 'CE';
-
-		switch (datePrecision) {
-			case 'exact':
-			case 'minute':
-				return dateObj.toLocaleString('en-US', {
-					year: 'numeric', month: 'long', day: 'numeric',
-					hour: '2-digit', minute: '2-digit'
-				});
-			case 'hour':
-				return dateObj.toLocaleString('en-US', {
-					year: 'numeric', month: 'long', day: 'numeric',
-					hour: '2-digit'
-				});
-			case 'day':
-				return dateObj.toLocaleDateString('en-US', {
-					year: 'numeric', month: 'long', day: 'numeric'
-				});
-			case 'month':
-				return dateObj.toLocaleDateString('en-US', {
-					year: 'numeric', month: 'long'
-				});
-			default: // year, decade, century, millennium, million-years
-				return String(dateObj.getFullYear());
 		}
 	};
 
@@ -600,7 +572,10 @@ export function EditEventPage() {
 					<Label>Date</Label>
 					<div className="flex items-center gap-4">
 						{/* BCE Date Input - left side, digits only (negative numbers) */}
-						{event.dateBCE && (
+						{/* Shown for events that are BCE (as saved), so the input stays on screen
+						    while its value is cleared and retyped. `? :` instead of `&&`,
+						    because `0 && ...` renders a literal "0" in React. */}
+						{originalValues.dateBCE ? (
 
 							<div className="flex-1">
 							<Label className="text-sm font-normal text-muted-foreground">BCE (integer)</Label>
@@ -613,23 +588,26 @@ export function EditEventPage() {
 								className="mt-1"
 								/>
 							</div>
-						)}
+						) : null}
 						
 						{/* CE Date Picker - right side, calendar picker */}
 						<div className="flex-1">
 						<Label className="text-sm font-normal text-muted-foreground">
-							{event.date ? formatDateLabel(event.date, event.datePrecision) : 'CE'}
+							{/* formatEventDateLabel prints the stored wall-clock parts in UTC, so the
+							    label never shifts with the admin's timezone. BCE events show their
+							    dateBCE year instead of the meaningless year inside `date`. */}
+							{event.date ? formatEventDateLabel(event.date, event.datePrecision, event.dateBCE) : 'CE'}
 						</Label>
 							{['hour', 'minute', 'exact'].includes(event.datePrecision) ? (
 								<div className="flex gap-2">
 									<DatePicker
-										value={event.date ? event.date : null}
+										value={event.date ? wallClockToPickerDate(event.date) : null}
 										onChange={handleDateChange}
 										format="yyyy-MM-dd"
 										className="mt-1"
 									/>
 									<TimePicker
-										value={event.date ? event.date : null}
+										value={event.date ? wallClockToPickerDate(event.date) : null}
 										onChange={handleDateChange}
 										format="HH:mm"
 										className="mt-1"
@@ -637,7 +615,7 @@ export function EditEventPage() {
 								</div>
 							) : (
 								<DatePicker
-									value={event.date ? event.date : null}
+									value={event.date ? wallClockToPickerDate(event.date) : null}
 									onChange={handleDateChange}
 									format="yyyy-MM-dd"
 									className="mt-1 w-full"
