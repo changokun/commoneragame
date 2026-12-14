@@ -42,11 +42,20 @@ The user is an experienced backend developer learning React. **Comment heavily**
 
 **Game flow** lives mostly in `src/app/pages/PlayPage.tsx` (large, owns all game state and handlers) and `src/app/components/Timeline.tsx`:
 - `GameState` (`src/app/types.ts`) mirrors the API's `/games/:id` response. `state.timelineCollaborative` holds the placed event IDs, `state.incorrectCardStack` holds misses, `state.limbo` holds the drawn but not yet placed card.
-- Draw: `GET /games/{id}/draw` (or `/draw/{eventId}` to redraw from the incorrect stack). Placement correctness is decided **client-side** in `Timeline`'s `PlacementOption` by comparing dates, then reported via `/games/{id}/player/{playerId}` with a success flag and the bounding range.
-- End conditions are checked client-side (target score reached, strike limit hit, deck empty), then pushed to `/games/{id}/state`. Surrender: `/games/{id}/surrender`.
+- Draw: `GET /games/{id}/draw` (or `/draw/{eventId}` to redraw from the incorrect stack). Placement correctness is decided **client-side** by `findCorrectPosition()` in `src/app/game/placement.ts`, which `Timeline` calls to pick the correct `PlacementOption`. The result is then reported via `/games/{id}/player/{playerId}` with a success flag and the bounding range.
+- End conditions are checked client-side by `getGameEndResult()` and `countStrikes()` in `src/app/game/gameEnd.ts` (surrender, strike limit, target score, deck empty, in that order). `PlayPage.checkForGameEnd` applies the result and pushes it to `/games/{id}/state`. Surrender: `/games/{id}/surrender`.
+- `src/app/game/` holds game rules as plain functions with no React, so they can be unit-tested directly. Put new rule logic there, not in components.
+- The API is expected never to give one game two events in the same year, so each drawn card has exactly one correct gap.
 - Tutorial "guide" highlighting: `guideLevel = max(0, 7 - timeline length)` produces CSS classes `guide-0`..`guide-5` (styled in `src/styles/index.css`), which are passed down to `Timeline`, `DrawPanel*`, and `EventCard`.
 
-**Dates**: `Event.dateBCE` is a negative integer year for BCE events; otherwise `Event.date` is used. Always go through `formatEventDateForComparison` / `formatEventDateForDisplay` in `src/app/utils.ts` (years below -9999 display as "N years ago").
+**Dates**:
+- CE events have only `date`. BCE events always have `dateBCE`, a negative year (`-44` = 44 BCE; there is no year 0).
+- A BCE event recent enough to have a known month or day *also* has `date`, but **the year inside it is meaningless and must be ignored**. Never compare a BCE event's `date` with a CE event's `date`.
+- The API sends `date` as an ISO string ending in `Z` that holds the event's own wall-clock time, so read it with UTC getters (`getUTCFullYear()`). Local getters shift the year by the player's timezone.
+- Years go through `formatEventDateForComparison` / `formatEventDateForDisplay` in `src/app/utils.ts` (years below -9999 display as "N years ago"). Ordering goes through `src/app/game/placement.ts`.
+- Admin date pickers (rsuite) work in the browser's timezone. Convert at the picker with `wallClockToPickerDate` / `pickerDateToWallClock`, and label dates with `formatEventDateLabel`, all in `src/app/eventDates.ts`. Keep `date` as the API string everywhere else. Feedback `createdAt` timestamps are real moments in time and can be shown in local time.
+- Single-value date sorting (e.g. the admin events list) uses `chronologicalSortKey` in `src/app/game/placement.ts`.
+- `datePrecision` is the range historians agree on. It isn't used yet, and is the start of future overlap/leeway rules.
 
 **Game creation**: `NewGamePage` loads presets and tags from the API and keeps a live count of matching events; `services/game.ts` `createSimpleGame()` is the quick-start path ("Show me how to play") using `SIMPLE_GAME_SETTINGS`.
 
