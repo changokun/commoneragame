@@ -1,0 +1,61 @@
+# Continuous Integration for Common Era Game
+#
+# Runs on every pull request and on every push to main. It answers two
+# questions: do the tests pass, and does the production build still succeed?
+# The build catches problems the tests don't cover, like a broken import in a
+# page that has no tests.
+#
+# Cost: standard GitHub-hosted runners are free for public repositories.
+
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Least privilege: this workflow only needs to read the code.
+permissions:
+  contents: read
+
+# If you push again to the same PR while a run is in progress, cancel the
+# older run. Only the newest commit's result matters.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v5
+
+      # Node 22 matches local development. `cache: npm` reuses downloaded
+      # packages between runs, keyed on package-lock.json.
+      - name: Set up Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      # `npm ci` installs exactly what package-lock.json says. Unlike
+      # `npm install`, it never rewrites the lockfile, and it fails if the
+      # lockfile and package.json disagree.
+      - name: Install dependencies
+        run: npm ci
+
+      # `vitest run` runs once and exits. Plain `npm test` would start watch
+      # mode and never finish. src/test/setup.ts provides a test API URL.
+      - name: Run tests
+        run: npx vitest run
+
+      # vite.config.ts refuses to build without VITE_API_URL (see
+      # src/app/config.ts). The bundle is thrown away after this check, so a
+      # placeholder URL is enough. It is set as an env var so no .env is needed.
+      - name: Build
+        run: npm run build
+        env:
+          VITE_API_URL: https://ci.invalid/common-era
