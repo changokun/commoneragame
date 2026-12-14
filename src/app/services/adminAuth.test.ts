@@ -3,10 +3,14 @@
  * 
  * This file tests:
  * - Admin token management (get, set, clear)
- * - Admin user management
  * - Admin status checking via API
  * - Admin login/logout
  * - Authenticated fetch helper
+ *
+ * NOTE: Admin *user* data is no longer stored in the browser (commit eb1ef46,
+ * "remove unused adminUser info"). Only the JWT is kept, under 'CE-Admin-Token'.
+ * Several tests below assert that the old 'CE-Admin-User' key is NOT written,
+ * so the old behaviour cannot creep back in unnoticed.
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -14,7 +18,6 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 // Import everything we need to test
 import {
   getAdminToken,
-  getAdminUser,
   hasAdminToken,
   setAdminAuth,
   clearAdminAuth,
@@ -89,37 +92,6 @@ describe('adminAuth.ts - Admin Authentication Service', () => {
   });
 
   // ========================================================================
-  // getAdminUser Tests
-  // ========================================================================
-  describe('getAdminUser', () => {
-    it('returns null when no admin user exists in localStorage', () => {
-      const result = getAdminUser();
-      expect(result).toBeNull();
-      expect(mockLocalStorage.getItem).toHaveBeenCalledWith('CE-Admin-User');
-    });
-
-    it('returns null when stored user JSON is invalid', () => {
-      mockLocalStorage.setItem('CE-Admin-User', 'invalid-json');
-      
-      const result = getAdminUser();
-      expect(result).toBeNull();
-      expect(mockLocalStorage.getItem).toHaveBeenCalledWith('CE-Admin-User');
-    });
-
-    it('returns parsed admin user when valid JSON exists', () => {
-      const testUser: AdminUser = {
-        _id: 'admin-123',
-        username: 'test-admin',
-      };
-      mockLocalStorage.setItem('CE-Admin-User', JSON.stringify(testUser));
-      
-      const result = getAdminUser();
-      expect(result).toEqual(testUser);
-      expect(mockLocalStorage.getItem).toHaveBeenCalledWith('CE-Admin-User');
-    });
-  });
-
-  // ========================================================================
   // hasAdminToken Tests
   // ========================================================================
   describe('hasAdminToken', () => {
@@ -149,7 +121,10 @@ describe('adminAuth.ts - Admin Authentication Service', () => {
   // setAdminAuth Tests
   // ========================================================================
   describe('setAdminAuth', () => {
-    it('stores both admin token and user in localStorage', () => {
+    // setAdminAuth still accepts a `user` argument (the signature was kept),
+    // but it now ignores it and stores only the token. We pass a user here to
+    // prove that it is NOT persisted.
+    it('stores only the admin token in localStorage', () => {
       const testToken = 'admin-jwt-token';
       const testUser: AdminUser = {
         _id: 'admin-456',
@@ -162,13 +137,13 @@ describe('adminAuth.ts - Admin Authentication Service', () => {
         'CE-Admin-Token',
         testToken
       );
-      expect(mockLocalStorage.setItem).toHaveBeenCalledWith(
-        'CE-Admin-User',
-        JSON.stringify(testUser)
-      );
+      // toHaveBeenCalledTimes(1): the token is the ONLY thing written.
+      // If someone re-adds user storage, this fails and points them here.
+      expect(mockLocalStorage.setItem).toHaveBeenCalledTimes(1);
+      expect(mockLocalStorage.getItem('CE-Admin-User')).toBeNull();
     });
 
-    it('overwrites existing values when called multiple times', () => {
+    it('overwrites the existing token when called multiple times', () => {
       const firstToken = 'first-token';
       const firstUser: AdminUser = { _id: '1', username: 'first' };
       const secondToken = 'second-token';
@@ -177,14 +152,9 @@ describe('adminAuth.ts - Admin Authentication Service', () => {
       setAdminAuth(firstToken, firstUser);
       setAdminAuth(secondToken, secondUser);
       
-      expect(mockLocalStorage.setItem).toHaveBeenCalledWith(
-        'CE-Admin-Token',
-        secondToken
-      );
-      expect(mockLocalStorage.setItem).toHaveBeenCalledWith(
-        'CE-Admin-User',
-        JSON.stringify(secondUser)
-      );
+      // Our mock localStorage keeps a real in-memory store, so reading the
+      // value back checks the end result, not just that setItem was called.
+      expect(mockLocalStorage.getItem('CE-Admin-Token')).toBe(secondToken);
     });
   });
 
@@ -192,21 +162,20 @@ describe('adminAuth.ts - Admin Authentication Service', () => {
   // clearAdminAuth Tests
   // ========================================================================
   describe('clearAdminAuth', () => {
-    it('removes both admin token and user from localStorage', () => {
+    it('removes the admin token from localStorage', () => {
       mockLocalStorage.setItem('CE-Admin-Token', 'some-token');
-      mockLocalStorage.setItem('CE-Admin-User', JSON.stringify({ _id: '1', username: 'test' }));
       
       clearAdminAuth();
       
       expect(mockLocalStorage.removeItem).toHaveBeenCalledWith('CE-Admin-Token');
-      expect(mockLocalStorage.removeItem).toHaveBeenCalledWith('CE-Admin-User');
+      expect(mockLocalStorage.getItem('CE-Admin-Token')).toBeNull();
     });
 
-    it('does not throw when items do not exist', () => {
+    it('does not throw when the token does not exist', () => {
+      // removeItem on a missing key is a no-op in real browsers too.
       expect(() => clearAdminAuth()).not.toThrow();
       
       expect(mockLocalStorage.removeItem).toHaveBeenCalledWith('CE-Admin-Token');
-      expect(mockLocalStorage.removeItem).toHaveBeenCalledWith('CE-Admin-User');
     });
   });
 
@@ -370,7 +339,6 @@ describe('adminAuth.ts - Admin Authentication Service', () => {
     it('returns false and clears auth on 401 Unauthorized', async () => {
       const testToken = 'expired-token';
       mockLocalStorage.setItem('CE-Admin-Token', testToken);
-      mockLocalStorage.setItem('CE-Admin-User', JSON.stringify({ _id: '1', username: 'test' }));
       
       const mockResponse = {
         ok: false,
@@ -382,15 +350,15 @@ describe('adminAuth.ts - Admin Authentication Service', () => {
       const result = await checkAdminStatus();
       
       expect(result).toBe(false);
-      // Verify clearAdminAuth was called by checking localStorage.removeItem
+      // Verify clearAdminAuth ran: the stale token must be gone, so the next
+      // page load doesn't keep sending a token the server already rejected.
       expect(mockLocalStorage.removeItem).toHaveBeenCalledWith('CE-Admin-Token');
-      expect(mockLocalStorage.removeItem).toHaveBeenCalledWith('CE-Admin-User');
+      expect(mockLocalStorage.getItem('CE-Admin-Token')).toBeNull();
     });
 
     it('returns false and clears auth on 403 Forbidden', async () => {
       const testToken = 'invalid-token';
       mockLocalStorage.setItem('CE-Admin-Token', testToken);
-      mockLocalStorage.setItem('CE-Admin-User', JSON.stringify({ _id: '1', username: 'test' }));
       
       const mockResponse = {
         ok: false,
@@ -403,7 +371,7 @@ describe('adminAuth.ts - Admin Authentication Service', () => {
       
       expect(result).toBe(false);
       expect(mockLocalStorage.removeItem).toHaveBeenCalledWith('CE-Admin-Token');
-      expect(mockLocalStorage.removeItem).toHaveBeenCalledWith('CE-Admin-User');
+      expect(mockLocalStorage.getItem('CE-Admin-Token')).toBeNull();
     });
 
     it('throws error on other failed responses', async () => {
@@ -477,7 +445,10 @@ describe('adminAuth.ts - Admin Authentication Service', () => {
       );
     });
 
-    it('stores token and user on successful login', async () => {
+    // loginAdmin used to store the user and return it. Now it stores only the
+    // token and resolves to undefined (AdminLoginPage just awaits it and
+    // ignores the result), so that is what we check.
+    it('stores only the token on successful login', async () => {
       const mockResponse = {
         ok: true,
         json: async () => ({
@@ -489,15 +460,13 @@ describe('adminAuth.ts - Admin Authentication Service', () => {
       
       const result = await loginAdmin(mockUsername, mockPassword);
       
-      expect(result).toEqual({ _id: 'admin-123', username: 'admin' });
+      expect(result).toBeUndefined();
       expect(mockLocalStorage.setItem).toHaveBeenCalledWith(
         'CE-Admin-Token',
         'new-admin-token'
       );
-      expect(mockLocalStorage.setItem).toHaveBeenCalledWith(
-        'CE-Admin-User',
-        JSON.stringify({ _id: 'admin-123', username: 'admin' })
-      );
+      // The `user` in the server response is deliberately not persisted.
+      expect(mockLocalStorage.getItem('CE-Admin-User')).toBeNull();
     });
 
     it('throws error on failed login', async () => {
@@ -551,7 +520,6 @@ describe('adminAuth.ts - Admin Authentication Service', () => {
       // Since logoutAdmin just calls clearAdminAuth, we can verify
       // by checking that localStorage.removeItem was called
       expect(mockLocalStorage.removeItem).toHaveBeenCalledWith('CE-Admin-Token');
-      expect(mockLocalStorage.removeItem).toHaveBeenCalledWith('CE-Admin-User');
     });
 
     it('does not throw when called', () => {
