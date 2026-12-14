@@ -5,6 +5,7 @@
 
 import { getToken, ensureAuth } from "./auth";
 import { GAMES_CREATED_COUNT_KEY } from "../constants";
+import { getApiUrl } from "../config";
 
 /**
  * Default settings for a simple/beginner game
@@ -27,17 +28,16 @@ export const SIMPLE_GAME_SETTINGS = {
  * Creates a new game with beginner-friendly default settings
  * This is used for the "Show me how to play" quick start option
  * 
- * @param apiUrl - The API base URL (defaults to env variable)
  * @returns Promise resolving to the created game data with _id
  * @throws Error if game creation fails
  */
-export async function createSimpleGame(apiUrl?: string) {
+export async function createSimpleGame() {
 	// Ensure we have authentication credentials (get or create anonymous token)
 	const playerId = await ensureAuth();
 
 	// todo revise the SIMPLE_GAME_SETTINGS into something appropriate for the user's expected education: based on language, and possibly ip
 
-	const baseUrl = apiUrl || import.meta.env.VITE_API_URL || 'https://game-phase.sarumino.com/common-era';
+	const baseUrl = getApiUrl();
 
 	const response = await fetch(`${baseUrl}/games`, {
 		method: "POST",

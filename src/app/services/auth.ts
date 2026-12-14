@@ -10,6 +10,8 @@
  * The token and playerId are stored in localStorage to persist across page refreshes.
  */
 
+import { getApiUrl } from '../config';
+
 const TOKEN_KEY = 'CE-JWT';
 const PLAYER_ID_KEY = 'CE-PlayerId';
 
@@ -73,7 +75,8 @@ export const ensureAuth = async (): Promise<string> => {
   }
 
   // No existing credentials - get anonymous token
-  const apiUrl = import.meta.env.VITE_API_URL || 'https://game-phase.sarumino.com/common-era';
+  // getApiUrl() throws if VITE_API_URL is missing (see src/app/config.ts)
+  const apiUrl = getApiUrl();
   
   const response = await fetch(`${apiUrl}/auth/anonymous`, {
     method: 'POST',

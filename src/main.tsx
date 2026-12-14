@@ -1,9 +1,29 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './app/App';
+import { getApiUrl } from './app/config';
 import './styles/index.css';
 
-createRoot(document.getElementById('root')!).render(
+const rootElement = document.getElementById('root')!;
+
+// Fail fast on missing configuration.
+// We check BEFORE mounting React so a misconfigured build shows one clear
+// message at startup, instead of rendering normally and then failing on the
+// first API call mid-game. Plain DOM is used on purpose: if config is broken
+// we don't want to depend on any of the app's components to report it.
+try {
+  getApiUrl();
+} catch (error) {
+  const pre = document.createElement('pre');
+  pre.style.cssText = 'padding:2rem;white-space:pre-wrap;font-family:monospace;color:#b91c1c';
+  // textContent (not innerHTML) so the message is never interpreted as HTML
+  pre.textContent = `Configuration error:\n\n${(error as Error).message}`;
+  rootElement.replaceChildren(pre);
+  // Re-throw so the error also appears in the browser console and stops this script
+  throw error;
+}
+
+createRoot(rootElement).render(
   <StrictMode>
     <App />
   </StrictMode>

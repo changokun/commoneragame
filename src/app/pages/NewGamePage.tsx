@@ -15,6 +15,7 @@ import { createSimpleGame, incrementGamesCreatedCount } from "../services/game";
 import { GAMES_CREATED_COUNT_KEY, CURRENT_GAME_KEY, DIFFICULTY_LABELS } from "../constants";
 import { ResumeGameButton } from "../components/ResumeGameButton";
 import { Preset } from "../types";
+import { getApiUrl } from "../config";
 
 
 type GameMode = "competitive" | "collaborative" | null;
@@ -153,7 +154,7 @@ export function NewGamePage() {
 		const fetchPresets = async () => {
 			try {
 				setIsLoadingPresets(true)
-				const apiUrl = import.meta.env.VITE_API_URL || 'https://game-phase.sarumino.com/common-era';
+				const apiUrl = getApiUrl();
 				const response = await fetch(`${apiUrl}/presets`);
 				const data = await response.json();
 				// if upThrough is empty, that means up thru today, so fill that in live now for best win
@@ -218,7 +219,7 @@ export function NewGamePage() {
 	useEffect(() => {
 		const fetchTags = async () => {
 			try {
-				const apiUrl = import.meta.env.VITE_API_URL || 'https://game-phase.sarumino.com/common-era';
+				const apiUrl = getApiUrl();
 
 				// Fetch top-level tags
 				const response = await fetch(`${apiUrl}/tags`);
@@ -312,7 +313,7 @@ export function NewGamePage() {
 		const fetchAvailableEvents = async () => {
 			setIsFetchingEvents(true);
 			try {
-				const apiUrl = import.meta.env.VITE_API_URL || 'https://game-phase.sarumino.com/common-era';
+				const apiUrl = getApiUrl();
 
 				const response = await fetch(`${apiUrl}/stack`, {
 					method: "POST",
@@ -403,7 +404,7 @@ export function NewGamePage() {
 			// Ensure we have authentication credentials (get or create anonymous token)
 			const playerId = await ensureAuth();
 
-			const apiUrl = import.meta.env.VITE_API_URL || 'https://game-phase.sarumino.com/common-era';
+			const apiUrl = getApiUrl();
 
 			const playerNames = formData.playerType === "justMe"
 				? []

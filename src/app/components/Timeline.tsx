@@ -5,6 +5,7 @@ import { EVENT_CACHE_KEY_PREFIX } from "../constants";
 import { formatEventDateForComparison, formatEventDateForDisplay } from "../utils";
 import { EventCard } from "./EventCard";
 import { Event, GameState } from "../types";
+import { getApiUrl } from "../config";
 
 // interface TimelineCardProps {
 //   event: any;
@@ -134,7 +135,7 @@ export function Timeline({ events: eventIds, gameId, drawnCard, handleCorrectMov
       if (missingIds.length > 0) {
         try {
 					// i think this was disabled in the api... because not sure if used.
-          const apiUrl = import.meta.env.VITE_API_URL || 'https://game-phase.sarumino.com/common-era';
+          const apiUrl = getApiUrl();
           const idsParam = missingIds.join(",");
           const response = await fetch(`${apiUrl}/events?ids=${idsParam}`);
           const data = await response.json();

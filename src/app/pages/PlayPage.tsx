@@ -24,6 +24,7 @@ import { EventCard } from "../components/EventCard";
 import { DrawPanelHorizontal } from "../components/DrawPanelHorizontal";
 import { DrawPanelVertical } from "../components/DrawPanelVertical";
 import { getToken, getPlayerId, ensureAuth } from "../services/auth";
+import { getApiUrl } from "../config";
 
 export function PlayPage() {
 	const { gameId: urlGameId } = useParams();
@@ -94,7 +95,7 @@ export function PlayPage() {
 		const fetchGameState = async (id: string) => {
 			try {
 				console.log('GETTING GAME STATE FROM API')
-				const apiUrl = import.meta.env.VITE_API_URL || 'https://game-phase.sarumino.com/common-era';
+				const apiUrl = getApiUrl();
 				const response = await fetch(`${apiUrl}/games/${id}`);
 				const data = await response.json();
 
@@ -336,7 +337,7 @@ export function PlayPage() {
 					// also update the api (asynchronous)
 					(async () => {
 						try {
-							const apiUrl = import.meta.env.VITE_API_URL || 'https://game-phase.sarumino.com/common-era';
+							const apiUrl = getApiUrl();
 							console.log('updating EOGame state with API')
 							const response = await fetch(`${apiUrl}/games/${gameId}/state`, {
 								method: 'POST',
@@ -447,7 +448,7 @@ export function PlayPage() {
 
 		// Fetch missing events from API
 		try {
-			const apiUrl = import.meta.env.VITE_API_URL || 'https://game-phase.sarumino.com/common-era';
+			const apiUrl = getApiUrl();
 			const idsParam = missingIds.join(",");
 			// disabled in api?
 			console.log('LOADING ONE OR MORE EVENTS FROM THE API', idsParam);
@@ -539,7 +540,7 @@ export function PlayPage() {
 
 		try {
 			console.log('DRAWING ONE EVENT FROM API')
-			const apiUrl = import.meta.env.VITE_API_URL || 'https://game-phase.sarumino.com/common-era';
+			const apiUrl = getApiUrl();
 			const response = await fetch(`${apiUrl}/games/${gameId}/draw`);
 			let data = await response.json();
 			console.log('response', response, 'data', data, typeof data)
@@ -655,7 +656,7 @@ export function PlayPage() {
 		if (!gameState || !userSession) return null;
 
 		try {
-			const apiUrl = import.meta.env.VITE_API_URL || 'https://game-phase.sarumino.com/common-era';
+			const apiUrl = getApiUrl();
 
 			// Use the userSession._id to identify the user making the move
 			// This ensures the correct player is credited with the move
@@ -785,7 +786,7 @@ export function PlayPage() {
 			setDrawnCard(card);
 
 			// console.log('POSTING TO UDPATE RE_DRAWN CARD. NO DATA, JUST THE ID ON THE URL', card._id)
-			const apiUrl = import.meta.env.VITE_API_URL || 'https://game-phase.sarumino.com/common-era';
+			const apiUrl = getApiUrl();
 			const response = await fetch(`${apiUrl}/games/${gameId}/draw/${card._id}`, {
 				method: 'POST'
 			});
