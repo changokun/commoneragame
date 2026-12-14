@@ -112,8 +112,12 @@ export interface Event {
   _id: string;
   title: string;
   name?: string;          // Alternative to title
-  date: Date;
-  dateBCE: number;           // negative integer for a year.
+  // Wall-clock ISO string from the API, e.g. "1260-05-05T00:00:00.000Z" (a
+  // string at runtime, not a Date). CE events always have it. BCE events may
+  // have it for month/day/time, but then its YEAR is meaningless: use dateBCE.
+  // Read it with UTC getters, or via src/app/utils.ts / src/app/eventDates.ts.
+  date?: string;
+  dateBCE: number;           // negative integer year for BCE events: -44 = 44 BCE (no year 0)
 	datePrecision: "minute" | "hour" | "day" | "month" | "year" | "decade" | "century" | "millennium" | "million-years" | "exact",
   description?: string;   // Detailed description of the event
   strikes?: object[];     // Array of {player IDs & the date ranges} who got this wrong
