@@ -8,6 +8,7 @@ import { ArrowLeft, Check, Loader2, X } from "lucide-react";
 import { TagPicker } from 'rsuite';
 // import 'rsuite/dist/rsuite.min.css';
 import { adminFetch } from "../../../services/adminAuth";
+import { getApiUrl } from "../../../config";
 
 
 
@@ -96,7 +97,7 @@ export function EditTagPage() {
 		setSaveStatus(prev => ({ ...prev, [field]: 'saving' }));
 		
 		try {
-			const apiUrl = import.meta.env.VITE_API_URL || 'https://game-phase.sarumino.com/common-era';
+			const apiUrl = getApiUrl();
 			// For parent field, send the parent ID or null
 			const payload: Record<string, any> = {};
 			if (field === 'parent') {

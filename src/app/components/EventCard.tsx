@@ -4,6 +4,7 @@ import { Card } from "./ui/card";
 import { Skull, X, ChevronDown, Heart, Flag, MessageSquare, Loader2 } from "lucide-react";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { Event, GameState } from "../types";
+import { getApiUrl } from "../config";
 import { formatEventDateForDisplay } from "../utils";
 import { getToken } from "../services/auth";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./ui/dropdown-menu";
@@ -153,7 +154,7 @@ export function EventCard({
 	// Used by all three feedback actions (favorite, flag, comment)
 	// useCallback memoizes this so it doesn't recreate on every render
 	const submitFeedback = useCallback(async (type: 'favorite' | 'flag' | 'comment', text: string = '', reason?: string) => {
-		const apiUrl = import.meta.env.VITE_API_URL || 'https://game-phase.sarumino.com/common-era';
+		const apiUrl = getApiUrl();
 
 		const body: { type: string; text?: string; reason?: string } = { type };
 		if (text) body.text = text;

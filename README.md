@@ -42,7 +42,7 @@ npm run build
 
 ## Environment Variables
 
-- `VITE_API_URL` - Base URL for the game API backend
+- `VITE_API_URL` - **Required.** Base URL for the game API backend. There is no fallback: the dev server and build fail immediately if it is missing, and the app shows a configuration error instead of loading. Code reads it only through `getApiUrl()` in `src/app/config.ts`.
 
 ## Narrative Summary
 

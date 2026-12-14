@@ -10,6 +10,9 @@
  * Admin tokens are stored in localStorage to persist across page refreshes.
  */
 
+// Shared, validated API URL (throws if VITE_API_URL is missing)
+import { getApiUrl } from '../config';
+
 const ADMIN_TOKEN_KEY = 'CE-Admin-Token';
 
 /**
@@ -68,15 +71,6 @@ export const setAdminAuth = (token: string, user: AdminUser) => {
  */
 export const clearAdminAuth = () => {
   localStorage.removeItem(ADMIN_TOKEN_KEY);
-};
-
-/**
- * Get the API base URL from environment variables
- * Falls back to production URL if not configured
- * @returns The API base URL string
- */
-const getApiUrl = (): string => {
-  return import.meta.env.VITE_API_URL;
 };
 
 /**
