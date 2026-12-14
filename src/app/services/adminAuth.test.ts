@@ -25,7 +25,6 @@ import {
   loginAdmin,
   logoutAdmin,
   adminFetch,
-  AdminUser,
 } from './adminAuth';
 
 // Create a mock for localStorage
@@ -121,17 +120,11 @@ describe('adminAuth.ts - Admin Authentication Service', () => {
   // setAdminAuth Tests
   // ========================================================================
   describe('setAdminAuth', () => {
-    // setAdminAuth still accepts a `user` argument (the signature was kept),
-    // but it now ignores it and stores only the token. We pass a user here to
-    // prove that it is NOT persisted.
+    // setAdminAuth takes only the token: admin user data is no longer stored.
     it('stores only the admin token in localStorage', () => {
       const testToken = 'admin-jwt-token';
-      const testUser: AdminUser = {
-        _id: 'admin-456',
-        username: 'test-admin',
-      };
       
-      setAdminAuth(testToken, testUser);
+      setAdminAuth(testToken);
       
       expect(mockLocalStorage.setItem).toHaveBeenCalledWith(
         'CE-Admin-Token',
@@ -145,12 +138,10 @@ describe('adminAuth.ts - Admin Authentication Service', () => {
 
     it('overwrites the existing token when called multiple times', () => {
       const firstToken = 'first-token';
-      const firstUser: AdminUser = { _id: '1', username: 'first' };
       const secondToken = 'second-token';
-      const secondUser: AdminUser = { _id: '2', username: 'second' };
       
-      setAdminAuth(firstToken, firstUser);
-      setAdminAuth(secondToken, secondUser);
+      setAdminAuth(firstToken);
+      setAdminAuth(secondToken);
       
       // Our mock localStorage keeps a real in-memory store, so reading the
       // value back checks the end result, not just that setItem was called.

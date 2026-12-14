@@ -58,11 +58,13 @@ export const hasAdminToken = (): boolean => {
 };
 
 /**
- * Store both admin JWT token and user data in localStorage
+ * Store the admin JWT token in localStorage.
+ *
+ * Only the token is kept. The admin user object the server returns is not
+ * stored, because nothing in the app reads it (see commit eb1ef46).
  * @param token - The admin JWT token to store
- * @param user - The admin user data to store
  */
-export const setAdminAuth = (token: string, user: AdminUser) => {
+export const setAdminAuth = (token: string) => {
   localStorage.setItem(ADMIN_TOKEN_KEY, token);
 };
 
@@ -118,11 +120,11 @@ export const checkAdminStatus = async (): Promise<boolean> => {
 
 /**
  * Login as an admin user by POSTing credentials to /admin/login
- * On success, stores the admin token and user data
+ * On success, stores the admin token (the `user` in the response is ignored)
  * 
  * @param username - The admin username
  * @param password - The admin password
- * @returns Promise resolving to the admin user data on success
+ * @returns Promise that resolves (with no value) once the token is stored
  * @throws Error if login fails
  */
 export const loginAdmin = async (username: string, password: string) => {
