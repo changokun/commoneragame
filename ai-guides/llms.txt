@@ -1,0 +1,9 @@
+# Common Era
+
+> Common Era is a browser game: players place historical events, one card at a time, into a timeline in the right order. Players with an account can also suggest new events, and can let their AI assistant do the research and writing.
+
+The game itself is played in the browser and has no API meant for AI agents. What an AI assistant can do for a player is suggest events, with a personal API key the player makes on their account page.
+
+## For AI assistants
+
+- [Contributing events](/contribute.md): how to download the list of existing events, write new ones in the right format, and submit them with the player's API key.
