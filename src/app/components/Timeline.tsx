@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { Card } from "./ui/card";
 import { Button } from "./ui/button";
-import { EVENT_CACHE_KEY_PREFIX } from "../constants";
+import { readEventCache, cacheEvents } from "../services/storage";
 import { formatEventDateForComparison, formatEventDateForDisplay } from "../utils";
 import { EventCard } from "./EventCard";
 import { Event, GameState } from "../types";
@@ -132,11 +132,9 @@ export function Timeline({ events: eventIds, gameId, drawnCard, handleCorrectMov
     const loadEvents = async () => {
       setIsLoading(true);
       
-      // Build cache key using the shared constant from ../constants
-      const cacheKey = `${EVENT_CACHE_KEY_PREFIX}${gameId}`;
-      const cachedData: Record<string, any> = JSON.parse(
-        localStorage.getItem(cacheKey) || "{}"
-      );
+      // The per-game event cache shared with PlayPage (services/storage.ts).
+      // readEventCache never throws: a missing or unreadable cache is {}.
+      const cachedData: Record<string, any> = readEventCache(gameId);
 
       // Separate cached and missing event IDs
       const cachedEvents: any[] = [];
@@ -161,14 +159,8 @@ export function Timeline({ events: eventIds, gameId, drawnCard, handleCorrectMov
           const data = await response.json();
 
           if (response.ok && Array.isArray(data.events)) {
-            // Update cache with newly fetched events
-            const newCache: Record<string, any> = { ...cachedData };
-            for (const event of data.events) {
-              if (event._id) {
-                newCache[event._id] = event;
-              }
-            }
-            localStorage.setItem(cacheKey, JSON.stringify(newCache));
+            // Add the newly fetched events to the cache (and get the merged cache back)
+            const newCache: Record<string, any> = cacheEvents(gameId, data.events);
 
             // Merge fetched events with cached ones and sort by date
             const fetchedMap = new Map(data.events.map((e: any) => [e._id, e]));

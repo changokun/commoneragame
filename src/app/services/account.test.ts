@@ -1,0 +1,109 @@
+/**
+ * Tests for the account service (sign-in by emailed code).
+ * fetch is replaced with a fake that answers by URL, so no API is needed.
+ * Each test reloads the module (vi.resetModules) because it caches the
+ * stored account.
+ */
+import { describe, it, expect, beforeEach, vi } from "vitest";
+
+const API = "http://api.test";
+
+/** A fake fetch that answers each path with the given status and body. */
+function fakeApi(routes: Record<string, { status?: number; body: unknown }>) {
+	const fetchMock = vi.fn(async (url: string) => {
+		const path = url.replace(API, "");
+		const route = routes[path];
+		if (!route) throw new Error(`unexpected request ${path}`);
+		return new Response(JSON.stringify(route.body), { status: route.status ?? 200 });
+	});
+	vi.stubGlobal("fetch", fetchMock);
+	return fetchMock;
+}
+
+/** A fresh copy of the module, with empty storage. */
+async function load() {
+	vi.resetModules();
+	return import("./account");
+}
+
+const account = { _id: "p1", username: "Ada", email: "ada@example.com", emailVerified: true, contributorBlocked: false };
+
+describe("account service", () => {
+	beforeEach(() => {
+		localStorage.clear();
+		vi.stubEnv("VITE_API_URL", API);
+	});
+
+	it("signs an existing account in: stores its token, id and details", async () => {
+		fakeApi({ "/auth/verify": { body: { token: "T", account } } });
+		const { verifyCode, getStoredAccount } = await load();
+		const result = await verifyCode("ada@example.com", "ABCD-2345");
+		expect(result).toEqual({ kind: "signedIn", account });
+		expect(localStorage.getItem("CE-JWT")).toBe("T");
+		expect(localStorage.getItem("CE-PlayerId")).toBe("p1");
+		expect(getStoredAccount()?.username).toBe("Ada");
+	});
+
+	it("asks for a username for a new email, and stores nothing yet", async () => {
+		fakeApi({ "/auth/verify": { body: { needsUsername: true, signupToken: "S" } } });
+		const { verifyCode, getStoredAccount } = await load();
+		expect(await verifyCode("new@example.com", "ABCD-2345")).toEqual({ kind: "needsUsername", signupToken: "S" });
+		expect(getStoredAccount()).toBeNull();
+	});
+
+	it("claims the unfinished game after signing in", async () => {
+		localStorage.setItem("CE-currentGameId", "g1");
+		const fetchMock = fakeApi({
+			"/auth/signup": { status: 201, body: { token: "T", account } },
+			"/auth/claim-game": { body: { claimed: true } },
+		});
+		const { completeSignup } = await load();
+		await completeSignup("S", "Ada");
+		const claim = fetchMock.mock.calls.find(([url]) => String(url).endsWith("/auth/claim-game"));
+		expect(claim).toBeTruthy();
+		expect(JSON.parse(String(claim![1]!.body))).toEqual({ gameId: "g1" });
+		expect((claim![1]!.headers as Record<string, string>).Authorization).toBe("Bearer T");
+	});
+
+	it("turns an API refusal into an AccountError with the API's words", async () => {
+		fakeApi({ "/auth/verify": { status: 400, body: { message: "That code isn’t right.", attemptsLeft: 3 } } });
+		const { verifyCode, AccountError } = await load();
+		const err = await verifyCode("ada@example.com", "WRONG").catch((e) => e);
+		expect(err).toBeInstanceOf(AccountError);
+		expect(err.message).toBe("That code isn’t right.");
+		expect(err.attemptsLeft).toBe(3);
+	});
+
+	it("signs out: forgets the token and the account", async () => {
+		fakeApi({ "/auth/verify": { body: { token: "T", account } } });
+		const { verifyCode, signOut, getStoredAccount } = await load();
+		await verifyCode("ada@example.com", "ABCD-2345");
+		signOut();
+		expect(localStorage.getItem("CE-JWT")).toBeNull();
+		expect(getStoredAccount()).toBeNull();
+	});
+
+	it("ignores an account check that comes back after signing out", async () => {
+		fakeApi({ "/auth/verify": { body: { token: "T", account } } });
+		const { verifyCode, refreshAccount, signOut, getStoredAccount } = await load();
+		await verifyCode("ada@example.com", "ABCD-2345");
+		// /auth/me answers only after the player has signed out.
+		vi.stubGlobal("fetch", vi.fn(async () => {
+			signOut();
+			return new Response(JSON.stringify({ account }), { status: 200 });
+		}));
+		await refreshAccount();
+		expect(getStoredAccount()).toBeNull();
+	});
+
+	it("signs out when the API no longer accepts the token", async () => {
+		fakeApi({
+			"/auth/verify": { body: { token: "T", account } },
+			"/auth/me": { status: 401, body: { message: "Token expired" } },
+		});
+		const { verifyCode, refreshAccount, getStoredAccount } = await load();
+		await verifyCode("ada@example.com", "ABCD-2345");
+		expect(await refreshAccount()).toBeNull();
+		expect(getStoredAccount()).toBeNull();
+	});
+});

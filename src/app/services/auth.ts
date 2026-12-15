@@ -94,6 +94,118 @@ export const ensureAuth = async (): Promise<string> => {
   
   // Store the new credentials
   setAuth(data.token, data.playerId);
-  
+
   return data.playerId;
+};
+
+// ---------------------------------------------------------------------------
+// Replacing a rejected token
+// ---------------------------------------------------------------------------
+
+// Callbacks to run when the stored token is thrown away because the API
+// rejected it. account.ts registers one to forget the signed-in account, so
+// the UI never shows an account whose token no longer works. (A listener
+// instead of an import, because account.ts already imports this file.)
+const tokenRejectedListeners = new Set<() => void>();
+
+/**
+ * Run `listener` whenever playerFetch() discards a token the API rejected.
+ * @returns the unsubscribe function
+ */
+export const onTokenRejected = (listener: () => void): (() => void) => {
+  tokenRejectedListeners.add(listener);
+  return () => tokenRejectedListeners.delete(listener);
+};
+
+/** Discard the stored token because the API rejected it, and tell listeners. */
+const discardRejectedToken = () => {
+  console.warn('The API rejected the stored player token; getting a new one.');
+  clearAuth();
+  tokenRejectedListeners.forEach((listener) => listener());
+};
+
+// The one check per page load (see ensureVerifiedAuth). A module-level
+// promise, so every caller during a page load shares the same request.
+let verification: Promise<string> | null = null;
+
+/**
+ * Like ensureAuth(), but the first call in each page load also asks the API
+ * whether the stored token still works (GET /auth/me, which checks the
+ * token AND that its player still exists). A rejected token is replaced.
+ *
+ * Why: the player id decides whether the player is a player or a spectator
+ * in their own game. A token or player id left in localStorage from before
+ * a database reset or token expiry would make every game "Spectating" with
+ * no way to draw, because most game routes never look at the token.
+ *
+ * If the API can't be reached, the stored credentials are trusted (the
+ * check runs again on the next page load).
+ *
+ * @returns Promise resolving to the (possibly new) playerId
+ */
+export const ensureVerifiedAuth = (): Promise<string> => {
+  if (!verification) {
+    verification = (async () => {
+      const token = getToken();
+      if (token && getPlayerId()) {
+        try {
+          const response = await fetch(`${getApiUrl()}/auth/me`, {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          // Same guard as playerFetch: only discard the token that was checked
+          if (response.status === 401 && getToken() === token) discardRejectedToken();
+        } catch (error) {
+          console.warn('Could not check the stored player token; using it as is.', error);
+        }
+      }
+      return ensureAuth();
+    })();
+    // A failure (e.g. no anonymous token could be made) must not stick for
+    // the whole page load: forget it so the next call tries again.
+    verification.catch(() => {
+      verification = null;
+    });
+  }
+  return verification;
+};
+
+/**
+ * fetch() for player API calls: adds the player's bearer token and, if the
+ * API answers 401, replaces the token once and retries.
+ *
+ * Why: tokens live in localStorage, which outlives deploys, and the API's
+ * anonymous tokens expire after 7 days (or stop matching a player after a
+ * database reset). Before this, a rejected token stayed stored and every
+ * player call failed until the player cleared storage by hand.
+ *
+ * A signed-in player whose token is rejected is signed out (see
+ * onTokenRejected) and carries on as a new anonymous player.
+ *
+ * @param url - full API URL
+ * @param init - fetch options, or a function building them from the player
+ *   id, for a body that names the player (it's called again with the NEW id
+ *   on the retry)
+ * @returns the response (the retry's, if there was one)
+ */
+export const playerFetch = async (
+  url: string,
+  init: RequestInit | ((playerId: string) => RequestInit) = {},
+): Promise<Response> => {
+  // Build the request for the current credentials (creating them if needed).
+  const send = async () => {
+    const playerId = await ensureAuth();
+    const options = typeof init === 'function' ? init(playerId) : init;
+    const headers = new Headers(options.headers);
+    headers.set('Authorization', `Bearer ${getToken()}`);
+    return fetch(url, { ...options, headers });
+  };
+
+  const tokenUsed = getToken();
+  const response = await send();
+  if (response.status !== 401) return response;
+
+  // Only throw the token away if it's still the one that was rejected: another
+  // request (or tab) may have replaced it while this one was on its way.
+  if (getToken() === tokenUsed) discardRejectedToken();
+  return send();
 };

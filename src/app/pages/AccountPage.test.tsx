@@ -1,0 +1,49 @@
+/**
+ * Tests for the account page: who sees it, and where Sign out leads.
+ * The account comes from localStorage (as after a real sign-in); fetch is
+ * stubbed so the page's background account check does nothing.
+ */
+import { describe, it, expect, beforeEach, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router";
+
+const account = { _id: "p1", username: "Ada", email: "ada@example.com", emailVerified: true, contributorBlocked: false };
+
+/** A fresh page module (the account service caches what it read). */
+async function renderPage() {
+	vi.resetModules();
+	const { AccountPage } = await import("./AccountPage");
+	render(
+		<MemoryRouter initialEntries={["/account"]}>
+			<Routes>
+				<Route path="/account" element={<AccountPage />} />
+				<Route path="/sign-in" element={<p>Sign-in page</p>} />
+				<Route path="/" element={<p>Home page</p>} />
+			</Routes>
+		</MemoryRouter>,
+	);
+}
+
+describe("AccountPage", () => {
+	beforeEach(() => {
+		localStorage.clear();
+		vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ account }), { status: 200 })));
+	});
+
+	it("sends signed-out visitors to sign in", async () => {
+		await renderPage();
+		expect(await screen.findByText("Sign-in page")).toBeInTheDocument();
+	});
+
+	it("shows the account, and Sign out goes home (not to sign-in)", async () => {
+		localStorage.setItem("CE-JWT", "T");
+		localStorage.setItem("CE-PlayerId", "p1");
+		localStorage.setItem("CE-account", JSON.stringify(account));
+		await renderPage();
+		expect(screen.getByText("ada@example.com")).toBeInTheDocument();
+
+		fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+		expect(await screen.findByText("Home page")).toBeInTheDocument();
+		expect(localStorage.getItem("CE-account")).toBeNull();
+	});
+});

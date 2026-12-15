@@ -1,0 +1,216 @@
+/**
+ * Account Service: sign up and sign in with an emailed code (no passwords).
+ *
+ * The API side is game-phase-api `games/common-era/routes/accounts.js`:
+ *   1. requestCode(email)            -> the API emails a one-time code
+ *   2. verifyCode(email, code)       -> signs in an existing account, or
+ *                                       says a username is needed
+ *   3. completeSignup(token, name)   -> creates the account
+ *
+ * A signed-in player is just a player with a different token: the token and
+ * player id go in the same localStorage keys as the anonymous ones
+ * (see ./auth.ts), so every existing call keeps working. The account's
+ * public details (username, email) are kept in `CE-account` for the UI.
+ *
+ * Components read the account with useAccount(), which re-renders them on
+ * sign-in, rename and sign-out, in this tab or another one.
+ */
+
+import { useSyncExternalStore } from 'react';
+import { getApiUrl } from '../config';
+import { getSavedGameId } from './storage';
+import { clearAuth, getToken, onTokenRejected, setAuth } from './auth';
+
+const ACCOUNT_KEY = 'CE-account';
+
+/** What the game keeps about the signed-in account. */
+export interface Account {
+	_id: string;
+	username: string;
+	email: string;
+	emailVerified: boolean;
+	contributorBlocked: boolean;
+}
+
+/** The result of checking a code. */
+export type VerifyResult =
+	| { kind: 'signedIn'; account: Account }
+	| { kind: 'needsUsername'; signupToken: string };
+
+/**
+ * An error the API explained in words, safe to show the player as is.
+ * `attemptsLeft` comes with a wrong code.
+ */
+export class AccountError extends Error {
+	status: number;
+	attemptsLeft?: number;
+	constructor(message: string, status: number, attemptsLeft?: number) {
+		super(message);
+		this.name = 'AccountError';
+		this.status = status;
+		this.attemptsLeft = attemptsLeft;
+	}
+}
+
+/**
+ * POST JSON to the accounts API and return the parsed body.
+ * Throws AccountError with the API's own message on a 4xx/5xx.
+ */
+async function post<T>(path: string, body: unknown, withToken = false): Promise<T> {
+	const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+	const token = getToken();
+	if (withToken && token) headers.Authorization = `Bearer ${token}`;
+	const response = await fetch(`${getApiUrl()}${path}`, { method: 'POST', headers, body: JSON.stringify(body) });
+	return readResponse<T>(response);
+}
+
+/** Parse a response, turning API errors into AccountError. */
+async function readResponse<T>(response: Response): Promise<T> {
+	const data = await response.json().catch(() => ({}));
+	if (!response.ok) {
+		throw new AccountError(data.message || 'Something went wrong. Please try again.', response.status, data.attemptsLeft);
+	}
+	return data as T;
+}
+
+// The parsed account, kept so useSyncExternalStore gets the SAME object on
+// every read until something changes (a new object each time would make
+// React re-render forever). undefined = not read yet.
+let cache: Account | null | undefined;
+const listeners = new Set<() => void>();
+
+/** The signed-in account, or null for an anonymous player. */
+export function getStoredAccount(): Account | null {
+	if (cache === undefined) {
+		try {
+			const raw = localStorage.getItem(ACCOUNT_KEY);
+			cache = raw ? (JSON.parse(raw) as Account) : null;
+		} catch {
+			cache = null;
+		}
+	}
+	return cache;
+}
+
+/** Save (or forget, with null) the account and tell listening components. */
+function storeAccount(account: Account | null) {
+	if (account) localStorage.setItem(ACCOUNT_KEY, JSON.stringify(account));
+	else localStorage.removeItem(ACCOUNT_KEY);
+	cache = account;
+	listeners.forEach((listener) => listener());
+}
+
+// When a player API call finds the token rejected (expired, or the player is
+// gone), auth.ts discards it; forget the account with it, so the page never
+// shows an account the API no longer accepts. Registered once, at load.
+onTokenRejected(() => storeAccount(null));
+
+/**
+ * Register a callback for account changes; returns the unsubscribe function,
+ * the shape useSyncExternalStore expects. "storage" events bring changes
+ * from other tabs, so signing out in one tab signs out the others' UI.
+ */
+function subscribe(listener: () => void): () => void {
+	listeners.add(listener);
+	const onStorage = (e: StorageEvent) => {
+		if (e.key === ACCOUNT_KEY || e.key === null) {
+			cache = undefined;
+			listener();
+		}
+	};
+	window.addEventListener('storage', onStorage);
+	return () => {
+		listeners.delete(listener);
+		window.removeEventListener('storage', onStorage);
+	};
+}
+
+/**
+ * React hook: the signed-in account, or null. Components using it re-render
+ * when the player signs in, renames or signs out.
+ */
+export function useAccount(): Account | null {
+	return useSyncExternalStore(subscribe, getStoredAccount);
+}
+
+/**
+ * After signing in: switch to the account's token, then move an unfinished
+ * anonymous game to the account so its moves still count. Claiming is best
+ * effort: if it fails, the player can still start a new game.
+ */
+async function signedIn(token: string, account: Account) {
+	setAuth(token, account._id);
+	storeAccount(account);
+	const gameId = getSavedGameId();
+	if (gameId) {
+		await post('/auth/claim-game', { gameId }, true).catch((err) => console.warn('Could not keep the current game:', err));
+	}
+}
+
+/**
+ * Step 1: ask the API to email a code.
+ * @returns devCode only when the API runs in its local test mode
+ */
+export async function requestCode(email: string): Promise<{ devCode?: string }> {
+	return post('/auth/code', { email });
+}
+
+/** Step 2: check the code from the email. */
+export async function verifyCode(email: string, code: string): Promise<VerifyResult> {
+	const data = await post<{ token?: string; account?: Account; needsUsername?: boolean; signupToken?: string }>('/auth/verify', { email, code });
+	if (data.token && data.account) {
+		await signedIn(data.token, data.account);
+		return { kind: 'signedIn', account: data.account };
+	}
+	return { kind: 'needsUsername', signupToken: data.signupToken ?? '' };
+}
+
+/** Step 3, new players only: pick a username and create the account. */
+export async function completeSignup(signupToken: string, username: string): Promise<Account> {
+	const data = await post<{ token: string; account: Account }>('/auth/signup', { signupToken, username });
+	await signedIn(data.token, data.account);
+	return data.account;
+}
+
+/**
+ * Sign out: forget the account and its token. The next call to ensureAuth()
+ * gets a fresh anonymous token, as for a first visit.
+ */
+export function signOut() {
+	clearAuth();
+	storeAccount(null);
+}
+
+/** Change the signed-in account's username. */
+export async function renameAccount(username: string): Promise<Account> {
+	const response = await fetch(`${getApiUrl()}/auth/me`, {
+		method: 'PATCH',
+		headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
+		body: JSON.stringify({ username }),
+	});
+	const { account } = await readResponse<{ account: Account }>(response);
+	storeAccount(account);
+	return account;
+}
+
+/**
+ * Check the stored account with the API (for example when the account page
+ * opens). An expired or rejected token signs the player out, so the page
+ * never shows an account the API no longer accepts.
+ */
+export async function refreshAccount(): Promise<Account | null> {
+	const token = getToken();
+	if (!token || !getStoredAccount()) return null;
+	const response = await fetch(`${getApiUrl()}/auth/me`, { headers: { Authorization: `Bearer ${token}` } });
+	const data = response.status === 401 ? null : await readResponse<{ account: Account | null }>(response);
+	// The player may have signed out (or in as someone else) while this
+	// request was on its way. Then its answer is stale: drop it, or it
+	// would put the old account back. Checked after the LAST await.
+	if (getToken() !== token) return getStoredAccount();
+	if (!data) {
+		signOut();
+		return null;
+	}
+	storeAccount(data.account);
+	return data.account;
+}

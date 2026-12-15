@@ -11,10 +11,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import { Badge } from "../components/ui/badge";
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from "../components/ui/tooltip";
 import { RadioGroup, RadioGroupItem } from "../components/ui/radio-group";
-import { ensureAuth, getToken } from "../services/auth";
-import { createSimpleGame, incrementGamesCreatedCount } from "../services/game";
+import { playerFetch } from "../services/auth";
+import { createSimpleGame } from "../services/game";
 import { gameTrackingFields } from "../services/tracking";
-import { GAMES_CREATED_COUNT_KEY, CURRENT_GAME_KEY, DIFFICULTY_LABELS } from "../constants";
+import { CURRENT_GAME_KEY, DIFFICULTY_LABELS } from "../constants";
+// The games-created counter lives with the rest of local storage (services/storage.ts)
+import { getGamesCreatedCount, incrementGamesCreatedCount } from "../services/storage";
 import { ResumeGameButton } from "../components/ResumeGameButton";
 import { Preset, MistakeMode, DEFAULT_MISTAKE_MODE } from "../types";
 import { getApiUrl } from "../config";
@@ -167,12 +169,9 @@ export function NewGamePage() {
 	// Controls whether new users see the full form or the simple intro
 	const [showFullForm, setShowFullForm] = useState<boolean>(false);
 
-	// Load games created count from localStorage on component mount
+	// useEffect: load the games-created count once, on mount
 	useEffect(() => {
-		const savedCount = localStorage.getItem(GAMES_CREATED_COUNT_KEY);
-		if (savedCount !== null) {
-			setGamesCreatedCount(parseInt(savedCount, 10));
-		}
+		setGamesCreatedCount(getGamesCreatedCount());
 	}, []);
 
 	useEffect(() => {
@@ -441,21 +440,18 @@ export function NewGamePage() {
 		setError(null);
 
 		try {
-			// Ensure we have authentication credentials (get or create anonymous token)
-			const playerId = await ensureAuth();
-
 			const apiUrl = getApiUrl();
 
 			const playerNames = formData.playerType === "justMe"
 				? []
 				: formData.playerNames.filter(name => name.trim());
 
-			const response = await fetch(`${apiUrl}/games`, {
+			// playerFetch gets (or creates) the player's token and adds it. The
+			// body is built from the player id, so a retry after a rejected token
+			// names the NEW player (see services/auth.ts).
+			const response = await playerFetch(`${apiUrl}/games`, (playerId) => ({
 				method: "POST",
-				headers: {
-					"Content-Type": "application/json",
-					"Authorization": `Bearer ${getToken()}`,
-				},
+				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({
 					playerId,
 					gameMode: formData.gameMode,
@@ -474,7 +470,7 @@ export function NewGamePage() {
 					// name only if the game is exactly that preset (not edited)
 					...gameTrackingFields(isChangedFromPreset ? undefined : selectedPreset),
 				}),
-			});
+			}));
 
 			const data = await response.json();
 
@@ -489,10 +485,7 @@ export function NewGamePage() {
 
 			// Increment games created counter after successful game creation
 			// This tracks user experience to simplify UI for new users
-			const currentCount = parseInt(localStorage.getItem(GAMES_CREATED_COUNT_KEY) || "0", 10);
-			const newCount = currentCount + 1;
-			setGamesCreatedCount(newCount);
-			localStorage.setItem(GAMES_CREATED_COUNT_KEY, newCount.toString());
+			setGamesCreatedCount(incrementGamesCreatedCount());
 
 			navigate(`/play/${data._id}`);
 		} catch (err) {

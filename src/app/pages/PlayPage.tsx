@@ -16,14 +16,17 @@ import { Card } from "../components/ui/card";
 import { Timeline } from "../components/Timeline";
 import { StrikePlaceholderCard } from "../components/StrikePlaceholderCard";
 import { GameEndScreen } from "../components/GameEndScreen";
-import { EVENT_CACHE_KEY_PREFIX, USER_SESSION_KEY, CURRENT_GAME_KEY, MISTAKE_GUIDE_SEEN_KEY_PREFIX } from "../constants";
+// All local storage (event cache, saved game, one-time guides) goes through
+// services/storage.ts, which survives deploys and never throws on bad data.
+import { readEventCache, cacheEvents, getSavedGameId, saveGameId, forgetGame, forgetSavedGameId, clearEventCaches, markMistakeGuideSeen } from "../services/storage";
 import { Player, GameState, UserSession, Event, Strike, MistakeMode } from "../types";
 import { createNetworkErrorModal, ApiError, NetworkError, ErrorModalConfig, DevelopmentError, InvalidMoveError } from "../errors";
 import { ErrorModalDialog } from "../errors/ErrorModalDialog";
 import { EventCard } from "../components/EventCard";
 import { DrawPanelHorizontal } from "../components/DrawPanelHorizontal";
 import { DrawPanelVertical } from "../components/DrawPanelVertical";
-import { getToken, getPlayerId, ensureAuth } from "../services/auth";
+import { ensureVerifiedAuth, playerFetch } from "../services/auth";
+import { getStoredAccount } from "../services/account";
 import { getApiUrl } from "../config";
 import { countMistakes, mistakeModeOf, getGameEndResult } from "../game/gameEnd";
 import { HealthBar } from "../components/HealthBar";
@@ -42,7 +45,7 @@ import { gapStatuses, sortEventsByDate } from "../game/placement";
  */
 function countRuledOutGaps(gameId: string | null | undefined, timelineIds: string[], drawnCard: Event): number {
 	if (!gameId || !drawnCard.strikes?.length) return 0;
-	const cache: Record<string, Event> = JSON.parse(localStorage.getItem(`${EVENT_CACHE_KEY_PREFIX}${gameId}`) || "{}");
+	const cache = readEventCache(gameId);
 	const timeline = timelineIds.map((id) => cache[String(id)]).filter(Boolean);
 	if (timeline.length !== timelineIds.length) return 0; // cache not ready; say nothing rather than a wrong count
 	return gapStatuses(sortEventsByDate(timeline), drawnCard).filter((status) => status !== "open").length;
@@ -67,10 +70,10 @@ export function PlayPage() {
 	// ==========================================================================
 	// GAME ID
 	// ==========================================================================
-	// gameId is derived from URL params or localStorage and never changes
+	// gameId is derived from URL params or the saved game (services/storage.ts) and never changes
 	// It's required for the page to function, so if it doesn't exist we show an error
 	// We don't use useState because it's computed once and never modified
-	const gameId = urlGameId || localStorage.getItem(CURRENT_GAME_KEY) || null;
+	const gameId = urlGameId || getSavedGameId() || null;
 
 
 	// ==========================================================================
@@ -143,6 +146,12 @@ export function PlayPage() {
 				console.log('GETTING GAME STATE FROM API')
 				const apiUrl = getApiUrl();
 				const response = await fetch(`${apiUrl}/games/${id}`);
+				// A game that's gone (or an id that was never valid) answers with
+				// an error, not a game. Without this check the error body was used
+				// as the game state and the page crashed on it.
+				if (!response.ok) {
+					throw new Error(`Game ${id} could not be loaded: ${response.status}`);
+				}
 				const data = await response.json();
 
 				// Transform any ID-only items in incorrectCardStack to full objects
@@ -158,6 +167,7 @@ export function PlayPage() {
 								// console.log('cardOrId', cardOrId)
 								const event = await getEventById(cardOrId._id)
 								// console.log('event', event)
+								if (!event) return null; // event no longer available: dropped below
 								event.strikes = cardOrId.strikes ? cardOrId.strikes : [];
 								// console.log('event', event)
 								return event;
@@ -166,12 +176,21 @@ export function PlayPage() {
 							}
 						})
 					);
-					// Filter out null and undefined
-					// data.state.incorrectCardStack = transformedStack.filter(Boolean);
+					// Filter out cards whose event couldn't be loaded, so one missing
+					// event can't break the whole page
+					data.state.incorrectCardStack = data.state.incorrectCardStack.filter(Boolean);
 				}
 				setGameState(data);
-				// Store game ID in localStorage for future visits (as long as user is not a spectator) todo
-				localStorage.setItem(CURRENT_GAME_KEY, id);
+				// Remember an unfinished game, so /play and "Resume" come back to it
+				// (todo: not for spectators). A finished game is forgotten instead.
+				if (data.state?.state === 'complete') {
+					forgetSavedGameId(id);
+				} else {
+					saveGameId(id);
+				}
+				// Only the game being looked at needs its events cached: dropping
+				// the other games' caches keeps storage from filling up over time.
+				clearEventCaches(id);
 				console.log('just got this gamestate data', data)
 				// Check if there's a limbo event (drawn but not yet guessed)
 				if (data.state?.limbo) {
@@ -184,6 +203,12 @@ export function PlayPage() {
 
 			} catch (error) {
 				console.error("Failed to fetch game state:", error);
+				// Couldn't load it: forget the saved id and this game's cache, so a
+				// stale id or a cache written by an older build can't trap the
+				// player on this page. gameState stays null, which shows
+				// "Game not found". (Offline costs only the Resume button: the
+				// game's own URL still works.)
+				forgetGame(id);
 			}
 			setIsLoading(false);
 			
@@ -198,38 +223,24 @@ export function PlayPage() {
 		const loadSession = async () => {
 			console.log('get user session--------------------')
 			try {
-				// now try to load the user
-				// Use JWT-based authentication instead of UserSession localStorage
-				// Check if we have JWT credentials
-				const playerId = getPlayerId();
-				const token = getToken();
-
-				if (playerId && token) {
-					// Already have JWT auth - map to UserSession for compatibility
-					const session: UserSession = {
-						_id: playerId,
-						username: 'Anonymous',
-						isAnonymous: true
-					};
-					console.log('this session already existed...', session)
-					setUserSession(session);
-					setIsLoadingSession(false);
-				} else {
-					// No JWT credentials - try to get anonymous token
-					try {
-						const newPlayerId = await ensureAuth();
-						const session: UserSession = {
-							_id: newPlayerId,
-							username: 'Anonymous',
-							isAnonymous: true
-						};
-						console.log('got a (fresh) anon session...', session)
-						setUserSession(session);
-						setIsLoadingSession(false);
-					} catch (err) {
-						console.error('Failed to get auth:', err);
-					}
-				}
+				// ensureVerifiedAuth returns the player id, after checking (once per
+				// page load) that the stored token still works and replacing it if
+				// not. Without that check, credentials left in localStorage from
+				// before a token expiry or database reset made the player a
+				// spectator in their own games (see services/auth.ts).
+				const playerId = await ensureVerifiedAuth();
+				// Map to UserSession for compatibility. A signed-in player has
+				// their account (services/account.ts); the check above signs out
+				// an account whose token was rejected.
+				const account = getStoredAccount();
+				const session: UserSession = {
+					_id: playerId,
+					username: account?.username ?? 'Anonymous',
+					isAnonymous: !account
+				};
+				console.log('player session', session)
+				setUserSession(session);
+				setIsLoadingSession(false);
 			} catch (error) {
 				console.error("Failed to fetch user session:", error);
 			}
@@ -318,6 +329,9 @@ export function PlayPage() {
 
 			if (result) {
 				console.log('game over:', result.description);
+				// The game is over: "Resume" should no longer offer it. Its event
+				// cache stays for the end screen; the next game's load drops it.
+				if (gameId) forgetSavedGameId(gameId);
 
 				// Tell the API the game is over. This runs in the background
 				// (fire-and-forget): the UI updates right away, without waiting.
@@ -325,12 +339,10 @@ export function PlayPage() {
 					try {
 						const apiUrl = getApiUrl();
 						console.log('updating EOGame state with API')
-						const response = await fetch(`${apiUrl}/games/${gameId}/state`, {
+						// playerFetch adds the player's token (replacing it once if rejected)
+						const response = await playerFetch(`${apiUrl}/games/${gameId}/state`, {
 							method: 'POST',
-							headers: {
-								'Content-Type': 'application/json',
-								'Authorization': `Bearer ${getToken()}`,
-							},
+							headers: { 'Content-Type': 'application/json' },
 							body: JSON.stringify({
 								state: result.state,
 								victor: result.victor,
@@ -386,7 +398,7 @@ export function PlayPage() {
 
 
 
-	// If we have a gameId in localStorage but not in the URL, update the URL
+	// If we have a saved gameId but not one in the URL, update the URL
 	// useEffect(() => {
 	//   if (!urlGameId && gameId) {
 	//     navigate(`/play/${gameId}`, { replace: true });
@@ -400,12 +412,9 @@ export function PlayPage() {
 	const getEventById = async (eventId: string | string[]): Promise<any | any[] | null> => {
 		if (!gameId) return null;
 
-		// Build cache key using the game ID
-		// Matches the cache key format used in Timeline.tsx
-		const cacheKey = `${EVENT_CACHE_KEY_PREFIX}${gameId}`;
-		const cachedData: Record<string, any> = JSON.parse(
-			localStorage.getItem(cacheKey) || "{}"
-		);
+		// The per-game event cache shared with Timeline (services/storage.ts).
+		// A missing or unreadable cache comes back as {}.
+		const cachedData: Record<string, any> = readEventCache(gameId);
 
 		// Normalize to array for consistent handling
 		const ids = Array.isArray(eventId) ? eventId : [eventId];
@@ -437,14 +446,8 @@ export function PlayPage() {
 			const data = await response.json();
 
 			if (response.ok && data.events?.length > 0) {
-				// Update cache with newly fetched events
-				const newCache = { ...cachedData };
-				for (const event of data.events) {
-					if (event._id) {
-						newCache[event._id] = event;
-					}
-				}
-				localStorage.setItem(cacheKey, JSON.stringify(newCache));
+				// Add the newly fetched events to the cache (merged cache comes back)
+				const newCache: Record<string, any> = cacheEvents(gameId, data.events);
 
 				// Merge fetched events with cached ones and return
 				const fetchedMap = new Map(data.events.map((e: any) => [e._id, e]));
@@ -501,8 +504,8 @@ export function PlayPage() {
 	}
 
 	// Game ID exists but failed to load game state
+	// (fetchGameState already forgot the saved id and cache.)
 	if (!gameState) {
-		localStorage.removeItem(CURRENT_GAME_KEY);
 		return (
 			<div className="flex items-center justify-center h-full">
 				<div className="text-center space-y-4">
@@ -557,12 +560,7 @@ export function PlayPage() {
 				if (data.title) {
 					// data is already the full event. cache it, and continue.
 					// We have the full event, cache it directly
-					const cacheKey = `${EVENT_CACHE_KEY_PREFIX}${gameId}`;
-					const cachedData: Record<string, any> = JSON.parse(
-						localStorage.getItem(cacheKey) || "{}"
-					);
-					cachedData[data._id] = data;
-					localStorage.setItem(cacheKey, JSON.stringify(cachedData));
+					cacheEvents(gameId, [data]);
 					setDrawnCard(data);
 					setGameState({
 						...gameState,
@@ -777,10 +775,10 @@ export function PlayPage() {
 		// First mistake in this mode for this player (remembered in
 		// localStorage): explain the lost heart once, by the hearts.
 		const mode = mistakeModeOf(gameState);
-		const guideKey = `${MISTAKE_GUIDE_SEEN_KEY_PREFIX}${mode}`;
 		const livesLeft = Math.max(0, gameState.settings.strikeLimit - livesLostNow);
-		if (!localStorage.getItem(guideKey) && livesLeft > 0) {
-			localStorage.setItem(guideKey, "1");
+		// markMistakeGuideSeen is true only the first time (and only asked
+		// while lives are left, so the last life's miss doesn't use it up).
+		if (livesLeft > 0 && markMistakeGuideSeen(mode)) {
 			const guide = mistakeGuideText(mode);
 			setMistakeGuide(guide);
 			spoken = `${spoken} ${guide}`;
