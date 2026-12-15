@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Navigate, useNavigate } from "react-router";
+import { Link, Navigate, useNavigate } from "react-router";
 import { Loader2 } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { Card } from "../components/ui/card";
@@ -105,6 +105,14 @@ export function AccountPage() {
 				<div className="border-t pt-4">
 					<Button variant="outline" onClick={leave}>Sign out</Button>
 				</div>
+			</Card>
+
+			<Card className="p-6 space-y-2">
+				<h2 className="text-xl font-medium">Your events</h2>
+				<p className="text-sm text-muted-foreground">Suggest events for the game, and see and change the ones you’ve suggested.</p>
+				<Button asChild variant="outline" className="w-fit">
+					<Link to="/my-events">My events</Link>
+				</Button>
 			</Card>
 
 			<Card className="p-6">

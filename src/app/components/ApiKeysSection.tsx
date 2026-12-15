@@ -124,6 +124,11 @@ export function ApiKeysSection() {
 					A key lets an AI assistant, like Claude, suggest events for the game in your name.
 					Anyone who has a key can do that, so give it only to your assistant, and revoke it if it gets out.
 				</p>
+				<p className="text-sm text-muted-foreground">
+					Give your assistant the key, and ask it to read{" "}
+					<a href="/contribute.md" className="underline underline-offset-2 break-all">{`${window.location.origin}/contribute.md`}</a>
+					{" "}first. The events it adds appear on your “My events” page.
+				</p>
 			</div>
 
 			{newKey && (

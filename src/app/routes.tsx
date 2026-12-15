@@ -18,6 +18,9 @@ import { StatsPage } from "./pages/admin/stats/StatsPage";
 import { PlayPage } from "./pages/PlayPage";
 import { SignInPage } from "./pages/SignInPage";
 import { AccountPage } from "./pages/AccountPage";
+import { MyEventsPage } from "./pages/MyEventsPage";
+import { AddEventPage } from "./pages/AddEventPage";
+import { EditMyEventPage } from "./pages/EditMyEventPage";
 
 
 export const router = createBrowserRouter([
@@ -35,6 +38,9 @@ export const router = createBrowserRouter([
 			{ path: "contact", Component: ContactPage },
 			{ path: "sign-in", Component: SignInPage },
 			{ path: "account", Component: AccountPage },
+			{ path: "my-events", Component: MyEventsPage },
+			{ path: "my-events/new", Component: AddEventPage },
+			{ path: "my-events/:id", Component: EditMyEventPage },
 			{ path: "*", Component: () => <div>404 - Page not found</div> },
 		],
 	},
