@@ -56,12 +56,24 @@ export interface UserSession {
  * - players: array of Player objects participating in this game
  * - remainingEventCount: how many events are left to draw (optional, from API)
  */
+/**
+ * How mistakes count against the game's lives (settings.strikeLimit).
+ * - permanent: every wrong placement costs a life for good.
+ * - fixable: a missed card's strikes count only while it is in the missed
+ *   pile; placing it correctly later wins those lives back.
+ */
+export type MistakeMode = "permanent" | "fixable";
+
+/** The mode a new game gets unless a preset or the setup form says otherwise. */
+export const DEFAULT_MISTAKE_MODE: MistakeMode = "permanent";
+
 export interface GameState {
   gameMode: "competitive" | "collaborative";
   deviceMode: "single" | "multiple";
   settings: {
     targetScore: number;    // Target score for victory in competitive mode
-    strikeLimit: number;
+    strikeLimit: number;    // Lives: mistakes allowed before defeat
+    mistakeMode?: MistakeMode; // How mistakes count; the API defaults to "permanent"
     turnOrder: string;      // Order in which players take turns
   };
   state: {
@@ -71,7 +83,8 @@ export interface GameState {
     currentTurn: number;    // Index into players array for current turn
     currentEventIndex: number;
     agreedEvents: any[];   // Events that all players have agreed on
-    incorrectCardStack: any[];  // Events that were guessed incorrectly
+    incorrectCardStack: any[];
+    mistakeCount?: number;  // Every wrong placement ever made (used by permanent mode)  // Events that were guessed incorrectly
     limbo?: object;        // entire event object that has been drawn but not yet guessed at.
   };
   players: Player[];       // Array of Player objects in this game
@@ -112,8 +125,12 @@ export interface Event {
   _id: string;
   title: string;
   name?: string;          // Alternative to title
-  date: Date;
-  dateBCE: number;           // negative integer for a year.
+  // Wall-clock ISO string from the API, e.g. "1260-05-05T00:00:00.000Z" (a
+  // string at runtime, not a Date). CE events always have it. BCE events may
+  // have it for month/day/time, but then its YEAR is meaningless: use dateBCE.
+  // Read it with UTC getters, or via src/app/utils.ts / src/app/eventDates.ts.
+  date?: string;
+  dateBCE: number;           // negative integer year for BCE events: -44 = 44 BCE (no year 0)
 	datePrecision: "minute" | "hour" | "day" | "month" | "year" | "decade" | "century" | "millennium" | "million-years" | "exact",
   description?: string;   // Detailed description of the event
   strikes?: object[];     // Array of {player IDs & the date ranges} who got this wrong
@@ -129,6 +146,10 @@ export interface Event {
 export interface Strike {
 	playerId: string;
 	rangeKnownBad?: string;
+	/** The tried gap: the timeline event just before it (missing at the start of the timeline) */
+	earlierEventId?: string;
+	/** The tried gap: the timeline event just after it (missing at the end of the timeline) */
+	laterEventId?: string;
 }
 // ============================================================================
 // GAME END TYPES
@@ -151,6 +172,7 @@ export interface GameResult {
 
 export interface Preset {
 	name: string;
+	mistakeMode?: MistakeMode; // Optional: presets are about content, but may pin a mode
 	// maxEvents: number;
 	// strikeLimit: number;
 	beginningFrom: string;

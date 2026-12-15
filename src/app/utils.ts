@@ -1,15 +1,35 @@
 import { Event } from "./types";
 
-export function formatEventDateForDisplay(event: Event): string {
-	let year;
-	if(event.dateBCE) {
-		// todo this is english heavy.
-		// todo months and days.
-		year = event.dateBCE
-	} else {
-		// CE
-		year = new Date(event.date).getFullYear()
+/*
+ * WHY getUTCFullYear() AND NOT getFullYear():
+ * The API sends `date` as an ISO string ending in "Z", for example
+ * "1450-01-01T00:00:00.000Z". The "UTC" slot holds the event's own wall-clock
+ * time; it is not a real UTC instant to convert. getFullYear() would convert
+ * it to the PLAYER's timezone, so in New York that date becomes
+ * 31 Dec 1449, 19:00, and the card would say 1449. getUTCFullYear() reads the
+ * stored year unchanged, wherever the player is.
+ */
+
+/**
+ * The year of an event as a number: negative for BCE, positive for CE.
+ * BCE events use `dateBCE`. The year inside a BCE event's `date` is
+ * meaningless and must be ignored.
+ */
+function eventYear(event: Event): number {
+	if (event.dateBCE) {
+		return event.dateBCE;
 	}
+	return new Date(event.date).getUTCFullYear();
+}
+
+/**
+ * Human-readable year for a card, e.g. "44 BCE", "476 CE", "1945",
+ * or "65,000,000 years ago" for the deep past.
+ */
+export function formatEventDateForDisplay(event: Event): string {
+	// todo this is english heavy.
+	// todo months and days.
+	const year = eventYear(event);
 
 	if (year < -9999) {
 		return `${new Intl.NumberFormat().format(Math.abs(year))} years ago`;
@@ -20,16 +40,13 @@ export function formatEventDateForDisplay(event: Event): string {
 	} else {
 		return `${year}`;
 	}
-
 }
 
+/**
+ * The year of an event as a number, for comparing or for reporting a
+ * placement range to the API. Negative for BCE.
+ */
 export function formatEventDateForComparison(event: Event): number {
-	if(event.dateBCE) {
-		// BCE - the number is correct as is. however it may still have a date. todo.
-		return event.dateBCE
-	} else {
-		// CE
-		// todo figure out months and days for compare. initial thoughts, put the month as .01 thru 0.12 and the same for the day. easy float comparison.
-		return new Date(event.date).getFullYear()
-	}
+	// todo figure out months and days for compare. initial thoughts, put the month as .01 thru 0.12 and the same for the day. easy float comparison.
+	return eventYear(event);
 }

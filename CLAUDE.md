@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Common Era Game: a browser game where players place historical event cards into a chronological timeline. This repo is **frontend only** (Vite + React 18 + TypeScript + Tailwind v4 + React Router 7). The backend API is a separate service at `VITE_API_URL` (prod: `https://game-phase.sarumino.com/common-era`, local: `http://localhost:3000`). The project began as a Figma Make export (hence `@figma/my-make-file` in package.json, `src/app/components/figma/`, and `guidelines/Guidelines.md`).
+Common Era Game: a browser game where players place historical event cards into a chronological timeline. This repo is **frontend only** (Vite + React 18 + TypeScript + Tailwind v4 + React Router 7). The backend API is a separate service at `VITE_API_URL` (prod: `https://game-phase.sarumino.com/common-era`, local: `http://localhost:3000`). The project began as a Figma Make export (hence `@figma/my-make-file` in package.json and `src/app/components/figma/`), but it is no longer synced with Figma: the code is the only source of the design.
 
 ## Commands
 
@@ -42,16 +42,27 @@ The user is an experienced backend developer learning React. **Comment heavily**
 
 **Game flow** lives mostly in `src/app/pages/PlayPage.tsx` (large, owns all game state and handlers) and `src/app/components/Timeline.tsx`:
 - `GameState` (`src/app/types.ts`) mirrors the API's `/games/:id` response. `state.timelineCollaborative` holds the placed event IDs, `state.incorrectCardStack` holds misses, `state.limbo` holds the drawn but not yet placed card.
-- Draw: `GET /games/{id}/draw` (or `/draw/{eventId}` to redraw from the incorrect stack). Placement correctness is decided **client-side** in `Timeline`'s `PlacementOption` by comparing dates, then reported via `/games/{id}/player/{playerId}` with a success flag and the bounding range.
-- End conditions are checked client-side (target score reached, strike limit hit, deck empty), then pushed to `/games/{id}/state`. Surrender: `/games/{id}/surrender`.
+- Draw: `GET /games/{id}/draw` (or `/draw/{eventId}` to redraw from the incorrect stack). Placement correctness is decided **client-side** by `findCorrectPosition()` in `src/app/game/placement.ts`, which `Timeline` calls to pick the correct `PlacementOption`. The result is then reported via `/games/{id}/player/{playerId}` with a success flag and the bounding range.
+- End conditions are checked client-side by `getGameEndResult()` in `src/app/game/gameEnd.ts` (surrender, lives used up, target score, draw pile and missed pile both empty, in that order). Reaching the target score always wins. An empty draw pile only wins once every missed card has been placed correctly; until then play goes on. `PlayPage.checkForGameEnd` applies the result and pushes it to `/games/{id}/state`. Surrender: `/games/{id}/surrender`.
+- **Mistake modes** (`settings.mistakeMode`, default `permanent`; chosen on the setup form, or pinned by a preset's optional `mistakeMode`). Lives lost come from `countMistakes()`: in `permanent` mode it is `state.mistakeCount` (every wrong placement, kept by the API); in `fixable` mode it is the strikes on cards still in play (`countStrikes()`), so placing a missed card correctly wins its lives back. Missed cards can be retried in both modes. Each card's strikes live in `incorrectCardStack[].strikes`. A miss reports `aDisplay`/`bDisplay` (the neighbours' years, for the hint text) and `earlierEventId`/`laterEventId` (the neighbours' ids, one missing at an end of the timeline).
+- **Ruled-out gaps:** when a missed card is tried again, `gapStatuses()` in `src/app/game/placement.ts` uses those ids to disable every gap lying inside a range already tried ("Already tried here" / "Ruled out by an earlier try"). A miss "before 1920" rules out every gap before 1920, including gaps from events placed since. The correct gap is never disabled, and strikes without ids are ignored.
+- `src/app/game/` holds game rules as plain functions with no React, so they can be unit-tested directly. Put new rule logic there, not in components.
+- The API is expected never to give one game two events in the same year, so each drawn card has exactly one correct gap.
 - Tutorial "guide" highlighting: `guideLevel = max(0, 7 - timeline length)` produces CSS classes `guide-0`..`guide-5` (styled in `src/styles/index.css`), which are passed down to `Timeline`, `DrawPanel*`, and `EventCard`.
 
-**Dates**: `Event.dateBCE` is a negative integer year for BCE events; otherwise `Event.date` is used. Always go through `formatEventDateForComparison` / `formatEventDateForDisplay` in `src/app/utils.ts` (years below -9999 display as "N years ago").
+**Dates**:
+- CE events have only `date`. BCE events always have `dateBCE`, a negative year (`-44` = 44 BCE; there is no year 0).
+- A BCE event recent enough to have a known month or day *also* has `date`, but **the year inside it is meaningless and must be ignored**. Never compare a BCE event's `date` with a CE event's `date`.
+- The API sends `date` as an ISO string ending in `Z` that holds the event's own wall-clock time, so read it with UTC getters (`getUTCFullYear()`). Local getters shift the year by the player's timezone.
+- Years go through `formatEventDateForComparison` / `formatEventDateForDisplay` in `src/app/utils.ts` (years below -9999 display as "N years ago"). Ordering goes through `src/app/game/placement.ts`.
+- Admin date pickers (rsuite) work in the browser's timezone. Convert at the picker with `wallClockToPickerDate` / `pickerDateToWallClock`, and label dates with `formatEventDateLabel`, all in `src/app/eventDates.ts`. Keep `date` as the API string everywhere else. Feedback `createdAt` timestamps are real moments in time and can be shown in local time.
+- Single-value date sorting (e.g. the admin events list) uses `chronologicalSortKey` in `src/app/game/placement.ts`.
+- `datePrecision` is the range historians agree on. It isn't used yet, and is the start of future overlap/leeway rules.
 
 **Game creation**: `NewGamePage` loads presets and tags from the API and keeps a live count of matching events; `services/game.ts` `createSimpleGame()` is the quick-start path ("Show me how to play") using `SIMPLE_GAME_SETTINGS`.
 
 **Errors**: `src/app/errors/index.ts` defines `AppError` subclasses and `ErrorModalConfig`, whose `userMust` / `userMay` action lists are rendered by `ErrorModalDialog`. `ErrorBoundary` wraps rendering failures.
 
-**UI**: `src/app/components/ui/` contains shadcn-style Radix primitives (use these first). MUI and rsuite are also installed, but only the admin edit pages use them. Custom animations and guide styles live in `src/styles/index.css`; theme tokens are in `src/styles/theme.css`. Path alias `@` → `src`.
+**UI**: read `DESIGN.md` before building or restyling any UI. It records the visual system (tokens, the event card, the three signal colours, shadows) and the rules for new work. `src/app/components/ui/` contains shadcn-style Radix primitives (use these first). MUI and rsuite are also installed, but only the admin edit pages use them. Custom animations and guide styles live in `src/styles/index.css`; theme tokens are in `src/styles/theme.css`. Path alias `@` → `src`.
 
 **API URL**: always call `getApiUrl()` from `src/app/config.ts`; never read `import.meta.env.VITE_API_URL` directly or add a fallback URL. It throws `ConfigError` when the value is missing, and `main.tsx` checks it before React mounts.

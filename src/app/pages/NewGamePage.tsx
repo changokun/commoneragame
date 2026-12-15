@@ -1,21 +1,23 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router";
 import { Button } from "../components/ui/button";
 import { Card } from "../components/ui/card";
 import { Alert, AlertDescription } from "../components/ui/alert";
-import { ArrowLeft, HelpCircle, Loader2, X } from "lucide-react";
+import { ArrowLeft, ChevronUp, HelpCircle, Loader2, RotateCcw, X } from "lucide-react";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { Slider } from "../components/ui/slider";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
 import { Badge } from "../components/ui/badge";
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from "../components/ui/tooltip";
+import { RadioGroup, RadioGroupItem } from "../components/ui/radio-group";
 import { ensureAuth, getToken } from "../services/auth";
 import { createSimpleGame, incrementGamesCreatedCount } from "../services/game";
 import { GAMES_CREATED_COUNT_KEY, CURRENT_GAME_KEY, DIFFICULTY_LABELS } from "../constants";
 import { ResumeGameButton } from "../components/ResumeGameButton";
-import { Preset } from "../types";
+import { Preset, MistakeMode, DEFAULT_MISTAKE_MODE } from "../types";
 import { getApiUrl } from "../config";
+import { changedFromPreset, settingsFromPreset } from "../game/presets";
 
 
 type GameMode = "competitive" | "collaborative" | null;
@@ -29,6 +31,7 @@ interface FormData {
 	playerNames: string[];
 	// maxEvents: number;
 	strikeLimit: number;
+	mistakeMode: MistakeMode;
 	targetScore: number;
 	beginningFrom: string;
 	beginningFromNumber: string;
@@ -106,15 +109,19 @@ function CompositeDateInput({
 	);
 }
 
-export function NewGamePage() {
-	const navigate = useNavigate();
-	const [formData, setFormData] = useState<FormData>({
+/**
+ * The form before any preset is applied. The settings that presets don't
+ * touch (lives, target, difficulty) go back to these values whenever a
+ * preset is picked or the player resets to it.
+ */
+const INITIAL_FORM_DATA: FormData = {
 		gameMode: 'collaborative',
 		playerType: 'justMe',
 		deviceMode: 'single',
 		playerNames: [""],
 		// maxEvents: 30,
 		strikeLimit: 3,
+		mistakeMode: DEFAULT_MISTAKE_MODE,
 		targetScore: 10,
 		beginningFrom: "2000 BCE",
 		beginningFromNumber: "2000",
@@ -124,7 +131,24 @@ export function NewGamePage() {
 		upThroughSuffix: "CE",
 		filterTags: [],
 		difficultyRange: [2, 3],
-	});
+};
+
+/**
+ * The game settings a preset produces: the defaults, plus what the preset
+ * fills in (dates, topics, and a mistake mode if it pins one).
+ */
+function presetFormData(preset: Preset): Pick<FormData, "strikeLimit" | "targetScore" | "difficultyRange" | "beginningFromNumber" | "beginningFromSuffix" | "upThroughNumber" | "upThroughSuffix" | "filterTags" | "mistakeMode"> {
+	return {
+		strikeLimit: INITIAL_FORM_DATA.strikeLimit,
+		targetScore: INITIAL_FORM_DATA.targetScore,
+		difficultyRange: INITIAL_FORM_DATA.difficultyRange,
+		...settingsFromPreset(preset),
+	};
+}
+
+export function NewGamePage() {
+	const navigate = useNavigate();
+	const [formData, setFormData] = useState<FormData>(INITIAL_FORM_DATA);
 
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const [selectedPreset, setSelectedPreset] = useState<string>();
@@ -168,17 +192,9 @@ export function NewGamePage() {
 				if (defaultPreset) {
 					setSelectedPreset(defaultPreset.name);
 	
-					// Apply preset settings to formData directly since all these useStates are async
-					setFormData({
-						...formData,
-						beginningFromNumber: parseInt(defaultPreset.beginningFrom).toString(),
-						// beginningFromSuffix: defaultPreset.beginningFrom.replace(/[^abcde]+/ig, ''),
-						beginningFromSuffix: defaultPreset.beginningFrom.replace(/^[\d,.]+\s+/g, ''),
-						filterTags: defaultPreset.filterTags,
-						upThroughNumber: parseInt(defaultPreset.upThrough).toString(),
-						// upThroughSuffix: defaultPreset.upThrough.replace(/[^abcde]+/ig, '')
-						upThroughSuffix: defaultPreset.upThrough.replace(/^[\d,.]+\s+/g, '')
-					});
+					// Functional update (prev => ...): this runs after an await, so the
+					// formData captured when the effect started may be stale.
+					setFormData(prev => ({ ...prev, ...presetFormData(defaultPreset) }));
 				}
 			} catch (err) {
 				console.error('Failed to fetch presets:', err);
@@ -286,20 +302,43 @@ export function NewGamePage() {
 		const preset = presets.find((p) => p.name === presetName);
 		if (preset) {
 			setSelectedPreset(presetName)
-			setFormData({
-				...formData,
-				// maxEvents: preset.maxEvents,
-				// strikeLimit: preset.strikeLimit,
-				beginningFromNumber: parseFloat(preset.beginningFrom).toString(),
-				beginningFromSuffix: preset.beginningFrom.replace(/^[\d,.]+\s+/g, ''),
-				filterTags: preset.filterTags,
-				upThroughNumber: parseFloat(preset.upThrough).toString(),
-				upThroughSuffix: preset.upThrough.replace(/^[\d,.]+\s+/g, '')
-			});
+			// Picking a preset is "start from this": every game setting goes back
+			// to what the preset produces, edits included. The start button then
+			// reads the preset's name again, so the player can see it happened.
+			setFormData({ ...formData, ...presetFormData(preset) });
 		} else {
 			console.error('I don’t know a preset named ' + preset)
 		}
 	};
+
+	// useMemo: the settings the selected preset produces, recomputed only when
+	// the preset (or the preset list) changes. null until presets load.
+	const presetSetup = useMemo(() => {
+		const preset = presets.find((p) => p.name === selectedPreset);
+		return preset ? presetFormData(preset) : null;
+	}, [presets, selectedPreset]);
+
+	// Derived value, not state: true when the player changed any setting away
+	// from the preset's. It decides the start button's label, so the label
+	// always says what will actually be played.
+	const isChangedFromPreset = presetSetup ? changedFromPreset(formData, presetSetup) : false;
+
+	/** Put the selected preset's settings back, dropping the player's edits. */
+	const resetToPreset = () => {
+		if (presetSetup) setFormData({ ...formData, ...presetSetup });
+	};
+
+	/**
+	 * Close Detailed Start. Edits are dropped, because hidden settings that
+	 * still applied would make the next game look broken.
+	 */
+	const hideDetails = () => {
+		resetToPreset();
+		setShowFullForm(false);
+	};
+
+	// The one start button's label: the preset's name while nothing changed.
+	const startLabel = isChangedFromPreset || !selectedPreset ? "Play custom game" : `Play ${selectedPreset}`;
 
 	const toggleTag = (tagId: string) => {
 		const newFilterTags = formData.filterTags.includes(tagId)
@@ -423,6 +462,7 @@ export function NewGamePage() {
 					playerNames,
 					// maxEvents: formData.maxEvents,
 					strikeLimit: formData.strikeLimit,
+					mistakeMode: formData.mistakeMode,
 					targetScore: formData.targetScore,
 					beginningFrom: formData.beginningFrom,
 					upThrough: formData.upThrough,
@@ -526,7 +566,7 @@ export function NewGamePage() {
 											Loading...
 										</>
 									) : (
-										`Play ${selectedPreset} set`
+										selectedPreset ? `Play ${selectedPreset}` : "Play"
 									)}
 								</Button>
 							)}
@@ -534,16 +574,26 @@ export function NewGamePage() {
 					</div>
 
 					<div className="space-y-2">
-						<Label className="text-lg font-semibold">Detailed Start</Label>
+						<div className="flex items-center justify-between gap-2">
+							<Label className="text-lg font-semibold">Detailed Start</Label>
+							{/* aria-expanded / aria-controls: tell screen readers this
+							    button shows and hides the setup form below. */}
+							{showFullForm && (
+								<Button variant="ghost" size="sm" onClick={hideDetails} aria-expanded="true" aria-controls="detailed-start">
+									<ChevronUp aria-hidden="true" />
+									{isChangedFromPreset ? "Discard changes and hide details" : "Hide details"}
+								</Button>
+							)}
+						</div>
 						{!showFullForm && (
-							<Button variant="outline" onClick={() => setShowFullForm(true)} size="lg" className="block">
+							<Button variant="outline" onClick={() => setShowFullForm(true)} size="lg" className="block" aria-expanded="false" aria-controls="detailed-start">
 								I want to explore the game setup
 							</Button>
 						)}
 					</div>
 
 					{showFullForm && (
-					<div className="space-y-6">
+					<div id="detailed-start" className="space-y-6">
 						{formData.playerType && (
 							<>
 
@@ -700,7 +750,9 @@ export function NewGamePage() {
 											Play until {formData.targetScore} events in a timeline
 											<Tooltip>
 												<TooltipTrigger asChild>
-													<HelpCircle className="h-3 w-3 text-muted-foreground cursor-help" />
+													<button type="button" aria-label="Help" className="inline-flex p-1 -m-1 rounded-sm cursor-help">
+														<HelpCircle className="h-3 w-3 text-muted-foreground" aria-hidden="true" />
+													</button>
 												</TooltipTrigger>
 												<TooltipContent>
 													The winner will be the first player to reach a timeline with {formData.targetScore} events.
@@ -724,7 +776,9 @@ export function NewGamePage() {
 											Event Difficulty: {difficultyLabel}
 											<Tooltip>
 												<TooltipTrigger asChild>
-													<HelpCircle className="h-3 w-3 text-muted-foreground cursor-help" />
+													<button type="button" aria-label="Help" className="inline-flex p-1 -m-1 rounded-sm cursor-help">
+														<HelpCircle className="h-3 w-3 text-muted-foreground" aria-hidden="true" />
+													</button>
 												</TooltipTrigger>
 												<TooltipContent>
 													Filter events by difficulty level. Only events within this range will be included.
@@ -754,7 +808,9 @@ export function NewGamePage() {
 									<Label>{formData.maxEvents} Events in the draw pile
 										<Tooltip>
 											<TooltipTrigger asChild>
-												<HelpCircle className="h-3 w-3 text-muted-foreground cursor-help" />
+												<button type="button" aria-label="Help" className="inline-flex p-1 -m-1 rounded-sm cursor-help">
+													<HelpCircle className="h-3 w-3 text-muted-foreground" aria-hidden="true" />
+												</button>
 											</TooltipTrigger>
 											<TooltipContent>
 												The game will end in defeat for all players if the draw pile is exhausted.
@@ -774,13 +830,15 @@ export function NewGamePage() {
 
 									{/* Error Limit */}
 									<div className="space-y-2">
-										<Label>Error Limit
+										<Label>Lives
 											<Tooltip>
 												<TooltipTrigger asChild>
-													<HelpCircle className="h-3 w-3 text-muted-foreground cursor-help" />
+													<button type="button" aria-label="Help" className="inline-flex p-1 -m-1 rounded-sm cursor-help">
+														<HelpCircle className="h-3 w-3 text-muted-foreground" aria-hidden="true" />
+													</button>
 												</TooltipTrigger>
 												<TooltipContent>
-													If a player gets this many strikes they are immediately defeated.
+													How many mistakes end the game. Shown as hearts while you play.
 												</TooltipContent>
 											</Tooltip>
 										</Label>
@@ -802,6 +860,36 @@ export function NewGamePage() {
 												<SelectItem value="13">13</SelectItem>
 											</SelectContent>
 										</Select>
+									</div>
+
+									{/* Mistakes: permanent (default) or fixable. RadioGroup is the Radix
+									    radio primitive: arrow keys move between options, and each
+									    option is a labelled radio for screen readers. */}
+									<div className="space-y-2">
+										<Label id="mistake-mode-label">Mistakes</Label>
+										<RadioGroup
+											aria-labelledby="mistake-mode-label"
+											value={formData.mistakeMode}
+											onValueChange={(value) => setFormData({ ...formData, mistakeMode: value as MistakeMode })}
+											className="gap-3"
+										>
+											{/* border-muted-foreground on each item: the theme's --input border is
+											    transparent, which would make an unchecked radio invisible. */}
+											<div className="flex items-start gap-2">
+												<RadioGroupItem value="permanent" id="mistakes-permanent" className="mt-0.5 border-muted-foreground" />
+												<Label htmlFor="mistakes-permanent" className="block font-normal">
+													<span className="font-medium">Permanent</span>
+													<span className="block text-sm text-muted-foreground">Every mistake costs a heart for good.</span>
+												</Label>
+											</div>
+											<div className="flex items-start gap-2">
+												<RadioGroupItem value="fixable" id="mistakes-fixable" className="mt-0.5 border-muted-foreground" />
+												<Label htmlFor="mistakes-fixable" className="block font-normal">
+													<span className="font-medium">Can be fixed</span>
+													<span className="block text-sm text-muted-foreground">Place a missed card correctly later to win its hearts back.</span>
+												</Label>
+											</div>
+										</RadioGroup>
 									</div>
 
 									{/* Beginning From - Composite input with number and suffix */}
@@ -845,17 +933,26 @@ export function NewGamePage() {
 										<Label>{tag.name}</Label>
 										<div className="flex flex-wrap gap-2">
 											{tag.children?.map((childTag) => (
+												// Badge asChild renders the chip's styles on a real <button>, so
+												// topics can be reached by keyboard; aria-pressed tells screen
+												// readers whether each one is selected.
 												<Badge
 													key={childTag._id}
+													asChild
 													variant={
 														formData.filterTags?.includes(childTag._id)
 															? "default"
 															: "outline"
 													}
 													className="cursor-pointer"
-													onClick={() => toggleTag(childTag._id)}
 												>
-													{childTag.name}
+													<button
+														type="button"
+														aria-pressed={formData.filterTags?.includes(childTag._id) ?? false}
+														onClick={() => toggleTag(childTag._id)}
+													>
+														{childTag.name}
+													</button>
 												</Badge>
 											))}
 										</div>
@@ -889,7 +986,15 @@ export function NewGamePage() {
 						)}
 
 						{allQuestionsAnswered && (
-							<div className="flex justify-end">
+							<div className="flex flex-wrap items-center justify-end gap-2">
+								{/* Only offered once something changed: puts the preset's
+								    settings back, so the button reads the preset's name again. */}
+								{isChangedFromPreset && (
+									<Button variant="link" onClick={resetToPreset}>
+										<RotateCcw aria-hidden="true" />
+										Reset to {selectedPreset}
+									</Button>
+								)}
 								<Button
 									onClick={handleSubmit}
 									disabled={isSubmitting || !availableEvents || availableEvents <= 9}
@@ -901,7 +1006,7 @@ export function NewGamePage() {
 											Creating...
 										</>
 									) : (
-										"Create Game"
+										startLabel
 									)}
 								</Button>
 							</div>

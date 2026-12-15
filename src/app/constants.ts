@@ -38,3 +38,9 @@ export const STATUS_LABELS = {
 	rejected: "Rejected",
 	published: "Published",
 };
+
+/**
+ * localStorage key prefix for "this player has seen the first-mistake guide"
+ * in a given mistake mode: `${prefix}permanent` / `${prefix}fixable`.
+ */
+export const MISTAKE_GUIDE_SEEN_KEY_PREFIX = "CE-mistake-guide-seen-";

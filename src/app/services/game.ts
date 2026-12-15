@@ -6,6 +6,7 @@
 import { getToken, ensureAuth } from "./auth";
 import { GAMES_CREATED_COUNT_KEY } from "../constants";
 import { getApiUrl } from "../config";
+import { DEFAULT_MISTAKE_MODE } from "../types";
 
 /**
  * Default settings for a simple/beginner game
@@ -16,6 +17,7 @@ export const SIMPLE_GAME_SETTINGS = {
 	deviceMode: "single" as const,
 	playerNames: [] as string[],
 	strikeLimit: 3,
+	mistakeMode: DEFAULT_MISTAKE_MODE,
 	targetScore: 10,
 	beginningFrom: "2000 BCE",
 	upThrough: `${new Date().getFullYear()} CE`,

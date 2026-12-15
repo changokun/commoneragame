@@ -201,3 +201,5 @@ Backups.backupdb
 .MobileBackups.trash
 MobileBackups.trash
 tmbootpicker.efi
+# Claude Code session worktrees (temporary checkouts, never commit)
+.claude/worktrees/

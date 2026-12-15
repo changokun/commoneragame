@@ -6,6 +6,8 @@ import { formatEventDateForComparison, formatEventDateForDisplay } from "../util
 import { EventCard } from "./EventCard";
 import { Event, GameState } from "../types";
 import { getApiUrl } from "../config";
+import { findCorrectPosition, gapStatuses, GapStatus, sortEventsByDate } from "../game/placement";
+import { Ban } from "lucide-react";
 
 // interface TimelineCardProps {
 //   event: any;
@@ -13,7 +15,15 @@ import { getApiUrl } from "../config";
 // 	isNew?: boolean;
 // }
 
-function PlacementOption({ spliceStartIndex, before, after, drawnCard, onPlace, guideClass }: PlacementOptionProps) {
+/**
+ * One "Place here" gap button between timeline cards.
+ *
+ * `before` is the event AFTER the gap (the gap is before it) and `after` is
+ * the event BEFORE the gap. `status` comes from gapStatuses(): a gap the
+ * drawn card's earlier misses rule out is a disabled button, so it can't be
+ * clicked and keyboard users skip it.
+ */
+function PlacementOption({ spliceStartIndex, before, after, drawnCard, onPlace, guideClass, status = "open" }: PlacementOptionProps) {
 	const b = before ? formatEventDateForComparison(before) : null
 	const a = after ? formatEventDateForComparison(after) : null
 	
@@ -30,6 +40,29 @@ function PlacementOption({ spliceStartIndex, before, after, drawnCard, onPlace, 
 		label = `Place after ${aDisplay}`;
 	}
 
+	// A ruled-out gap, while a card is in hand: say why it can't be used.
+	// The visible text is short; the accessible name adds where the gap is.
+	if (drawnCard && status !== "open") {
+		const reason = status === "tried" ? "Already tried here" : "Ruled out by an earlier try";
+		const where = label.replace(/^Place /, "");
+		return (
+			<div className="snapper">
+				<Button
+					variant="outline"
+					size="lg"
+					disabled
+					aria-label={`${reason}: ${where}`}
+					className="w-full justify-start gap-2 transition-none disabled:opacity-100 bg-muted text-muted-foreground"
+					data-splicestartindex={spliceStartIndex}
+					data-gap-status={status}
+				>
+					<Ban aria-hidden="true" className="size-4" />
+					{reason}
+				</Button>
+			</div>
+		)
+	}
+
 	// Determine placement position for the handler
 	// const placement = {
 	// 	after: a ? after._id : null,
@@ -43,7 +76,9 @@ function PlacementOption({ spliceStartIndex, before, after, drawnCard, onPlace, 
 				size="lg"
 				className={`w-full justify-start transition-none ${drawnCard ? `opacity-100 cursor-pointer ${guideClass} bg-sky-500/50` : "opacity-20 pointer-events-none text-muted-foreground/50"}`}
 				data-splicestartindex={spliceStartIndex}
-				onClick={() => onPlace({ a, b, aDisplay, bDisplay})}
+				// earlierEventId / laterEventId: the events either side of this gap,
+				// stored with a miss so later tries can skip ruled-out gaps.
+				onClick={() => onPlace({ a, b, aDisplay, bDisplay, earlierEventId: after?._id, laterEventId: before?._id })}
 				tabIndex={drawnCard ? 0 : -1}
 			>
 				{label}
@@ -71,26 +106,10 @@ interface PlacementOptionProps {
   before?: any;
   after?: any;
 	drawnCard: any;
-  onPlace: (placement: { a: string; b: string }) => void; 
+  onPlace: (placement: { a: string; b: string; aDisplay: string; bDisplay: string; earlierEventId?: string; laterEventId?: string }) => void;
 	guideClass: string;
-}
-
-function sortEventsByDate(events: Event[]): Event[] {
-  return events.sort((a, b) => {
-		if(a.dateBCE && b.dateBCE) {
-			// todo still ignoring months/days
-			if(a.dateBCE < b.dateBCE) return -1;
-			if(a.dateBCE > b.dateBCE) return 1;
-			return 0;
-		} else if(a.dateBCE && ! b.dateBCE) {
-			return -1
-		} else if(!a.dateBCE && b.dateBCE) {
-			return 1
-		}
-		if(a.date < b.date) return -1;
-		if(a.date > b.date) return 1;
-		return 0;
-  });
+	/** From gapStatuses(): open, or ruled out by the drawn card's earlier misses */
+	status?: GapStatus;
 }
 
 function doNotDoAnything() {
@@ -210,61 +229,19 @@ export function Timeline({ events: eventIds, gameId, drawnCard, handleCorrectMov
     );
   }
 
-	let correctPosition = -9 // known wrong. valid values are 0 and up
-	if(drawnCard) {
-		console.log('-----------------------')
-		console.log('events[0].date', events[0].dateBCE, events[0].date)
-		console.log(`events[${events.length - 1}].date`, events[events.length - 1].dateBCE, events[events.length - 1].date)
-		console.log('drawnCard:', drawnCard.dateBCE, drawnCard.date)
-		// which is the correct position?
-		if(drawnCard.dateBCE) {
-			// BCE
-			// todo - dates BCE can still have months/days stored in an arbitrary year in the event.date.
-			console.log('considering dateBCE')
-			if(! events[0].dateBCE || drawnCard.dateBCE < events[0].dateBCE) {
-				correctPosition = 0
-				console.log('dateBCE zero shortcut')
-			} else if(events[events.length - 1].dateBCE && drawnCard.dateBCE > events[events.length - 1].dateBCE) {
-				correctPosition = events.length
-				console.log('dateBCE last shortcut')
-			} else {
-				events.forEach((event, index) => {
-					if(correctPosition === -9) { // still not set
-						// console.log('index', index, event.dateBCE)
-						if( ! event.dateBCE || event.dateBCE > drawnCard.dateBCE) {
-							correctPosition = index
-						}
-					}
-					
-				})
-			}
-		} else {
-			// CE
-			console.log('considering date CE')
-			if(events[0].date && drawnCard.date < events[0].date) {
-				correctPosition = 0
-				console.log('date zero shortcut')
-			} else if(events[events.length - 1].date && drawnCard.date > events[events.length - 1].date) {
-				correctPosition = events.length
-				console.log('date last shortcut')
-			} else {
-				events.forEach((event, index) => {
-					if(correctPosition === -9) { // still not set
-						// console.log('index', index, event.date)
-						if(event.date && event.date > drawnCard.date) {
-							correctPosition = index
-						}
-					}
-				})
-				if(correctPosition === -9) {
-					console.log('correctPosition?????', correctPosition, 'drawnCard.date', drawnCard.date)
-				}
-			}
-		}
-		console.log('correctPosition', correctPosition)
+	// Which "Place here" gap is the right one for the drawn card?
+	// The rule lives in ../game/placement.ts as a plain function, so it can be
+	// tested without rendering this component. null when no card is drawn.
+	const correctPosition: number | null = drawnCard ? findCorrectPosition(events, drawnCard) : null;
+	if (drawnCard) {
+		console.log('correctPosition', correctPosition, 'drawnCard:', drawnCard.dateBCE, drawnCard.date);
 	}
 
 	const onPlace = drawnCard? handleIncorrectMove : doNotDoAnything;
+
+	// Which gaps the drawn card's earlier misses rule out (plain function in
+	// ../game/placement.ts). One entry per gap, numbered like correctPosition.
+	const statuses = gapStatuses(events, drawnCard);
 
 	// so that we can have keys on things, and fewer <>s.
 	let items = []
@@ -293,7 +270,7 @@ export function Timeline({ events: eventIds, gameId, drawnCard, handleCorrectMov
 
 	
 	items.push(
-		<PlacementOption key={`po-1`} spliceStartIndex={0} before={events[0]} drawnCard={drawnCard} onPlace={drawnCard && correctPosition === 0 ? handleCorrectMove : onPlace} guideClass={guideClass} />
+		<PlacementOption key={`po-1`} spliceStartIndex={0} before={events[0]} drawnCard={drawnCard} onPlace={drawnCard && correctPosition === 0 ? handleCorrectMove : onPlace} guideClass={guideClass} status={statuses[0]} />
 	)
 
 	events.forEach((event, index) => {
@@ -316,7 +293,7 @@ export function Timeline({ events: eventIds, gameId, drawnCard, handleCorrectMov
 		)
 		
 		items.push(
-			<PlacementOption key={`po${index}`} spliceStartIndex={index + 1} before={events[index + 1]} after={events[index]} drawnCard={drawnCard} onPlace={drawnCard && correctPosition === index + 1 ? handleCorrectMove : onPlace} guideClass={guideClass} />
+			<PlacementOption key={`po${index}`} spliceStartIndex={index + 1} before={events[index + 1]} after={events[index]} drawnCard={drawnCard} onPlace={drawnCard && correctPosition === index + 1 ? handleCorrectMove : onPlace} guideClass={guideClass} status={statuses[index + 1]} />
 		)
 	})
 	
