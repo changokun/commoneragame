@@ -200,3 +200,30 @@ export const adminFetch = async (input: RequestInfo | URL, init?: RequestInit): 
 export const logoutAdmin = () => {
   clearAdminAuth();
 };
+
+/**
+ * Change many events' status at once (admin events list).
+ * @returns how many events actually changed (ones already in that status don't count)
+ */
+export async function setEventsStatus(ids: string[], status: 'pending' | 'published' | 'rejected'): Promise<number> {
+  const response = await adminFetch('/admin/events/status', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ids, status }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.message || `Failed: ${response.status}`);
+  return data.updated;
+}
+
+/** Block or unblock a contributor (admin event editor). */
+export async function setContributorBlocked(playerId: string, blocked: boolean): Promise<boolean> {
+  const response = await adminFetch(`/admin/players/${encodeURIComponent(playerId)}/contributor`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ blocked }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.message || `Failed: ${response.status}`);
+  return data.contributorBlocked;
+}

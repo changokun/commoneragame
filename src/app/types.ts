@@ -140,6 +140,9 @@ export interface Event {
   sources?: string[]; // Array of source URLs
 	dateSortIndex?: number; // Calculated timestamp for sorting, not persisted
   status?: 'pending' | 'rejected' | 'published'; // Review workflow status
+  // Admin views only: the player who submitted it through /contribute, or
+  // null when an admin added it.
+  submitter?: { _id: string; username: string; contributorBlocked?: boolean } | null;
 
 }
 

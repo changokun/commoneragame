@@ -9,7 +9,7 @@ import { ArrowLeft, Check, Loader2, X, Calendar, Heart, Flag, MessageSquare } fr
 import { Event, Feedback } from "../../../types";
 import { TagPicker, DatePicker, TimePicker } from 'rsuite';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../../components/ui/select";
-import { adminFetch } from "../../../services/adminAuth";
+import { adminFetch, setContributorBlocked } from "../../../services/adminAuth";
 import { DIFFICULTY_LABELS, STATUS_LABELS } from "../../../constants";
 import { wallClockToPickerDate, pickerDateToWallClock, formatEventDateLabel } from "../../../eventDates";
 
@@ -59,6 +59,11 @@ export function EditEventPage() {
 	
 	// Event data state
 	const [event, setEvent] = useState<Event | null>(null);
+	// The player who submitted this event through /contribute (null when an
+	// admin added it), and the state of the block button beside their name.
+	const [submitter, setSubmitter] = useState<NonNullable<Event['submitter']> | null>(null);
+	const [blockBusy, setBlockBusy] = useState(false);
+	const [blockError, setBlockError] = useState<string | null>(null);
 	const [isLoading, setIsLoading] = useState(true);
 	
 	// Save status for each field
@@ -127,6 +132,7 @@ export function EditEventPage() {
 				// Leave data.event.date as the API's string (see originalValues above)
 				console.log('event from API', data)
 
+				setSubmitter(data.submitter ?? null);
 				data.event.feedbacks = data.feedbacks; // the api/db treats them as separate elements, but on this side, i'm putting feedbacks as a subobject.
 				
 				// Normalize tags to array of strings (data.event.tags may contain objects with _id)
@@ -534,6 +540,37 @@ export function EditEventPage() {
 			
 			{/* Title */}
 			<h1 className="text-3xl font-bold">Edit Event</h1>
+
+			{/* Who submitted it, and blocking them from submitting more.
+			    A blocked player can still play and read their events. */}
+			{submitter && (
+				<div className="flex flex-wrap items-center gap-3 text-sm">
+					<span>
+						Submitted by <span className="font-medium">{submitter.username}</span>
+						{submitter.contributorBlocked && <span className="text-muted-foreground"> (blocked from contributing)</span>}
+					</span>
+					<Button
+						variant="outline"
+						size="sm"
+						disabled={blockBusy}
+						onClick={async () => {
+							setBlockBusy(true);
+							setBlockError(null);
+							try {
+								const blocked = await setContributorBlocked(submitter._id, !submitter.contributorBlocked);
+								setSubmitter({ ...submitter, contributorBlocked: blocked });
+							} catch (err) {
+								setBlockError(err instanceof Error ? err.message : 'That didn’t work.');
+							} finally {
+								setBlockBusy(false);
+							}
+						}}
+					>
+						{submitter.contributorBlocked ? `Unblock ${submitter.username}` : `Block ${submitter.username} from contributing`}
+					</Button>
+					{blockError && <span role="alert" className="text-destructive">{blockError}</span>}
+				</div>
+			)}
 			
 			{/* Status Action Buttons - Top row */}
 			<div className="flex gap-2">
