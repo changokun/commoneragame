@@ -38,7 +38,7 @@ export function ApiKeysSection() {
 	const [creating, setCreating] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	// The secret of the key just made; shown until the player clicks Done.
-	const [newKey, setNewKey] = useState<{ key: string; name: string } | null>(null);
+	const [newKey, setNewKey] = useState<{ id: string; key: string; name: string } | null>(null);
 	const [copied, setCopied] = useState(false);
 	// The key the "Revoke?" dialog is asking about (null = dialog closed).
 	const [revoking, setRevoking] = useState<ApiKey | null>(null);
@@ -67,7 +67,7 @@ export function ApiKeysSection() {
 		try {
 			const { key, apiKey } = await createKey(name.trim());
 			setKeys((list) => [apiKey, ...(list ?? [])]);
-			setNewKey({ key, name: apiKey.name });
+			setNewKey({ id: apiKey._id, key, name: apiKey.name });
 			setCopied(false);
 			setName("");
 		} catch (err) {
@@ -77,15 +77,24 @@ export function ApiKeysSection() {
 		}
 	};
 
-	/** Copy the new key. Clipboard access can be refused, so say if it failed. */
+	/**
+	 * Copy the new key. The clipboard API can be refused (some embedded or
+	 * older browsers), so fall back to selecting the field and the older
+	 * execCommand("copy"); if that fails too, ask the player to copy it.
+	 */
 	const copy = async () => {
 		if (!newKey) return;
 		try {
 			await navigator.clipboard.writeText(newKey.key);
 			setCopied(true);
+			return;
 		} catch {
-			setError("Your browser didn’t allow copying. Select the key and copy it yourself.");
+			// Fall through to the older way.
 		}
+		const field = document.getElementById("api-key-secret") as HTMLInputElement | null;
+		field?.select();
+		if (field && document.execCommand("copy")) setCopied(true);
+		else setError("Your browser didn’t allow copying. Select the key and copy it yourself.");
 	};
 
 	/** Revoke the key the dialog asked about. */
@@ -97,6 +106,11 @@ export function ApiKeysSection() {
 		try {
 			await revokeKey(target._id);
 			setKeys((list) => (list ?? []).filter((k) => k._id !== target._id));
+			// Revoking the key just made: its secret is useless now, so hide it.
+			setNewKey((shown) => (shown?.id === target._id ? null : shown));
+			// The row (and the Revoke button that had focus) is gone; put focus
+			// somewhere useful rather than letting it drop to the page body.
+			document.getElementById("api-key-name")?.focus();
 		} catch (err) {
 			setError(problem(err));
 		}
@@ -121,6 +135,7 @@ export function ApiKeysSection() {
 					<div className="flex gap-2">
 						<Input
 							readOnly
+							id="api-key-secret"
 							aria-label="New API key"
 							value={newKey.key}
 							className="font-mono text-xs"

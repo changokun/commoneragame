@@ -66,4 +66,18 @@ describe("ApiKeysSection", () => {
 		await waitFor(() => expect(screen.queryByText("Old laptop")).not.toBeInTheDocument());
 		expect(calls).toContain("DELETE /auth/keys/k1");
 	});
+
+	it("hides a new key's secret when that key is revoked", async () => {
+		render(<ApiKeysSection />);
+		await screen.findByText("Old laptop");
+		fireEvent.change(screen.getByLabelText("New key’s name"), { target: { value: "Claude" } });
+		fireEvent.click(screen.getByRole("button", { name: "Make a key" }));
+		await screen.findByLabelText("New API key");
+
+		// The new key is listed first.
+		fireEvent.click(screen.getAllByRole("button", { name: "Revoke" })[0]);
+		fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Revoke" }));
+		await waitFor(() => expect(screen.queryByLabelText("New API key")).not.toBeInTheDocument());
+		expect(calls).toContain("DELETE /auth/keys/k2");
+	});
 });
