@@ -19,6 +19,7 @@ async function renderPage() {
 				<Route path="/account" element={<AccountPage />} />
 				<Route path="/sign-in" element={<p>Sign-in page</p>} />
 				<Route path="/" element={<p>Home page</p>} />
+				<Route path="/my-events/new" element={<p>Add event page</p>} />
 			</Routes>
 		</MemoryRouter>,
 	);
@@ -45,5 +46,14 @@ describe("AccountPage", () => {
 		fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
 		expect(await screen.findByText("Home page")).toBeInTheDocument();
 		expect(localStorage.getItem("CE-account")).toBeNull();
+	});
+
+	it("links to the page for adding one event by hand", async () => {
+		localStorage.setItem("CE-JWT", "T");
+		localStorage.setItem("CE-PlayerId", "p1");
+		localStorage.setItem("CE-account", JSON.stringify(account));
+		await renderPage();
+		fireEvent.click(screen.getByRole("link", { name: "Add an event" }));
+		expect(await screen.findByText("Add event page")).toBeInTheDocument();
 	});
 });

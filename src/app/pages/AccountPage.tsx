@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router";
-import { Loader2 } from "lucide-react";
+import { Loader2, Plus } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { Card } from "../components/ui/card";
 import { Input } from "../components/ui/input";
@@ -113,9 +113,21 @@ export function AccountPage() {
 						<h2 id="your-events-heading" className="text-xl font-medium">Your events</h2>
 						<p className="text-sm text-muted-foreground">Suggest events for the game, and see and change the ones you’ve suggested.</p>
 					</div>
-					<Button asChild variant="outline" className="w-fit">
-						<Link to="/my-events">My events</Link>
-					</Button>
+					{/* Add one event by hand (the form at /my-events/new), or see them
+					    all. A blocked contributor can't add, so they get only the list. */}
+					<div className="flex flex-wrap gap-2">
+						{!account.contributorBlocked && (
+							<Button asChild>
+								<Link to="/my-events/new">
+									<Plus aria-hidden="true" />
+									Add an event
+								</Link>
+							</Button>
+						)}
+						<Button asChild variant="outline">
+							<Link to="/my-events">My events</Link>
+						</Button>
+					</div>
 				</section>
 			</Card>
 
