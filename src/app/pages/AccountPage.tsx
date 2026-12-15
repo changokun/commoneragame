@@ -6,13 +6,13 @@ import { Card } from "../components/ui/card";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { Alert, AlertDescription } from "../components/ui/alert";
+import { ApiKeysSection } from "../components/ApiKeysSection";
 import { AccountError, refreshAccount, renameAccount, signOut, useAccount } from "../services/account";
 
 /**
  * AccountPage: the signed-in player's details, a username change, and
- * signing out. Signed-out visitors are sent to /sign-in.
- *
- * Later phases add API keys (for the player's AI) and their events here.
+ * signing out, and keys for the player's AI assistant (ApiKeysSection).
+ * Signed-out visitors are sent to /sign-in.
  */
 export function AccountPage() {
 	const navigate = useNavigate();
@@ -67,7 +67,7 @@ export function AccountPage() {
 	};
 
 	return (
-		<div className="max-w-md mx-auto w-full space-y-6">
+		<div className="max-w-xl mx-auto w-full space-y-6">
 			<h1 className="text-3xl font-bold">Your account</h1>
 
 			<Card className="p-6 space-y-6">
@@ -105,6 +105,10 @@ export function AccountPage() {
 				<div className="border-t pt-4">
 					<Button variant="outline" onClick={leave}>Sign out</Button>
 				</div>
+			</Card>
+
+			<Card className="p-6">
+				<ApiKeysSection />
 			</Card>
 		</div>
 	);
