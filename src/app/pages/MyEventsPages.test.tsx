@@ -17,9 +17,12 @@ const caesar = {
 const published = { ...caesar, id: "e2", status: "published", title: "Printing reaches Venice", year: 1469 };
 
 let calls: string[];
+// What GET /auth/me says about the account (a test may block it).
+let blockedOnServer: boolean;
 
 beforeEach(() => {
 	calls = [];
+	blockedOnServer = false;
 	localStorage.clear();
 	localStorage.setItem("CE-JWT", "T");
 	localStorage.setItem("CE-PlayerId", "p1");
@@ -29,6 +32,7 @@ beforeEach(() => {
 		const path = new URL(url).pathname.replace(/^.*\/contribute/, "");
 		calls.push(`${method} ${path}`);
 		const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+		if (path.endsWith("/auth/me")) return json({ account: { ...account, contributorBlocked: blockedOnServer } });
 		if (path === "/format") return json(format);
 		if (method === "GET" && path === "/events") return json({ events: [caesar, published] });
 		if (method === "GET" && path === "/events/e1") return json({ event: caesar });
@@ -65,6 +69,13 @@ describe("My events", () => {
 		fireEvent.click(screen.getByRole("button", { name: "In the game (1)" }));
 		expect(screen.queryByText("Caesar is assassinated")).not.toBeInTheDocument();
 		expect(screen.getByText("Printing reaches Venice")).toBeInTheDocument();
+	});
+
+	it("notices a block an admin set after sign-in, and hides Add an event", async () => {
+		blockedOnServer = true;
+		await renderAt("/my-events");
+		expect(await screen.findByText(/can no longer add or change events/)).toBeInTheDocument();
+		expect(screen.queryByRole("link", { name: "Add an event" })).not.toBeInTheDocument();
 	});
 
 	it("sends signed-out visitors to sign in", async () => {

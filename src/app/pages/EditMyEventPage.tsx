@@ -18,7 +18,7 @@ import {
 import { EventForm } from "../components/contribute/EventForm";
 import { valuesFromEvent } from "../components/contribute/eventFormValues";
 import { STATUS_TEXT } from "../components/contribute/statusText";
-import { useAccount } from "../services/account";
+import { refreshAccount, useAccount } from "../services/account";
 import {
 	ContributionError,
 	deleteMyEvent,
@@ -51,6 +51,14 @@ export function EditMyEventPage() {
 	// useRef: the save message, to bring it into view. Save is at the bottom
 	// of a long form and the message at the top, so it would go unseen.
 	const noticeRef = useRef<HTMLDivElement>(null);
+
+	// useEffect: re-read the account from the API when the page opens, so a
+	// block an admin set since sign-in shows here (the stored copy is from
+	// sign-in). useAccount() re-renders when it changes. Failures are ignored:
+	// the API still refuses a blocked account's changes.
+	useEffect(() => {
+		refreshAccount().catch(() => {});
+	}, []);
 
 	// useEffect: after each save (a new notice object), scroll the message
 	// into view; smoothly, unless the player asked for reduced motion.

@@ -5,7 +5,7 @@ import { Button } from "../components/ui/button";
 import { Card } from "../components/ui/card";
 import { Badge } from "../components/ui/badge";
 import { Alert, AlertDescription } from "../components/ui/alert";
-import { useAccount } from "../services/account";
+import { refreshAccount, useAccount } from "../services/account";
 import { ContributionError, listMyEvents, type ContributedEvent, type ContributionStatus } from "../services/contribute";
 import { STATUS_TEXT } from "../components/contribute/statusText";
 import { formatYearForDisplay } from "../utils";
@@ -29,6 +29,14 @@ export function MyEventsPage() {
 	const [events, setEvents] = useState<ContributedEvent[] | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const [filter, setFilter] = useState<ContributionStatus | "all">("all");
+
+	// useEffect: re-read the account from the API when the page opens, so a
+	// block an admin set since sign-in shows here (the stored copy is from
+	// sign-in). useAccount() re-renders when it changes. Failures are ignored:
+	// the API still refuses a blocked account's changes.
+	useEffect(() => {
+		refreshAccount().catch(() => {});
+	}, []);
 
 	// useEffect: load the list once the page opens (and again if the
 	// account changes, e.g. a sign-in in another tab). `active` drops an

@@ -5,7 +5,7 @@ import { Card } from "../components/ui/card";
 import { Alert, AlertDescription } from "../components/ui/alert";
 import { EventForm } from "../components/contribute/EventForm";
 import { EMPTY_VALUES } from "../components/contribute/eventFormValues";
-import { useAccount } from "../services/account";
+import { refreshAccount, useAccount } from "../services/account";
 import { getFormat, submitEvent, type ContributionFormat } from "../services/contribute";
 
 /** What the edit page is told after a save (router state, see EditMyEventPage). */
@@ -24,6 +24,14 @@ export function AddEventPage() {
 	const navigate = useNavigate();
 	const [format, setFormat] = useState<ContributionFormat | null>(null);
 	const [loadError, setLoadError] = useState(false);
+
+	// useEffect: re-read the account from the API when the page opens, so a
+	// block an admin set since sign-in shows here (the stored copy is from
+	// sign-in). useAccount() re-renders when it changes. Failures are ignored:
+	// the API still refuses a blocked account's changes.
+	useEffect(() => {
+		refreshAccount().catch(() => {});
+	}, []);
 
 	// useEffect: load the tag list the form offers.
 	useEffect(() => {
