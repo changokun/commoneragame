@@ -11,7 +11,7 @@
  * and end of game themselves; see game/placement.ts and game/gameEnd.ts.
  */
 
-import { ADMIN_DEVICE_KEY, FAVORITED_EVENTS_KEY } from "../constants";
+import { ADMIN_DEVICE_KEY } from "../constants";
 
 /** Fields added to every POST /games body. */
 export interface GameTrackingFields {
@@ -55,29 +55,3 @@ export function gameTrackingFields(preset?: string): GameTrackingFields {
 	};
 }
 
-/** The event ids this browser has favourited (empty if unreadable). */
-function favoritedIds(): string[] {
-	try {
-		const parsed = JSON.parse(localStorage.getItem(FAVORITED_EVENTS_KEY) || "[]");
-		return Array.isArray(parsed) ? parsed : [];
-	} catch {
-		return []; // corrupted value: start over rather than break the heart button
-	}
-}
-
-/**
- * Has this browser already favourited the event? The API counts every
- * anonymous favourite (all anonymous players share one account), so the
- * browser is the only place a repeat can be stopped.
- */
-export function hasFavorited(eventId: string): boolean {
-	return favoritedIds().includes(eventId);
-}
-
-/** Remember that this browser favourited the event. */
-export function rememberFavorite(eventId: string): void {
-	const ids = favoritedIds();
-	if (!ids.includes(eventId)) {
-		localStorage.setItem(FAVORITED_EVENTS_KEY, JSON.stringify([...ids, eventId]));
-	}
-}
