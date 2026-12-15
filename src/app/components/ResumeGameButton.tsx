@@ -2,12 +2,12 @@ import { useState, useEffect } from "react";
 import { Link } from "react-router";
 import { Button } from "./ui/button";
 import { PlayCircle } from "lucide-react";
-import { CURRENT_GAME_KEY } from "../constants";
+import { getSavedGameId } from "../services/storage";
 
 /**
  * ResumeGameButton Component
  * 
- * This component checks localStorage for a current game ID (stored as CURRENT_GAME_KEY).
+ * This component checks for a saved current game ID (services/storage.ts).
  * If a game ID exists, it renders a button that links to the play page for that game.
  * This allows users to quickly resume their in-progress game.
  * 
@@ -16,10 +16,10 @@ import { CURRENT_GAME_KEY } from "../constants";
 export function ResumeGameButton() {
 	const [gameId, setGameId] = useState<string | null>(null);
 
-	// Check localStorage for game ID on mount
-	// Using useEffect to avoid SSR issues with localStorage
+	// useEffect: read the saved game ID once, on mount (storage is read after
+	// the first render, so the page never waits on it)
 	useEffect(() => {
-		const savedGameId = localStorage.getItem(CURRENT_GAME_KEY);
+		const savedGameId = getSavedGameId();
 		if (savedGameId) {
 			setGameId(savedGameId);
 		}

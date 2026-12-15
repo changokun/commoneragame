@@ -18,8 +18,8 @@
 
 import { useSyncExternalStore } from 'react';
 import { getApiUrl } from '../config';
-import { CURRENT_GAME_KEY } from '../constants';
-import { clearAuth, getToken, setAuth } from './auth';
+import { getSavedGameId } from './storage';
+import { clearAuth, getToken, onTokenRejected, setAuth } from './auth';
 
 const ACCOUNT_KEY = 'CE-account';
 
@@ -100,6 +100,11 @@ function storeAccount(account: Account | null) {
 	listeners.forEach((listener) => listener());
 }
 
+// When a player API call finds the token rejected (expired, or the player is
+// gone), auth.ts discards it; forget the account with it, so the page never
+// shows an account the API no longer accepts. Registered once, at load.
+onTokenRejected(() => storeAccount(null));
+
 /**
  * Register a callback for account changes; returns the unsubscribe function,
  * the shape useSyncExternalStore expects. "storage" events bring changes
@@ -136,7 +141,7 @@ export function useAccount(): Account | null {
 async function signedIn(token: string, account: Account) {
 	setAuth(token, account._id);
 	storeAccount(account);
-	const gameId = localStorage.getItem(CURRENT_GAME_KEY);
+	const gameId = getSavedGameId();
 	if (gameId) {
 		await post('/auth/claim-game', { gameId }, true).catch((err) => console.warn('Could not keep the current game:', err));
 	}

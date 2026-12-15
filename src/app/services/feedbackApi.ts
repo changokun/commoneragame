@@ -3,7 +3,7 @@
  * Kept out of EventCard so the card only decides what to show.
  */
 import { getApiUrl } from "../config";
-import { getToken } from "./auth";
+import { playerFetch } from "./auth";
 
 export type FeedbackType = "favorite" | "flag" | "comment";
 
@@ -27,12 +27,10 @@ export async function sendFeedback(
 	if (details.text) body.text = details.text;
 	if (details.reason) body.reason = details.reason;
 	try {
-		const response = await fetch(`${getApiUrl()}/events/${eventId}/feedback`, {
+		// playerFetch adds the player's token, and replaces it once if rejected
+		const response = await playerFetch(`${getApiUrl()}/events/${eventId}/feedback`, {
 			method: "POST",
-			headers: {
-				"Content-Type": "application/json",
-				"Authorization": `Bearer ${getToken()}`,
-			},
+			headers: { "Content-Type": "application/json" },
 			body: JSON.stringify(body),
 		});
 		if (!response.ok) {
@@ -57,9 +55,11 @@ export async function sendFeedback(
  */
 export async function deleteFeedback(eventId: string, id: string, ownerKey?: string): Promise<"deleted" | "gone" | "failed"> {
 	try {
-		const headers: Record<string, string> = { "Authorization": `Bearer ${getToken()}` };
+		// The owner key, not the token, proves this browser gave the feedback;
+		// playerFetch still adds the token (and replaces it if rejected).
+		const headers: Record<string, string> = {};
 		if (ownerKey) headers["X-Feedback-Owner-Key"] = ownerKey;
-		const response = await fetch(`${getApiUrl()}/events/${eventId}/feedback/${id}`, { method: "DELETE", headers });
+		const response = await playerFetch(`${getApiUrl()}/events/${eventId}/feedback/${id}`, { method: "DELETE", headers });
 		if (response.status === 204) return "deleted";
 		if (response.status === 404) return "gone";
 		console.error("Feedback was not removed:", response.status);

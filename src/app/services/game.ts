@@ -3,8 +3,7 @@
  * This module contains functions for creating games with predefined settings
  */
 
-import { getToken, ensureAuth } from "./auth";
-import { GAMES_CREATED_COUNT_KEY } from "../constants";
+import { playerFetch } from "./auth";
 import { getApiUrl } from "../config";
 import { DEFAULT_MISTAKE_MODE } from "../types";
 import { gameTrackingFields } from "./tracking";
@@ -38,26 +37,23 @@ export const SIMPLE_GAME_PRESET = "Show me how to play";
  * @throws Error if game creation fails
  */
 export async function createSimpleGame() {
-	// Ensure we have authentication credentials (get or create anonymous token)
-	const playerId = await ensureAuth();
-
 	// todo revise the SIMPLE_GAME_SETTINGS into something appropriate for the user's expected education: based on language, and possibly ip
 
 	const baseUrl = getApiUrl();
 
-	const response = await fetch(`${baseUrl}/games`, {
+	// playerFetch gets (or creates) the player's token and adds it. The body is
+	// built from the player id, so a retry after a rejected token names the
+	// NEW player (see services/auth.ts).
+	const response = await playerFetch(`${baseUrl}/games`, (playerId) => ({
 		method: "POST",
-		headers: {
-			"Content-Type": "application/json",
-			"Authorization": `Bearer ${getToken()}`,
-		},
+		headers: { "Content-Type": "application/json" },
 		body: JSON.stringify({
 			playerId,
 			...SIMPLE_GAME_SETTINGS,
 			// Usage tracking: timezone, admin-browser flag, and which start this was
 			...gameTrackingFields(SIMPLE_GAME_PRESET),
 		}),
-	});
+	}));
 
 	const data = await response.json();
 
@@ -68,13 +64,3 @@ export async function createSimpleGame() {
 	return data;
 }
 
-/**
- * Increments the games created counter in localStorage
- * Used to track user experience and simplify UI for new users
- */
-export function incrementGamesCreatedCount(): number {
-	const currentCount = parseInt(localStorage.getItem(GAMES_CREATED_COUNT_KEY) || "0", 10);
-	const newCount = currentCount + 1;
-	localStorage.setItem(GAMES_CREATED_COUNT_KEY, newCount.toString());
-	return newCount;
-}

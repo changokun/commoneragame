@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './app/App';
 import { getApiUrl } from './app/config';
+import { prepareStorage } from './app/services/storage';
 import './styles/index.css';
 
 const rootElement = document.getElementById('root')!;
@@ -22,6 +23,13 @@ try {
   // Re-throw so the error also appears in the browser console and stops this script
   throw error;
 }
+
+// Bring localStorage up to this build's storage version BEFORE React mounts.
+// localStorage outlives deploys: if an older build wrote data this one
+// reads differently, its caches are cleared here, so no component ever sees
+// them. Identity (player token) and player records (hearts, flags) are kept.
+// See src/app/services/storage.ts. It never throws.
+prepareStorage();
 
 createRoot(rootElement).render(
   <StrictMode>

@@ -34,12 +34,16 @@ The user is an experienced backend developer learning React. **Comment heavily**
 **Routing** (`src/app/routes.tsx`): player pages are children of `RootLayout`; `/play/:gameId?` is the game screen. Admin routes (`/admin`, `/admin/events`, `/admin/tags`, edit pages) are top-level and each wrapped in `AdminAuthWrapper`.
 
 **Backend is the source of truth; localStorage is a cache/bridge.** Keys (see `src/app/constants.ts` and `services/`):
-- `CE-JWT` / `CE-PlayerId`: the player's identity, created on demand by `ensureAuth()` (`services/auth.ts`) via `POST /auth/anonymous`. Every anonymous visitor shares ONE API player record.
+- `CE-JWT` / `CE-PlayerId`: the player's identity, created on demand by `ensureAuth()` (`services/auth.ts`) via `POST /auth/anonymous`. Every anonymous visitor shares ONE API player record. Anonymous tokens expire after 7 days, so stored credentials can go bad: `PlayPage` gets the player id from `ensureVerifiedAuth()` (checks the token once per page load with `GET /auth/me`), and player calls that send the token go through `playerFetch()`, which replaces a token the API answers 401 to and retries once. A replaced token signs out the account (`onTokenRejected`).
 - **Player accounts** (`services/account.ts`, `/sign-in`, `/account`): no passwords. The API emails an 8-character code (`/auth/code`), and `/auth/verify` signs in or, for a new email, asks for a username (`/auth/signup`). A signed-in player's token and id go in the same `CE-JWT` / `CE-PlayerId` keys; the account's details are in `CE-account`, read by components with `useAccount()`. After sign-in the current game is claimed for the account (`/auth/claim-game`); otherwise it would turn into a spectator game. For local testing without email, the API's `EMAIL_CODES_IN_RESPONSE=true` shows the code on the sign-in page.
 - Admin token: separate flow in `services/adminAuth.ts` (`/admin/login`, `/admin/check`); all admin API calls go through `adminFetch()`, which attaches the admin bearer token.
-- `CE-currentGameId`: last game, used to resume; cleared on game end.
-- `CE-game-event-cache-{gameId}`: per-game event cache shared by `PlayPage` and `Timeline`. Missing events are fetched with `GET /events?ids=...`.
+- `CE-currentGameId`: last unfinished game, used to resume; cleared on game end and when the game can't be loaded.
+- `CE-game-event-cache-{gameId}`: per-game event cache shared by `PlayPage` and `Timeline`. Missing events are fetched with `GET /events?ids=...`. Loading a game drops every other game's cache.
 - `ce-numberOfGamesCreated`: simplifies the UI for first-time users.
+
+**localStorage across deploys** (`services/storage.ts`): stored data outlives deploys, so:
+- `prepareStorage()` runs in `main.tsx` before React mounts. When `CE-storageVersion` differs from `STORAGE_VERSION`, it runs any `MIGRATIONS` for kept data, then deletes every `CE-`/`ce-` key not on its keep list (identity, account, admin keys, `CE-myFeedback`, the games count, guide flags). **Bump `STORAGE_VERSION` (and note why in its history comment) in any change that makes stored data from an older build wrong**: a new field the code needs in cached events, a renamed key, a changed meaning. A new key that must survive a bump goes in `KEPT_KEYS`; anything else is treated as a cache.
+- The event cache, saved game, games count and guide flags are read and written only through `storage.ts` (`readEventCache`, `cacheEvents`, `getSavedGameId`, ...), whose reads never throw: corrupt or wrongly shaped data comes back as a default. Identity keys stay in their own services.
 
 **Game flow** lives mostly in `src/app/pages/PlayPage.tsx` (large, owns all game state and handlers) and `src/app/components/Timeline.tsx`:
 - `GameState` (`src/app/types.ts`) mirrors the API's `/games/:id` response. `state.timelineCollaborative` holds the placed event IDs, `state.incorrectCardStack` holds misses, `state.limbo` holds the drawn but not yet placed card.

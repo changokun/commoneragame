@@ -31,6 +31,11 @@ export const ADMIN_DEVICE_KEY = "CE-adminDevice";
 // can't tell anonymous players apart, so the browser remembers.
 export const MY_FEEDBACK_KEY = "CE-myFeedback";
 
+// Storage key for the STORAGE_VERSION of the build that last prepared this
+// browser's localStorage (see services/storage.ts). When a deploy changes
+// the version, cached data from the older build is cleared before React mounts.
+export const STORAGE_VERSION_KEY = "CE-storageVersion";
+
 // Difficulty level labels for events
 // Used to display human-readable difficulty levels instead of numeric values
 export const DIFFICULTY_LABELS = {
