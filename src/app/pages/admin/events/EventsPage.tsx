@@ -44,6 +44,12 @@ import { Checkbox } from "../../../components/ui/checkbox";
 import { Label } from "../../../components/ui/label";
 
 
+/**
+ * The Download button is off until someone needs it. Flip to true to turn it
+ * back on; handleDownload is unchanged.
+ */
+const DOWNLOAD_ENABLED = false;
+
 export function EventsPage() {
   // ==========================================================================
   // STATE MANAGEMENT
@@ -746,15 +752,17 @@ export function EventsPage() {
 			{/* EXPORT / IMPORT: the two file actions side by side, each with a hint */}
 			<div className="flex flex-wrap items-start gap-x-8 gap-y-3">
 			{/* DOWNLOAD BUTTON - Download all filtered events as JSON.
-			    The hint under it (aria-describedby) says what's in the file, because
-			    "Download" alone doesn't say it's only the filtered events, or that
-			    the file can't be uploaded back as-is. */}
+			    Turned off for now (DOWNLOAD_ENABLED): nobody needs it yet, and a
+			    downloaded file can't be uploaded back (the API would try to create
+			    events with ids that already exist). Set it to true to turn it back on.
+			    The hint under it (aria-describedby) says why it's off, or, when on,
+			    what's in the file. */}
 			<div className="flex flex-col gap-1">
 				<Button
 					variant="outline"
 					size="sm"
 					onClick={handleDownload}
-					disabled={totalCount === 0}
+					disabled={!DOWNLOAD_ENABLED || totalCount === 0}
 					aria-describedby="download-hint"
 					className="self-start"
 				>
@@ -762,7 +770,9 @@ export function EventsPage() {
 					Download {totalCount} matching {totalCount === 1 ? "event" : "events"} (.json)
 				</Button>
 				<p id="download-hint" className="text-xs text-muted-foreground max-w-xs">
-					Every event that matches the filters (all pages), with its feedback. A copy for reading or editing, not a backup to upload again.
+					{DOWNLOAD_ENABLED
+						? "Every event that matches the filters (all pages), with its feedback. A copy for reading or editing, not a backup to upload again."
+						: "Turned off until it's needed. It would save every event that matches the filters (all pages), with its feedback."}
 				</p>
 			</div>
 			
