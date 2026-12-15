@@ -14,6 +14,7 @@ import { EditTagPage } from "./pages/admin/tags/EditTagPage";
 import { TagsPage } from "./pages/admin/tags/TagsPage";
 import { EventsPage } from "./pages/admin/events/EventsPage";
 import { EditEventPage } from "./pages/admin/events/EditEventPage";
+import { StatsPage } from "./pages/admin/stats/StatsPage";
 import { PlayPage } from "./pages/PlayPage";
 
 
@@ -66,6 +67,14 @@ export const router = createBrowserRouter([
 		element: (
 			<AdminAuthWrapper>
 				<EventsPage />
+			</AdminAuthWrapper>
+		),
+	},
+	{
+		path: "/admin/stats",
+		element: (
+			<AdminAuthWrapper>
+				<StatsPage />
 			</AdminAuthWrapper>
 		),
 	},
