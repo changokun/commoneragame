@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Navigate, useNavigate } from "react-router";
 import { Loader2 } from "lucide-react";
 import { Button } from "../components/ui/button";
@@ -23,6 +23,10 @@ export function AccountPage() {
 	const [username, setUsername] = useState(account?.username ?? "");
 	const [busy, setBusy] = useState(false);
 	const [message, setMessage] = useState<{ kind: "error" | "saved"; text: string } | null>(null);
+	// useRef: set when the player clicks Sign out, so the signed-out render
+	// below doesn't redirect to /sign-in before navigate("/") takes over.
+	// (A ref, not state: it must be true in the very next render.)
+	const signingOut = useRef(false);
 
 	// useEffect: check the stored account with the API once when the page
 	// opens. An expired token signs the player out, and useAccount then
@@ -34,7 +38,7 @@ export function AccountPage() {
 	}, []);
 
 	if (!account) {
-		return <Navigate to="/sign-in?next=/account" replace />;
+		return signingOut.current ? null : <Navigate to="/sign-in?next=/account" replace />;
 	}
 
 	const unchanged = username.trim() === account.username;
@@ -57,6 +61,7 @@ export function AccountPage() {
 
 	/** Sign out and go home. */
 	const leave = () => {
+		signingOut.current = true;
 		signOut();
 		navigate("/");
 	};

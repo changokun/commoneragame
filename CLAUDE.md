@@ -34,7 +34,8 @@ The user is an experienced backend developer learning React. **Comment heavily**
 **Routing** (`src/app/routes.tsx`): player pages are children of `RootLayout`; `/play/:gameId?` is the game screen. Admin routes (`/admin`, `/admin/events`, `/admin/tags`, edit pages) are top-level and each wrapped in `AdminAuthWrapper`.
 
 **Backend is the source of truth; localStorage is a cache/bridge.** Keys (see `src/app/constants.ts` and `services/`):
-- `CE-JWT` / `CE-PlayerId`: anonymous player identity, created on demand by `ensureAuth()` (`services/auth.ts`) via `POST /auth/anonymous`.
+- `CE-JWT` / `CE-PlayerId`: the player's identity, created on demand by `ensureAuth()` (`services/auth.ts`) via `POST /auth/anonymous`. Every anonymous visitor shares ONE API player record.
+- **Player accounts** (`services/account.ts`, `/sign-in`, `/account`): no passwords. The API emails an 8-character code (`/auth/code`), and `/auth/verify` signs in or, for a new email, asks for a username (`/auth/signup`). A signed-in player's token and id go in the same `CE-JWT` / `CE-PlayerId` keys; the account's details are in `CE-account`, read by components with `useAccount()`. After sign-in the current game is claimed for the account (`/auth/claim-game`); otherwise it would turn into a spectator game. For local testing without email, the API's `EMAIL_CODES_IN_RESPONSE=true` shows the code on the sign-in page.
 - Admin token: separate flow in `services/adminAuth.ts` (`/admin/login`, `/admin/check`); all admin API calls go through `adminFetch()`, which attaches the admin bearer token.
 - `CE-currentGameId`: last game, used to resume; cleared on game end.
 - `CE-game-event-cache-{gameId}`: per-game event cache shared by `PlayPage` and `Timeline`. Missing events are fetched with `GET /events?ids=...`.
@@ -67,6 +68,6 @@ The user is an experienced backend developer learning React. **Comment heavily**
 
 **Errors**: `src/app/errors/index.ts` defines `AppError` subclasses and `ErrorModalConfig`, whose `userMust` / `userMay` action lists are rendered by `ErrorModalDialog`. `ErrorBoundary` wraps rendering failures.
 
-**UI**: read `DESIGN.md` before building or restyling any UI. It records the visual system (tokens, the event card, the three signal colours, shadows) and the rules for new work. `src/app/components/ui/` contains shadcn-style Radix primitives (use these first). MUI and rsuite are also installed, but only the admin edit pages use them. Custom animations and guide styles live in `src/styles/index.css`; theme tokens are in `src/styles/theme.css`. Path alias `@` → `src`.
+**UI**: read `DESIGN.md` before building or restyling any UI. It records the visual system (tokens, the event card, the three signal colours, shadows) and the rules for new work. `src/app/components/ui/` contains shadcn-style Radix primitives (use these first). MUI and rsuite are also installed, but only the admin edit pages use them. Custom animations and guide styles live in `src/styles/index.css`; theme tokens are in `src/styles/theme.css`. Path alias `@` → `src`. The `ui/` components are written for React 19, but this is React 18: they take `ref` as a plain prop, which React 18 drops, so `ref` on `ui/Input` etc. silently does nothing (use `autoFocus`, or wrap with `forwardRef`).
 
 **API URL**: always call `getApiUrl()` from `src/app/config.ts`; never read `import.meta.env.VITE_API_URL` directly or add a fallback URL. It throws `ConfigError` when the value is missing, and `main.tsx` checks it before React mounts.

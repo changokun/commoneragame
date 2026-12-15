@@ -83,6 +83,19 @@ describe("account service", () => {
 		expect(getStoredAccount()).toBeNull();
 	});
 
+	it("ignores an account check that comes back after signing out", async () => {
+		fakeApi({ "/auth/verify": { body: { token: "T", account } } });
+		const { verifyCode, refreshAccount, signOut, getStoredAccount } = await load();
+		await verifyCode("ada@example.com", "ABCD-2345");
+		// /auth/me answers only after the player has signed out.
+		vi.stubGlobal("fetch", vi.fn(async () => {
+			signOut();
+			return new Response(JSON.stringify({ account }), { status: 200 });
+		}));
+		await refreshAccount();
+		expect(getStoredAccount()).toBeNull();
+	});
+
 	it("signs out when the API no longer accepts the token", async () => {
 		fakeApi({
 			"/auth/verify": { body: { token: "T", account } },

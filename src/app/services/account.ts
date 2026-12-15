@@ -197,11 +197,15 @@ export async function refreshAccount(): Promise<Account | null> {
 	const token = getToken();
 	if (!token || !getStoredAccount()) return null;
 	const response = await fetch(`${getApiUrl()}/auth/me`, { headers: { Authorization: `Bearer ${token}` } });
-	if (response.status === 401) {
+	const data = response.status === 401 ? null : await readResponse<{ account: Account | null }>(response);
+	// The player may have signed out (or in as someone else) while this
+	// request was on its way. Then its answer is stale: drop it, or it
+	// would put the old account back. Checked after the LAST await.
+	if (getToken() !== token) return getStoredAccount();
+	if (!data) {
 		signOut();
 		return null;
 	}
-	const { account } = await readResponse<{ account: Account | null }>(response);
-	storeAccount(account);
-	return account;
+	storeAccount(data.account);
+	return data.account;
 }
