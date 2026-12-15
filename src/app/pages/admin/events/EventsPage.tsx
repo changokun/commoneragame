@@ -493,7 +493,7 @@ export function EventsPage() {
       }
 
       // Success - 204 No Content expected
-      setUploadStatus({ message: 'Upload successful (reload)', isError: false });
+      setUploadStatus({ message: 'Added as pending events. Reload the page to see them.', isError: false });
       setUploadFile(null);
       
       // Clear the file input
@@ -743,17 +743,28 @@ export function EventsPage() {
 				</div>
 			</div>
 
-			{/* DOWNLOAD BUTTON - Download all filtered events as JSON */}
-			<Button
-				variant="outline"
-				size="sm"
-				onClick={handleDownload}
-				disabled={totalCount === 0}
-				className="ml-auto"
-			>
-				<Download className="w-4 h-4 mr-1" />
-				Download ({totalCount})
-			</Button>
+			{/* EXPORT / IMPORT: the two file actions side by side, each with a hint */}
+			<div className="flex flex-wrap items-start gap-x-8 gap-y-3">
+			{/* DOWNLOAD BUTTON - Download all filtered events as JSON.
+			    The hint under it (aria-describedby) says what's in the file, because
+			    "Download" alone doesn't say it's only the filtered events, or that
+			    the file can't be uploaded back as-is. */}
+			<div className="flex flex-col gap-1">
+				<Button
+					variant="outline"
+					size="sm"
+					onClick={handleDownload}
+					disabled={totalCount === 0}
+					aria-describedby="download-hint"
+					className="self-start"
+				>
+					<Download className="w-4 h-4 mr-1" />
+					Download {totalCount} matching {totalCount === 1 ? "event" : "events"} (.json)
+				</Button>
+				<p id="download-hint" className="text-xs text-muted-foreground max-w-xs">
+					Every event that matches the filters (all pages), with its feedback. A copy for reading or editing, not a backup to upload again.
+				</p>
+			</div>
 			
 			{/* UPLOAD BUTTON & FILE INPUT - Upload JSON file to create events for review */}
 			<div className="flex items-center gap-2">
@@ -764,14 +775,21 @@ export function EventsPage() {
 					onChange={handleFileChange}
 					className="hidden"
 				/>
-				<Button
-					variant="outline"
-					size="sm"
-					onClick={() => document.getElementById('file-upload')?.click()}
-				>
-					<Upload className="w-4 h-4 mr-1" />
-					Upload .json
-				</Button>
+				<div className="flex flex-col gap-1">
+					<Button
+						variant="outline"
+						size="sm"
+						onClick={() => document.getElementById('file-upload')?.click()}
+						aria-describedby="upload-hint"
+						className="self-start"
+					>
+						<Upload className="w-4 h-4 mr-1" />
+						Add new events from .json…
+					</Button>
+					<p id="upload-hint" className="text-xs text-muted-foreground max-w-sm">
+						Each item in the file (a JSON array) becomes a new event, set to Pending for review. Existing events are never changed. Tags can be names.
+					</p>
+				</div>
 				{uploadFile && (
 					<>
 						<span className="text-sm text-muted-foreground">
@@ -782,7 +800,7 @@ export function EventsPage() {
 							size="sm"
 							onClick={handleUpload}
 						>
-							Send to API
+							Add as pending events
 						</Button>
 					</>
 				)}
@@ -791,6 +809,7 @@ export function EventsPage() {
 						{uploadStatus.message}
 					</span>
 				)}
+			</div>
 			</div>
 
 			{/* PAGINATION CONTROLS - TOP */}
