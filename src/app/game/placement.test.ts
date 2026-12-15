@@ -16,7 +16,7 @@
  * have only `date`. The helpers below build both kinds.
  */
 import { describe, it, expect } from 'vitest';
-import { chronologicalSortKey, findCorrectPosition, gapStatuses, sortEventsByDate } from './placement';
+import { chronologicalSortKey, findCorrectPosition, gapStatuses, missDistance, sortEventsByDate } from './placement';
 import { Event } from '../types';
 
 // ---------------------------------------------------------------------------
@@ -283,5 +283,31 @@ describe('gapStatuses', () => {
 	it('never blocks the correct gap, even if the strikes disagree', () => {
 		// Bad data: claims the card was wrong before 1800, but it does belong there.
 		expect(gapStatuses([ce(1800), ce(1900)], missed(ce(1700), [undefined, 'ce1800']))).toEqual(['open', 'open', 'open']);
+	});
+});
+
+describe("missDistance", () => {
+	// Minimal events: CE years in `date`, BCE years in `dateBCE`.
+	const ce = (year: number, id = `ce${year}`) => ({ _id: id, title: id, date: `${String(year).padStart(4, "0")}-06-01T00:00:00.000Z` }) as unknown as Event;
+	const bce = (year: number, id = `bce${year}`) => ({ _id: id, title: id, dateBCE: -year }) as unknown as Event;
+	const timeline = [bce(500), ce(1066), ce(1492), ce(1914)];
+
+	it("is zero for the correct gap", () => {
+		expect(missDistance(timeline, ce(1600), 3)).toEqual({ missGaps: 0, missYears: 0 });
+	});
+
+	it("measures a too-early guess to the event after the chosen gap", () => {
+		// 1600 belongs between 1492 and 1914 (gap 3); "between 500 BCE and 1066" is gap 1.
+		expect(missDistance(timeline, ce(1600), 1)).toEqual({ missGaps: 2, missYears: 534 });
+	});
+
+	it("measures a too-late guess to the event before the chosen gap", () => {
+		// "after 1914" (gap 4) for 1600: 314 years off.
+		expect(missDistance(timeline, ce(1600), 4)).toEqual({ missGaps: 1, missYears: 314 });
+	});
+
+	it("crosses the BCE/CE line", () => {
+		// 44 BCE belongs in gap 1; "after 1914" is 3 gaps off and 1957 years (no year 0).
+		expect(missDistance(timeline, bce(44), 4)).toEqual({ missGaps: 3, missYears: 1957 });
 	});
 });

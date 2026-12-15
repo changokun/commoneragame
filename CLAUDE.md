@@ -59,6 +59,10 @@ The user is an experienced backend developer learning React. **Comment heavily**
 - Single-value date sorting (e.g. the admin events list) uses `chronologicalSortKey` in `src/app/game/placement.ts`.
 - `datePrecision` is the range historians agree on. It isn't used yet, and is the start of future overlap/leeway rules.
 
+**Usage stats** (`/admin/stats`, `pages/admin/stats/`): charts from `GET /admin/stats`. The game sends what they need: new games carry the timezone, an `internal` flag (any browser an admin has logged in from, `services/tracking.ts`) and the preset name; misses carry `missGaps`/`missYears` (`missDistance()` in `game/placement.ts`); the end of a game carries `endReason` (`getGameEndResult()`). The API logs each placement with its attempt number. Only games created after tracking shipped are counted.
+
+**Player feedback** (hearts, flags, comments on event cards): `services/feedbackApi.ts` calls the API; `services/myFeedback.ts` remembers what this player gave, in `CE-myFeedback`, so the icons stay filled every time the event comes up (`useMyFeedback(eventId)`). Every anonymous player shares one server account, so the browser keeps each feedback's id and the owner key the API returns; un-hearting sends the key (`X-Feedback-Owner-Key`). Components use only that module's functions, so logged-in accounts can later back the same interface from the server and claim a browser's entries with `allMyFeedback()`.
+
 **Game creation**: `NewGamePage` loads presets and tags from the API and keeps a live count of matching events; `services/game.ts` `createSimpleGame()` is the quick-start path ("Show me how to play") using `SIMPLE_GAME_SETTINGS`.
 
 **Errors**: `src/app/errors/index.ts` defines `AppError` subclasses and `ErrorModalConfig`, whose `userMust` / `userMay` action lists are rendered by `ErrorModalDialog`. `ErrorBoundary` wraps rendering failures.

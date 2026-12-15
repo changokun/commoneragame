@@ -12,6 +12,7 @@
 
 // Shared, validated API URL (throws if VITE_API_URL is missing)
 import { getApiUrl } from '../config';
+import { markAdminDevice } from './tracking';
 
 const ADMIN_TOKEN_KEY = 'CE-Admin-Token';
 
@@ -66,6 +67,9 @@ export const hasAdminToken = (): boolean => {
  */
 export const setAdminAuth = (token: string) => {
   localStorage.setItem(ADMIN_TOKEN_KEY, token);
+  // Remember for good that an admin uses this browser, so games started here
+  // are marked internal and kept out of the usage stats (see services/tracking.ts).
+  markAdminDevice();
 };
 
 /**

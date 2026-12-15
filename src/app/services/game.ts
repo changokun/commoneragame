@@ -7,6 +7,7 @@ import { getToken, ensureAuth } from "./auth";
 import { GAMES_CREATED_COUNT_KEY } from "../constants";
 import { getApiUrl } from "../config";
 import { DEFAULT_MISTAKE_MODE } from "../types";
+import { gameTrackingFields } from "./tracking";
 
 /**
  * Default settings for a simple/beginner game
@@ -25,6 +26,9 @@ export const SIMPLE_GAME_SETTINGS = {
 	difficultyMin: 2,
 	difficultyMax: 3,
 };
+
+/** The name the quick-start game is recorded under in the usage stats. */
+export const SIMPLE_GAME_PRESET = "Show me how to play";
 
 /**
  * Creates a new game with beginner-friendly default settings
@@ -50,6 +54,8 @@ export async function createSimpleGame() {
 		body: JSON.stringify({
 			playerId,
 			...SIMPLE_GAME_SETTINGS,
+			// Usage tracking: timezone, admin-browser flag, and which start this was
+			...gameTrackingFields(SIMPLE_GAME_PRESET),
 		}),
 	});
 
