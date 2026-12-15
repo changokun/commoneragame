@@ -90,7 +90,9 @@ Send at most 50 events per request. The answer says what happened to each, by it
 ```
 
 - **created**: saved, waiting for review.
-- **issues**: the event was saved but flagged for the admins, usually as a possible duplicate. If it really is a duplicate, delete it (`DELETE /contribute/events/{id}`). Otherwise leave it; an admin will decide.
+- **issues**: the event was saved but flagged for the admins. Two checks flag events:
+  - **a possible duplicate** of an event already in the game. If it really is one, delete yours (`DELETE /contribute/events/{id}`). If not, leave it; an admin will decide.
+  - **a date given away** in the title or description (a year, "44 BC", "the 1400s", "5th century"). Fix the wording with `PATCH /contribute/events/{id}`. If it isn't really a date ("the 300 Spartans"), leave it.
 - **rejected**: not saved. Fix the errors and send **only those events** again. Never resend the created ones: that would make duplicates.
 
 A player may have at most 200 events waiting for review. Beyond that, events are rejected until some are reviewed.
