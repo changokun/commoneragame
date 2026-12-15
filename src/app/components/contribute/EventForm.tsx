@@ -157,8 +157,8 @@ export function EventForm({ initialValues, format, submitLabel, onSubmit, disabl
 						<div className="space-y-1">
 							<Label htmlFor={`${id}-era`} className="text-xs text-muted-foreground">Era</Label>
 							<select id={`${id}-era`} className={selectClass} value={values.era} onChange={(e) => set("era", e.target.value as "CE" | "BCE")}>
-								<option value="CE">CE (AD)</option>
-								<option value="BCE">BCE (BC)</option>
+								<option value="CE">CE</option>
+								<option value="BCE">BCE</option>
 							</select>
 						</div>
 						<div className="space-y-1">
