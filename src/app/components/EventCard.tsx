@@ -4,9 +4,9 @@ import { Card } from "./ui/card";
 import { Skull, X, ChevronDown, Heart, Flag, MessageSquare, Loader2 } from "lucide-react";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { Event, GameState } from "../types";
-import { getApiUrl } from "../config";
 import { formatEventDateForDisplay } from "../utils";
-import { getToken } from "../services/auth";
+import { useMyFeedback, recordFavorite, forgetFavorite, recordFlag, recordComment } from "../services/myFeedback";
+import { sendFeedback, deleteFeedback } from "../services/feedbackApi";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./ui/dropdown-menu";
 
 interface EventCardProps {
@@ -85,15 +85,19 @@ export function EventCard({
 	// ==========================================================================
 	// FEEDBACK STATE - For favorite, flag, and comment actions
 	// ==========================================================================
-	// Type for feedback action states:
-	// - 'idle': default state, icon is monotone/empty
-	// - 'saving': API call in progress, show spinner
-	// - 'success': API call succeeded, icon is filled with color
-	// - 'error': API call failed
-	type FeedbackState = 'idle' | 'saving' | 'success' | 'error';
+	// What this player has already given this event (hearted, flagged,
+	// commented), remembered across visits by services/myFeedback.ts. The icons
+	// are filled from this, so a heart stays filled every time the event comes up.
+	// useMyFeedback re-renders this card when it changes, even if the change
+	// happened in another card for the same event.
+	const mine = useMyFeedback(event._id);
 
-	// Track the state of each feedback action
-	// This allows us to show visual feedback (spinner, filled icon) for each action
+	// Per-action request state, only while talking to the API:
+	// - 'idle': nothing in progress
+	// - 'saving': API call in progress, show a spinner
+	// - 'error': the last call failed (the notice says so)
+	type FeedbackState = 'idle' | 'saving' | 'error';
+
 	const [feedbackStates, setFeedbackStates] = useState<{
 		favorite: FeedbackState;
 		flag: FeedbackState;
@@ -104,28 +108,33 @@ export function EventCard({
 		comment: 'idle',
 	});
 
+	// A short confirmation beside the icons ("Saved to your favourites"),
+	// shown for a few seconds after an action. role="status" in the markup
+	// makes screen readers announce it too.
+	const [notice, setNotice] = useState<string | null>(null);
+
 	// Track whether the comment input field is visible
 	const [showCommentInput, setShowCommentInput] = useState(false);
 
 	// Track the text the user types for a comment
 	const [commentText, setCommentText] = useState('');
 
-	// Refs to store timeout IDs so we can clear them if the component unmounts
-	// This prevents memory leaks and state updates on unmounted components
-	const timeoutRefs = useRef<{
-		favorite?: NodeJS.Timeout;
-		flag?: NodeJS.Timeout;
-		comment?: NodeJS.Timeout;
-	}>({});
+	// The timeout that hides the notice, kept in a ref so it can be replaced by
+	// a newer notice and cleared if the card unmounts.
+	const noticeTimeout = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-	// Clean up timeouts when component unmounts
-	// useEffect with empty dependency array runs only on mount and unmount
+	/** Show a notice for a few seconds. */
+	const showNotice = useCallback((text: string) => {
+		setNotice(text);
+		if (noticeTimeout.current) clearTimeout(noticeTimeout.current);
+		noticeTimeout.current = setTimeout(() => setNotice(null), 4000);
+	}, []);
+
+	// useEffect cleanup: clear the pending timeout when the card unmounts,
+	// so it doesn't try to update a card that's gone.
 	useEffect(() => {
 		return () => {
-			// Clear all pending timeouts to prevent memory leaks
-			Object.values(timeoutRefs.current).forEach(timeout => {
-				if (timeout) clearTimeout(timeout);
-			});
+			if (noticeTimeout.current) clearTimeout(noticeTimeout.current);
 		};
 	}, []);
 
@@ -148,93 +157,64 @@ export function EventCard({
 
 
 	// ==========================================================================
-	// FEEDBACK API FUNCTION
-	// ==========================================================================
-	// Generic function to submit feedback to the server
-	// Used by all three feedback actions (favorite, flag, comment)
-	// useCallback memoizes this so it doesn't recreate on every render
-	const submitFeedback = useCallback(async (type: 'favorite' | 'flag' | 'comment', text: string = '', reason?: string) => {
-		const apiUrl = getApiUrl();
-
-		const body: { type: string; text?: string; reason?: string } = { type };
-		if (text) body.text = text;
-		if (reason) body.reason = reason;
-
-		try {
-			const response = await fetch(`${apiUrl}/events/${event._id}/feedback`, {
-				method: 'POST',
-				headers: {
-					'Content-Type': 'application/json',
-					'Authorization': `Bearer ${getToken()}`,
-				},
-				body: JSON.stringify(body),
-			});
-
-			if (!response.ok) {
-				throw new Error(await response.text() || 'Failed to submit feedback');
-			}
-
-			return true; // Success
-		} catch (err) {
-			console.error('Feedback submission error:', err);
-			return false; // Failure
-		}
-	}, [event._id]);
-
-
-	// ==========================================================================
 	// FEEDBACK HANDLERS
 	// ==========================================================================
+	// Each one calls the API (services/feedbackApi.ts) and, once the server
+	// has it, records it in the player's feedback (services/myFeedback.ts),
+	// which fills the icon from then on.
 
 	/**
-	 * Handle favorite button click
-	 * Toggles favorite state and submits to API
+	 * Heart button: hearts the event, or un-hearts it if this player already did.
 	 */
 	const handleFavoriteClick = useCallback(async (e: React.MouseEvent) => {
 		e.stopPropagation(); // Prevent card click from firing
-
-		// Set state to 'saving' to show spinner
 		setFeedbackStates(prev => ({ ...prev, favorite: 'saving' }));
 
-		// Submit feedback to API
-		const success = await submitFeedback('favorite', '');
-
-		// Update state based on result
-		setFeedbackStates(prev => ({
-			...prev,
-			favorite: success ? 'success' : 'error',
-		}));
-
-		// Clear the state after 8 seconds (auto-revert as requested)
-		const timeout = setTimeout(() => {
+		if (mine.favorite) {
+			// Un-heart. Without a server id (an older API didn't return one) the
+			// heart can only be forgotten here; it stays counted on the server.
+			const { id, ownerKey } = mine.favorite;
+			const result = id ? await deleteFeedback(event._id, id, ownerKey) : 'gone';
+			if (result === 'failed') {
+				setFeedbackStates(prev => ({ ...prev, favorite: 'error' }));
+				showNotice("Couldn't remove the heart. Try again?");
+				return;
+			}
+			forgetFavorite(event._id);
 			setFeedbackStates(prev => ({ ...prev, favorite: 'idle' }));
-		}, 8000);
+			showNotice('Removed from your favourites');
+			return;
+		}
 
-		// Store timeout ref so we can clear it on unmount
-		timeoutRefs.current.favorite = timeout;
-	}, [submitFeedback]);
+		const created = await sendFeedback(event._id, 'favorite');
+		if (!created) {
+			setFeedbackStates(prev => ({ ...prev, favorite: 'error' }));
+			showNotice("Couldn't save the heart. Try again?");
+			return;
+		}
+		recordFavorite(event._id, { ...created, at: new Date().toISOString() });
+		setFeedbackStates(prev => ({ ...prev, favorite: 'idle' }));
+		showNotice('Saved to your favourites');
+	}, [event._id, mine.favorite, showNotice]);
 
 
 	/**
-	 * Handle flag button click
-	 * Submits flag feedback to API
+	 * Flag menu: reports the event with a reason. Flags are for the admins to
+	 * review, so the player can't take one back; they can add another reason.
 	 */
 	const handleFlagSelect = useCallback(async (reason: string) => {
 		setFeedbackStates(prev => ({ ...prev, flag: 'saving' }));
-
-		const success = await submitFeedback('flag', '', reason.toLowerCase());
-
-		setFeedbackStates(prev => ({
-			...prev,
-			flag: success ? 'success' : 'error',
-		}));
-
-		const timeout = setTimeout(() => {
-			setFeedbackStates(prev => ({ ...prev, flag: 'idle' }));
-		}, 8000);
-
-		timeoutRefs.current.flag = timeout;
-	}, [submitFeedback]);
+		const lower = reason.toLowerCase();
+		const created = await sendFeedback(event._id, 'flag', { reason: lower });
+		if (!created) {
+			setFeedbackStates(prev => ({ ...prev, flag: 'error' }));
+			showNotice("Couldn't send the flag. Try again?");
+			return;
+		}
+		recordFlag(event._id, { ...created, reason: lower, at: new Date().toISOString() });
+		setFeedbackStates(prev => ({ ...prev, flag: 'idle' }));
+		showNotice(`Flagged as ${lower}. Thanks, the admins will look at it.`);
+	}, [event._id, showNotice]);
 
 
 	/**
@@ -250,7 +230,7 @@ export function EventCard({
 
 	/**
 	 * Handle comment submission
-	 * Submits comment feedback to API and hides the input field
+	 * Sends the comment, remembers that this player commented, hides the input.
 	 */
 	const handleCommentSubmit = useCallback(async (e: React.FormEvent) => {
 		e.preventDefault();
@@ -263,25 +243,25 @@ export function EventCard({
 		}
 
 		setFeedbackStates(prev => ({ ...prev, comment: 'saving' }));
-
-		const success = await submitFeedback('comment', commentText);
-
-		setFeedbackStates(prev => ({
-			...prev,
-			comment: success ? 'success' : 'error',
-		}));
-
-		// Hide input and clear text
+		const created = await sendFeedback(event._id, 'comment', { text: commentText });
+		if (!created) {
+			// Keep the input and text so the player can try again
+			setFeedbackStates(prev => ({ ...prev, comment: 'error' }));
+			showNotice("Couldn't send the comment. Try again?");
+			return;
+		}
+		recordComment(event._id, { ...created, at: new Date().toISOString() });
+		setFeedbackStates(prev => ({ ...prev, comment: 'idle' }));
 		setShowCommentInput(false);
 		setCommentText('');
+		showNotice('Comment sent to the admins');
+	}, [event._id, commentText, showNotice]);
 
-		// Clear the state after 8 seconds
-		const timeout = setTimeout(() => {
-			setFeedbackStates(prev => ({ ...prev, comment: 'idle' }));
-		}, 8000);
 
-		timeoutRefs.current.comment = timeout;
-	}, [submitFeedback, commentText]);
+	// Derived from the player's feedback, for the icons' names and tooltips:
+	// the distinct flag reasons ("confusing, difficult") and how many comments.
+	const flaggedReasons = [...new Set(mine.flags.map((f) => f.reason))].join(', ');
+	const commentCount = mine.comments.length;
 
 
 	/**
@@ -482,20 +462,26 @@ export function EventCard({
 				{/* ================================================================ */}
 				{(variant !== 'incorrect' && displayExpanded) && (
 					< >
-						<div className="feedback-actions absolute bottom-0 right-0 p-1 flex gap-1">
-							{/* Favorite/Heart button */}
+						<div className="feedback-actions absolute bottom-0 right-0 p-1 flex items-center gap-1">
+							{/* A short confirmation after an action. role="status" (polite) makes
+							    screen readers read it without interrupting. */}
+							<span role="status" className="text-xs text-muted-foreground pe-1">{notice}</span>
+
+							{/* Favorite/Heart button: a toggle. aria-pressed tells screen readers
+							    whether it's on; the filled red heart shows it to everyone else. */}
 							<button
 								onClick={handleFavoriteClick}
-								className={`feedback-btn p-1 cursor-pointer transition-all duration-300 ${feedbackStates.favorite === 'saving' ? 'animate-spin' : ''
-									}`}
+								className="feedback-btn p-1 cursor-pointer transition-all duration-300"
 								aria-label="Favorite this event"
+								aria-pressed={Boolean(mine.favorite)}
+								title={mine.favorite ? "You like this event. Click to remove the heart." : "Favorite this event"}
 								disabled={feedbackStates.favorite === 'saving'}
 							>
 								{feedbackStates.favorite === 'saving' ? (
-									<Loader2 className="w-4 h-4 text-red-500" />
+									<Loader2 className="w-4 h-4 text-red-500 animate-spin" />
 								) : (
 									<Heart
-										className={`w-4 h-4 ${feedbackStates.favorite === 'success'
+										className={`w-4 h-4 ${mine.favorite
 											? 'text-red-500 fill-red-500'
 											: 'text-muted-foreground opacity-60 hover:opacity-100'
 											}`}
@@ -503,24 +489,21 @@ export function EventCard({
 								)}
 							</button>
 
-							{/* Flag button */}
-							<DropdownMenu onOpenChange={(open) => {
-								if (!open && feedbackStates.flag === 'saving') {
-									setFeedbackStates(prev => ({ ...prev, flag: 'idle' }));
-								}
-							}}>
+							{/* Flag button: filled once this player has flagged the event, and
+							    its name and tooltip say which reasons they gave. */}
+							<DropdownMenu>
 								<DropdownMenuTrigger asChild>
 									<button
-										className={`feedback-btn p-1 cursor-pointer transition-all duration-300 ${feedbackStates.flag === 'saving' ? 'animate-spin' : ''
-											}`}
-										aria-label="Flag this event"
+										className="feedback-btn p-1 cursor-pointer transition-all duration-300"
+										aria-label={flaggedReasons ? `Flag this event (you flagged it: ${flaggedReasons})` : "Flag this event"}
+										title={flaggedReasons ? `You flagged this: ${flaggedReasons}` : "Flag this event"}
 										disabled={feedbackStates.flag === 'saving'}
 									>
 										{feedbackStates.flag === 'saving' ? (
-											<Loader2 className="w-4 h-4 text-amber-500" />
+											<Loader2 className="w-4 h-4 text-amber-500 animate-spin" />
 										) : (
 											<Flag
-												className={`w-4 h-4 ${feedbackStates.flag === 'success'
+												className={`w-4 h-4 ${flaggedReasons
 													? 'text-amber-500 fill-amber-500'
 													: 'text-muted-foreground opacity-60 hover:opacity-100'
 													}`}
@@ -550,17 +533,18 @@ export function EventCard({
 								</DropdownMenuContent>
 							</DropdownMenu>
 
-							{/* Comment button */}
+							{/* Comment button: filled once this player has commented. */}
 							<button
 								onClick={showCommentInput ? undefined : handleCommentClick}
 								className="feedback-btn p-1 cursor-pointer transition-all duration-300"
-								aria-label="Comment on this event"
+								aria-label={commentCount ? `Comment on this event (you commented ${commentCount === 1 ? "once" : `${commentCount} times`})` : "Comment on this event"}
+								title={commentCount ? `You commented on this${commentCount > 1 ? ` (${commentCount} times)` : ""}. Add another?` : "Comment on this event"}
 							>
 								{feedbackStates.comment === 'saving' ? (
-									<Loader2 className="w-4 h-4 text-blue-500" />
+									<Loader2 className="w-4 h-4 text-blue-500 animate-spin" />
 								) : (
 									<MessageSquare
-										className={`w-4 h-4 ${feedbackStates.comment === 'success'
+										className={`w-4 h-4 ${commentCount
 											? 'text-blue-500 fill-blue-500'
 											: 'text-muted-foreground opacity-60 hover:opacity-100'
 											}`}

@@ -37,6 +37,20 @@
   --sky-overcast-glow: oklch(0.97 0.005 250);  /* light behind the text, keeps it AA */
   --sky-cloud: oklch(0.6 0.02 250 / 0.55);
   --sky-rain: oklch(0.45 0.03 250 / 0.5);
+  /* Admin usage-stats charts (pages/admin/stats). Categorical slots in fixed
+     order, checked for colour-blind separation with the dataviz validator.
+     Slots 2-4 are under 3:1 on white, so every chart also has a data table. */
+  --stats-1: #257de0;  /* blue */
+  --stats-2: #f47230;  /* orange */
+  --stats-3: #00b894;  /* aqua */
+  --stats-4: #f2a600;  /* yellow */
+  --stats-other: #a3a3a3;
+  /* Sequential blue for the time-of-day heatmap, few games -> many */
+  --heat-1: #cce3fd;
+  --heat-2: #9dc8f7;
+  --heat-3: #6aabf1;
+  --heat-4: #257de0;
+  --heat-5: #1757ac;
   --chart-1: oklch(0.646 0.222 41.116);
   --chart-2: oklch(0.6 0.118 184.704);
   --chart-3: oklch(0.398 0.07 227.392);
@@ -82,6 +96,17 @@
   --sky-overcast-glow: oklch(0.2 0.01 250);
   --sky-cloud: oklch(0.32 0.02 250 / 0.6);
   --sky-rain: oklch(0.75 0.02 250 / 0.35);
+  --stats-1: #338ced;
+  --stats-2: #e76624;
+  --stats-3: #00a888;
+  --stats-4: #d28e05;
+  --stats-other: #737373;
+  /* dark: few games stay close to the dark surface, many get lighter */
+  --heat-1: #0e3d7e;
+  --heat-2: #1757ac;
+  --heat-3: #2370cd;
+  --heat-4: #519ced;
+  --heat-5: #9dc8f7;
   --font-weight-medium: 500;
   --font-weight-normal: 400;
   --chart-1: oklch(0.488 0.243 264.376);

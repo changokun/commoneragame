@@ -333,7 +333,9 @@ export function PlayPage() {
 							},
 							body: JSON.stringify({
 								state: result.state,
-								victor: result.victor
+								victor: result.victor,
+								// why it ended, for the usage stats
+								endReason: result.endReason
 							})
 						});
 						// Expect 204 No Content response - no response body to parse
@@ -656,7 +658,8 @@ export function PlayPage() {
 	// strike's hint ("Must be after 559 BCE"), which survives a reload.
 	// earlierEventId / laterEventId: the events either side of the gap, stored
 	// with a miss so a later try can disable the gaps it rules out.
-	const reportMove = async (eventId: string, success: boolean, a?: string, b?: string, aDisplay?: string, bDisplay?: string, earlierEventId?: string, laterEventId?: string): Promise<Response | null> => {
+	// missGaps / missYears: how far off a miss was (usage stats; see missDistance).
+	const reportMove = async (eventId: string, success: boolean, a?: string, b?: string, aDisplay?: string, bDisplay?: string, earlierEventId?: string, laterEventId?: string, missGaps?: number, missYears?: number): Promise<Response | null> => {
 		if (!gameState || !userSession) return null;
 
 		try {
@@ -668,7 +671,7 @@ export function PlayPage() {
 			const response = await fetch(`${apiUrl}/games/${gameId}/player/${userSession._id}`, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ eventId, success, a, b, aDisplay, bDisplay, earlierEventId, laterEventId })
+				body: JSON.stringify({ eventId, success, a, b, aDisplay, bDisplay, earlierEventId, laterEventId, missGaps, missYears })
 			});
 			return response;
 		} catch (error) {
@@ -715,9 +718,9 @@ export function PlayPage() {
 		}
 	}
 
-	const handleIncorrectMove = async (placement: { a: string; b: string, aDisplay: string, bDisplay: string, earlierEventId?: string, laterEventId?: string }) => {
+	const handleIncorrectMove = async (placement: { a: string; b: string, aDisplay: string, bDisplay: string, earlierEventId?: string, laterEventId?: string, missGaps?: number, missYears?: number }) => {
 		console.log("WRONG BOOOO", isSpectator, isUserTurn, placement, 'drawnCard in memory here on api', drawnCard)
-		const {a, b, aDisplay, bDisplay, earlierEventId, laterEventId} = placement
+		const {a, b, aDisplay, bDisplay, earlierEventId, laterEventId, missGaps, missYears} = placement
 		// Spectators cannot make moves
 		if (isSpectator || !isUserTurn) return;
 
@@ -786,7 +789,7 @@ export function PlayPage() {
 		checkForGameEnd(newGameState, null);
 
 		// Report the incorrect move to the server
-		reportMove(drawnCardId, false, a, b, aDisplay, bDisplay, earlierEventId, laterEventId);
+		reportMove(drawnCardId, false, a, b, aDisplay, bDisplay, earlierEventId, laterEventId, missGaps, missYears);
 	}
 
 	// Helper function to redraw a card from the incorrect stack

@@ -13,6 +13,7 @@ import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from "../com
 import { RadioGroup, RadioGroupItem } from "../components/ui/radio-group";
 import { ensureAuth, getToken } from "../services/auth";
 import { createSimpleGame, incrementGamesCreatedCount } from "../services/game";
+import { gameTrackingFields } from "../services/tracking";
 import { GAMES_CREATED_COUNT_KEY, CURRENT_GAME_KEY, DIFFICULTY_LABELS } from "../constants";
 import { ResumeGameButton } from "../components/ResumeGameButton";
 import { Preset, MistakeMode, DEFAULT_MISTAKE_MODE } from "../types";
@@ -468,7 +469,10 @@ export function NewGamePage() {
 					upThrough: formData.upThrough,
 					filterTags: formData.filterTags,
 					difficultyMin: formData.difficultyRange[0],
-					difficultyMax: formData.difficultyRange[1]
+					difficultyMax: formData.difficultyRange[1],
+					// Usage tracking: timezone, admin-browser flag, and the preset's
+					// name only if the game is exactly that preset (not edited)
+					...gameTrackingFields(isChangedFromPreset ? undefined : selectedPreset),
 				}),
 			});
 
