@@ -227,7 +227,7 @@
 		radial-gradient(1px 16px at 50% 50%, var(--sky-rain), transparent),
 		radial-gradient(1px 12px at 50% 50%, var(--sky-rain), transparent),
 		radial-gradient(1px 18px at 50% 50%, var(--sky-rain), transparent);
-	background-size: 82px 160px, 118px 160px, 146px 160px;
+	background-size: 164px 160px, 236px 160px, 292px 160px;
 	background-position: 0 0, 17px 60px, 33px 115px;
 	animation: game-end-rain-near 0.55s linear infinite;
 }
@@ -239,7 +239,7 @@
 	background-image:
 		radial-gradient(1px 9px at 50% 50%, var(--sky-rain), transparent),
 		radial-gradient(1px 7px at 50% 50%, var(--sky-rain), transparent);
-	background-size: 58px 220px, 94px 220px;
+	background-size: 116px 220px, 188px 220px;
 	background-position: 9px 30px, 23px 140px;
 	animation: game-end-rain-far 1.1s linear infinite;
 }
