@@ -7,6 +7,7 @@ import { Event, GameState } from "../types";
 import { getApiUrl } from "../config";
 import { formatEventDateForDisplay } from "../utils";
 import { getToken } from "../services/auth";
+import { hasFavorited, rememberFavorite } from "../services/tracking";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./ui/dropdown-menu";
 
 interface EventCardProps {
@@ -196,8 +197,12 @@ export function EventCard({
 		// Set state to 'saving' to show spinner
 		setFeedbackStates(prev => ({ ...prev, favorite: 'saving' }));
 
-		// Submit feedback to API
-		const success = await submitFeedback('favorite', '');
+		// Already favourited from this browser: show the same success, but don't
+		// send it again, or one person could count many times in the stats.
+		// Otherwise submit it, and remember it once the API has it.
+		const alreadyFavorited = hasFavorited(event._id);
+		const success = alreadyFavorited || await submitFeedback('favorite', '');
+		if (success && !alreadyFavorited) rememberFavorite(event._id);
 
 		// Update state based on result
 		setFeedbackStates(prev => ({
@@ -212,7 +217,7 @@ export function EventCard({
 
 		// Store timeout ref so we can clear it on unmount
 		timeoutRefs.current.favorite = timeout;
-	}, [submitFeedback]);
+	}, [submitFeedback, event._id]);
 
 
 	/**

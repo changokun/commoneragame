@@ -71,7 +71,15 @@ export interface GameEndResult {
 	state: "complete";
 	victor: string;
 	description: string;
+	/** Why the game ended; sent to the API for the usage stats. */
+	endReason: GameEndReason;
 }
+
+/**
+ * Why a game ended. Mirrors the API's Game.endReason enum.
+ * target and allPlaced are wins; outOfHearts and surrender are losses.
+ */
+export type GameEndReason = "target" | "allPlaced" | "outOfHearts" | "surrender";
 
 /**
  * Everything the game-end rules need to know.
@@ -115,11 +123,11 @@ export function getGameEndResult(input: GameEndInput): GameEndResult | null {
 	}
 
 	if (playerSurrendered) {
-		return { state: "complete", victor: "", description: `${player.username} gave up!` };
+		return { state: "complete", victor: "", description: `${player.username} gave up!`, endReason: "surrender" };
 	}
 
 	if (strikeCount >= gameState.settings.strikeLimit) {
-		return { state: "complete", victor: "", description: `${player.username} made too many mistakes` };
+		return { state: "complete", victor: "", description: `${player.username} made too many mistakes`, endReason: "outOfHearts" };
 	}
 
 	if (gameState.state.timelineCollaborative.length >= gameState.settings.targetScore) {
@@ -127,6 +135,7 @@ export function getGameEndResult(input: GameEndInput): GameEndResult | null {
 			state: "complete",
 			victor: player._id,
 			description: `${player.username} successfully arranged ${gameState.settings.targetScore} events in their timeline!`,
+			endReason: "target",
 		};
 	}
 
@@ -134,7 +143,7 @@ export function getGameEndResult(input: GameEndInput): GameEndResult | null {
 	// so the same check is repeated with the values passed in.
 	const drawPileEmpty = !gameState.remainingEventCount || gameState.remainingEventCount <= 0;
 	if (!drawnCard && drawPileEmpty && gameState.state.incorrectCardStack.length === 0) {
-		return { state: "complete", victor: player._id, description: `Every event is in its place, missed cards included!` };
+		return { state: "complete", victor: player._id, description: `Every event is in its place, missed cards included!`, endReason: "allPlaced" };
 	}
 
 	return null;

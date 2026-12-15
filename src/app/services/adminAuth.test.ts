@@ -121,7 +121,7 @@ describe('adminAuth.ts - Admin Authentication Service', () => {
   // ========================================================================
   describe('setAdminAuth', () => {
     // setAdminAuth takes only the token: admin user data is no longer stored.
-    it('stores only the admin token in localStorage', () => {
+    it('stores the admin token, and no admin user, in localStorage', () => {
       const testToken = 'admin-jwt-token';
       
       setAdminAuth(testToken);
@@ -130,9 +130,11 @@ describe('adminAuth.ts - Admin Authentication Service', () => {
         'CE-Admin-Token',
         testToken
       );
-      // toHaveBeenCalledTimes(1): the token is the ONLY thing written.
-      // If someone re-adds user storage, this fails and points them here.
-      expect(mockLocalStorage.setItem).toHaveBeenCalledTimes(1);
+      // The token and the "admin uses this browser" flag (services/tracking.ts)
+      // are the ONLY things written. If someone re-adds user storage, this
+      // fails and points them here.
+      expect(mockLocalStorage.setItem).toHaveBeenCalledWith('CE-adminDevice', '1');
+      expect(mockLocalStorage.setItem).toHaveBeenCalledTimes(2);
       expect(mockLocalStorage.getItem('CE-Admin-User')).toBeNull();
     });
 

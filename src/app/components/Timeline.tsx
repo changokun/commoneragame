@@ -6,7 +6,7 @@ import { formatEventDateForComparison, formatEventDateForDisplay } from "../util
 import { EventCard } from "./EventCard";
 import { Event, GameState } from "../types";
 import { getApiUrl } from "../config";
-import { findCorrectPosition, gapStatuses, GapStatus, sortEventsByDate } from "../game/placement";
+import { findCorrectPosition, gapStatuses, GapStatus, missDistance, sortEventsByDate } from "../game/placement";
 import { Ban } from "lucide-react";
 
 // interface TimelineCardProps {
@@ -78,7 +78,8 @@ function PlacementOption({ spliceStartIndex, before, after, drawnCard, onPlace, 
 				data-splicestartindex={spliceStartIndex}
 				// earlierEventId / laterEventId: the events either side of this gap,
 				// stored with a miss so later tries can skip ruled-out gaps.
-				onClick={() => onPlace({ a, b, aDisplay, bDisplay, earlierEventId: after?._id, laterEventId: before?._id })}
+				// gap: which gap this is, so a miss can be measured (missDistance)
+				onClick={() => onPlace({ a, b, aDisplay, bDisplay, earlierEventId: after?._id, laterEventId: before?._id, gap: spliceStartIndex })}
 				tabIndex={drawnCard ? 0 : -1}
 			>
 				{label}
@@ -237,7 +238,12 @@ export function Timeline({ events: eventIds, gameId, drawnCard, handleCorrectMov
 		console.log('correctPosition', correctPosition, 'drawnCard:', drawnCard.dateBCE, drawnCard.date);
 	}
 
-	const onPlace = drawnCard? handleIncorrectMove : doNotDoAnything;
+	// A wrong gap: add how far off it was (usage stats) before passing the
+	// placement up to PlayPage. `gap` is the PlacementOption's spliceStartIndex,
+	// numbered like correctPosition.
+	const onPlace = drawnCard
+		? (placement: { gap: number }) => handleIncorrectMove({ ...placement, ...missDistance(events, drawnCard, placement.gap) })
+		: doNotDoAnything;
 
 	// Which gaps the drawn card's earlier misses rule out (plain function in
 	// ../game/placement.ts). One entry per gap, numbered like correctPosition.

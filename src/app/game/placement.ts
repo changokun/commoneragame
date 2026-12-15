@@ -195,3 +195,34 @@ export function gapStatuses(timeline: Event[], drawnCard: Event | null): GapStat
 	statuses[findCorrectPosition(timeline, drawnCard)] = "open";
 	return statuses;
 }
+
+/**
+ * How far off a wrong placement was, for the usage stats.
+ *
+ * - missGaps: how many gaps away from the correct one the chosen gap is
+ *   (1 = the gap right next to the correct one).
+ * - missYears: years between the card and the nearest edge of the chosen gap,
+ *   i.e. how far the card's date is from the range the player picked. Placing
+ *   1969 "before 1960" is 9 years off, however early the gap starts.
+ *
+ * Uses the same gap numbering as findCorrectPosition. Years come from
+ * chronologicalSortKey, so BCE and CE mix correctly; they're rounded to whole
+ * years (a game never holds two events in the same year).
+ *
+ * @param timeline - The placed events, sorted oldest first
+ * @param drawnCard - The card that was placed
+ * @param chosenGap - The gap the player picked
+ * @returns The distances; both 0 if the chosen gap was in fact correct
+ */
+export function missDistance(timeline: Event[], drawnCard: Event, chosenGap: number): { missGaps: number; missYears: number } {
+	const correct = findCorrectPosition(timeline, drawnCard);
+	const missGaps = Math.abs(chosenGap - correct);
+	if (missGaps === 0) return { missGaps: 0, missYears: 0 };
+
+	const cardKey = chronologicalSortKey(drawnCard);
+	// Too early: the card is newer than the event just after the chosen gap.
+	// Too late: the card is older than the event just before the chosen gap.
+	const edge = chosenGap < correct ? timeline[chosenGap] : timeline[chosenGap - 1];
+	const missYears = Math.round(Math.abs(cardKey - chronologicalSortKey(edge)) / YEAR_MS);
+	return { missGaps, missYears };
+}

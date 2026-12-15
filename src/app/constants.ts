@@ -21,6 +21,16 @@ export const CURRENT_GAME_KEY = "CE-currentGameId";
 // Used to simplify the UI for new users (first-time experience)
 export const GAMES_CREATED_COUNT_KEY = "ce-numberOfGamesCreated";
 
+// Storage key marking this browser as one an admin has logged in from.
+// Set on admin login and NOT cleared on logout, so the admin's own games stay
+// flagged as internal (and out of the usage stats) even after logging out.
+export const ADMIN_DEVICE_KEY = "CE-adminDevice";
+
+// Storage key for the events this browser has already favourited, so the
+// heart can't be pressed twice for the same event. The API can't de-duplicate
+// anonymous favourites (every anonymous player is the same account).
+export const FAVORITED_EVENTS_KEY = "CE-favoritedEvents";
+
 // Difficulty level labels for events
 // Used to display human-readable difficulty levels instead of numeric values
 export const DIFFICULTY_LABELS = {

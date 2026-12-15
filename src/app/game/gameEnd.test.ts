@@ -119,6 +119,7 @@ describe('getGameEndResult', () => {
 				state: 'complete',
 				victor: '',
 				description: 'Ada gave up!',
+				endReason: 'surrender',
 			});
 		});
 
@@ -141,6 +142,7 @@ describe('getGameEndResult', () => {
 				state: 'complete',
 				victor: '',
 				description: 'Ada made too many mistakes',
+				endReason: 'outOfHearts',
 			});
 		});
 
@@ -161,6 +163,7 @@ describe('getGameEndResult', () => {
 				state: 'complete',
 				victor: 'p1',
 				description: 'Ada successfully arranged 10 events in their timeline!',
+				endReason: 'target',
 			});
 		});
 	});
@@ -179,6 +182,7 @@ describe('getGameEndResult', () => {
 				state: 'complete',
 				victor: 'p1',
 				description: 'Every event is in its place, missed cards included!',
+				endReason: 'allPlaced',
 			});
 		});
 
