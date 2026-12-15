@@ -208,7 +208,8 @@
 /* Rain: each streak is a radial gradient squeezed to 1px by ~16px, tiled.
    Layers with different tile widths and offsets keep it from looking like a
    grid. Only background-position animates, so it is one cheap element per
-   layer instead of hundreds of drops. Every tile is 160px tall (near) or
+   layer instead of hundreds of drops. Density is set by the tile widths
+   (wider tile = fewer streaks); speed by tile height over duration. Every tile is 160px tall (near) or
    220px (far), so moving down by exactly that height loops seamlessly.
    The whole layer is oversized and tilted for slanting rain, and masked thin
    in the middle so it doesn't fall across the text. */
@@ -226,7 +227,7 @@
 		radial-gradient(1px 16px at 50% 50%, var(--sky-rain), transparent),
 		radial-gradient(1px 12px at 50% 50%, var(--sky-rain), transparent),
 		radial-gradient(1px 18px at 50% 50%, var(--sky-rain), transparent);
-	background-size: 41px 160px, 59px 160px, 73px 160px;
+	background-size: 82px 160px, 118px 160px, 146px 160px;
 	background-position: 0 0, 17px 60px, 33px 115px;
 	animation: game-end-rain-near 0.55s linear infinite;
 }
@@ -238,7 +239,7 @@
 	background-image:
 		radial-gradient(1px 9px at 50% 50%, var(--sky-rain), transparent),
 		radial-gradient(1px 7px at 50% 50%, var(--sky-rain), transparent);
-	background-size: 29px 220px, 47px 220px;
+	background-size: 58px 220px, 94px 220px;
 	background-position: 9px 30px, 23px 140px;
 	animation: game-end-rain-far 1.1s linear infinite;
 }
