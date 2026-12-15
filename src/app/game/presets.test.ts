@@ -1,0 +1,62 @@
+import { describe, it, expect } from "vitest";
+import { changedFromPreset, GameSetup, settingsFromPreset } from "./presets";
+import { Preset } from "../types";
+
+/** A preset as GET /presets sends it (after the page fills in empty dates). */
+function preset(overrides: Partial<Preset> = {}): Preset {
+	return { name: "European History", beginningFrom: "2000 BCE", upThrough: "2026 CE", filterTags: ["europe"], ...overrides } as Preset;
+}
+
+/** Defaults plus a preset: what the form holds right after picking it. */
+function setupFor(p: Preset): GameSetup {
+	return { strikeLimit: 3, targetScore: 10, difficultyRange: [2, 3], ...settingsFromPreset(p) };
+}
+
+describe("settingsFromPreset", () => {
+	it("splits the dates into number and suffix", () => {
+		expect(settingsFromPreset(preset())).toMatchObject({
+			beginningFromNumber: "2000", beginningFromSuffix: "BCE",
+			upThroughNumber: "2026", upThroughSuffix: "CE",
+		});
+	});
+
+	it("keeps decimals in deep-time dates", () => {
+		const s = settingsFromPreset(preset({ beginningFrom: "13.8 billion years ago" }));
+		expect([s.beginningFromNumber, s.beginningFromSuffix]).toEqual(["13.8", "billion years ago"]);
+	});
+
+	it("uses the default mistake mode unless the preset pins one", () => {
+		expect(settingsFromPreset(preset()).mistakeMode).toBe("permanent");
+		expect(settingsFromPreset(preset({ mistakeMode: "fixable" })).mistakeMode).toBe("fixable");
+	});
+
+	it("copies the tags, so editing the form can't change the preset", () => {
+		const p = preset();
+		settingsFromPreset(p).filterTags.push("asia");
+		expect(p.filterTags).toEqual(["europe"]);
+	});
+});
+
+describe("changedFromPreset", () => {
+	const base = setupFor(preset({ filterTags: ["europe", "war"] }));
+
+	it("is false right after picking the preset", () => {
+		expect(changedFromPreset({ ...base }, base)).toBe(false);
+	});
+
+	it("ignores the order of topic tags", () => {
+		expect(changedFromPreset({ ...base, filterTags: ["war", "europe"] }, base)).toBe(false);
+	});
+
+	it.each([
+		["a date", { beginningFromNumber: "1000" }],
+		["a date suffix", { upThroughSuffix: "BCE" }],
+		["a topic", { filterTags: ["europe"] }],
+		["the mistake mode", { mistakeMode: "fixable" as const }],
+		["the lives", { strikeLimit: 5 }],
+		["the target", { targetScore: 15 }],
+		["the difficulty", { difficultyRange: [1, 3] as [number, number] }],
+	])("is true after changing %s", (_, change) => {
+		expect(changedFromPreset({ ...base, ...change }, base)).toBe(true);
+	});
+});

@@ -1,9 +1,9 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router";
 import { Button } from "../components/ui/button";
 import { Card } from "../components/ui/card";
 import { Alert, AlertDescription } from "../components/ui/alert";
-import { ArrowLeft, HelpCircle, Loader2, X } from "lucide-react";
+import { ArrowLeft, ChevronUp, HelpCircle, Loader2, RotateCcw, X } from "lucide-react";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { Slider } from "../components/ui/slider";
@@ -17,6 +17,7 @@ import { GAMES_CREATED_COUNT_KEY, CURRENT_GAME_KEY, DIFFICULTY_LABELS } from "..
 import { ResumeGameButton } from "../components/ResumeGameButton";
 import { Preset, MistakeMode, DEFAULT_MISTAKE_MODE } from "../types";
 import { getApiUrl } from "../config";
+import { changedFromPreset, settingsFromPreset } from "../game/presets";
 
 
 type GameMode = "competitive" | "collaborative" | null;
@@ -108,9 +109,12 @@ function CompositeDateInput({
 	);
 }
 
-export function NewGamePage() {
-	const navigate = useNavigate();
-	const [formData, setFormData] = useState<FormData>({
+/**
+ * The form before any preset is applied. The settings that presets don't
+ * touch (lives, target, difficulty) go back to these values whenever a
+ * preset is picked or the player resets to it.
+ */
+const INITIAL_FORM_DATA: FormData = {
 		gameMode: 'collaborative',
 		playerType: 'justMe',
 		deviceMode: 'single',
@@ -127,7 +131,24 @@ export function NewGamePage() {
 		upThroughSuffix: "CE",
 		filterTags: [],
 		difficultyRange: [2, 3],
-	});
+};
+
+/**
+ * The game settings a preset produces: the defaults, plus what the preset
+ * fills in (dates, topics, and a mistake mode if it pins one).
+ */
+function presetFormData(preset: Preset): Pick<FormData, "strikeLimit" | "targetScore" | "difficultyRange" | "beginningFromNumber" | "beginningFromSuffix" | "upThroughNumber" | "upThroughSuffix" | "filterTags" | "mistakeMode"> {
+	return {
+		strikeLimit: INITIAL_FORM_DATA.strikeLimit,
+		targetScore: INITIAL_FORM_DATA.targetScore,
+		difficultyRange: INITIAL_FORM_DATA.difficultyRange,
+		...settingsFromPreset(preset),
+	};
+}
+
+export function NewGamePage() {
+	const navigate = useNavigate();
+	const [formData, setFormData] = useState<FormData>(INITIAL_FORM_DATA);
 
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const [selectedPreset, setSelectedPreset] = useState<string>();
@@ -171,19 +192,9 @@ export function NewGamePage() {
 				if (defaultPreset) {
 					setSelectedPreset(defaultPreset.name);
 	
-					// Apply preset settings to formData directly since all these useStates are async
-					setFormData({
-						...formData,
-						beginningFromNumber: parseInt(defaultPreset.beginningFrom).toString(),
-						// beginningFromSuffix: defaultPreset.beginningFrom.replace(/[^abcde]+/ig, ''),
-						beginningFromSuffix: defaultPreset.beginningFrom.replace(/^[\d,.]+\s+/g, ''),
-						filterTags: defaultPreset.filterTags,
-						// Presets are about content; they only set a mistake mode if they pin one.
-						mistakeMode: defaultPreset.mistakeMode ?? DEFAULT_MISTAKE_MODE,
-						upThroughNumber: parseInt(defaultPreset.upThrough).toString(),
-						// upThroughSuffix: defaultPreset.upThrough.replace(/[^abcde]+/ig, '')
-						upThroughSuffix: defaultPreset.upThrough.replace(/^[\d,.]+\s+/g, '')
-					});
+					// Functional update (prev => ...): this runs after an await, so the
+					// formData captured when the effect started may be stale.
+					setFormData(prev => ({ ...prev, ...presetFormData(defaultPreset) }));
 				}
 			} catch (err) {
 				console.error('Failed to fetch presets:', err);
@@ -291,22 +302,43 @@ export function NewGamePage() {
 		const preset = presets.find((p) => p.name === presetName);
 		if (preset) {
 			setSelectedPreset(presetName)
-			setFormData({
-				...formData,
-				// maxEvents: preset.maxEvents,
-				// strikeLimit: preset.strikeLimit,
-				beginningFromNumber: parseFloat(preset.beginningFrom).toString(),
-				beginningFromSuffix: preset.beginningFrom.replace(/^[\d,.]+\s+/g, ''),
-				filterTags: preset.filterTags,
-				// Presets are about content; they only set a mistake mode if they pin one.
-				mistakeMode: preset.mistakeMode ?? DEFAULT_MISTAKE_MODE,
-				upThroughNumber: parseFloat(preset.upThrough).toString(),
-				upThroughSuffix: preset.upThrough.replace(/^[\d,.]+\s+/g, '')
-			});
+			// Picking a preset is "start from this": every game setting goes back
+			// to what the preset produces, edits included. The start button then
+			// reads the preset's name again, so the player can see it happened.
+			setFormData({ ...formData, ...presetFormData(preset) });
 		} else {
 			console.error('I don’t know a preset named ' + preset)
 		}
 	};
+
+	// useMemo: the settings the selected preset produces, recomputed only when
+	// the preset (or the preset list) changes. null until presets load.
+	const presetSetup = useMemo(() => {
+		const preset = presets.find((p) => p.name === selectedPreset);
+		return preset ? presetFormData(preset) : null;
+	}, [presets, selectedPreset]);
+
+	// Derived value, not state: true when the player changed any setting away
+	// from the preset's. It decides the start button's label, so the label
+	// always says what will actually be played.
+	const isChangedFromPreset = presetSetup ? changedFromPreset(formData, presetSetup) : false;
+
+	/** Put the selected preset's settings back, dropping the player's edits. */
+	const resetToPreset = () => {
+		if (presetSetup) setFormData({ ...formData, ...presetSetup });
+	};
+
+	/**
+	 * Close Detailed Start. Edits are dropped, because hidden settings that
+	 * still applied would make the next game look broken.
+	 */
+	const hideDetails = () => {
+		resetToPreset();
+		setShowFullForm(false);
+	};
+
+	// The one start button's label: the preset's name while nothing changed.
+	const startLabel = isChangedFromPreset || !selectedPreset ? "Play custom game" : `Play ${selectedPreset}`;
 
 	const toggleTag = (tagId: string) => {
 		const newFilterTags = formData.filterTags.includes(tagId)
@@ -534,7 +566,7 @@ export function NewGamePage() {
 											Loading...
 										</>
 									) : (
-										`Play ${selectedPreset} set`
+										selectedPreset ? `Play ${selectedPreset}` : "Play"
 									)}
 								</Button>
 							)}
@@ -542,16 +574,26 @@ export function NewGamePage() {
 					</div>
 
 					<div className="space-y-2">
-						<Label className="text-lg font-semibold">Detailed Start</Label>
+						<div className="flex items-center justify-between gap-2">
+							<Label className="text-lg font-semibold">Detailed Start</Label>
+							{/* aria-expanded / aria-controls: tell screen readers this
+							    button shows and hides the setup form below. */}
+							{showFullForm && (
+								<Button variant="ghost" size="sm" onClick={hideDetails} aria-expanded="true" aria-controls="detailed-start">
+									<ChevronUp aria-hidden="true" />
+									{isChangedFromPreset ? "Discard changes and hide details" : "Hide details"}
+								</Button>
+							)}
+						</div>
 						{!showFullForm && (
-							<Button variant="outline" onClick={() => setShowFullForm(true)} size="lg" className="block">
+							<Button variant="outline" onClick={() => setShowFullForm(true)} size="lg" className="block" aria-expanded="false" aria-controls="detailed-start">
 								I want to explore the game setup
 							</Button>
 						)}
 					</div>
 
 					{showFullForm && (
-					<div className="space-y-6">
+					<div id="detailed-start" className="space-y-6">
 						{formData.playerType && (
 							<>
 
@@ -944,7 +986,15 @@ export function NewGamePage() {
 						)}
 
 						{allQuestionsAnswered && (
-							<div className="flex justify-end">
+							<div className="flex flex-wrap items-center justify-end gap-2">
+								{/* Only offered once something changed: puts the preset's
+								    settings back, so the button reads the preset's name again. */}
+								{isChangedFromPreset && (
+									<Button variant="link" onClick={resetToPreset}>
+										<RotateCcw aria-hidden="true" />
+										Reset to {selectedPreset}
+									</Button>
+								)}
 								<Button
 									onClick={handleSubmit}
 									disabled={isSubmitting || !availableEvents || availableEvents <= 9}
@@ -956,7 +1006,7 @@ export function NewGamePage() {
 											Creating...
 										</>
 									) : (
-										"Create Game"
+										startLabel
 									)}
 								</Button>
 							</div>

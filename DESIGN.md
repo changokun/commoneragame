@@ -277,6 +277,9 @@ Full-screen overlay: a radial wash (gold or red), a slowly turning sunburst at 3
 ### Buttons, inputs, dialogs and the rest
 Use the shadcn primitives in `src/app/components/ui/` (Radix-based). Buttons: `default` (Ink), `outline`, `secondary`, `ghost`, `link`, `destructive`; sizes 32, 36 and 40px high and a 36px square icon button; focus is a 3px ring at 50% of the focus-ring colour; disabled is 50% opacity.
 
+### New Game: presets and Detailed Start
+A preset is a starting point for the settings, not a separate path. There is only ever one start button, and its label says what will be played: "Play European History" while the settings match the preset (`changedFromPreset` in `src/app/game/presets.ts`), "Play custom game" once anything differs. When something has changed, a "Reset to European History" link appears beside it. "Hide details" closes the form and drops edits, so no hidden setting can apply to the next game. While there are edits it reads "Discard changes and hide details". Picking another preset replaces all settings.
+
 ### Admin pages
 The admin event editor uses rsuite date pickers and some MUI components. They stay there; see Don'ts.
 
