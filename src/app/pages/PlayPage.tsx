@@ -29,6 +29,24 @@ import { countMistakes, mistakeModeOf, getGameEndResult } from "../game/gameEnd"
 import { HealthBar } from "../components/HealthBar";
 import { Popover, PopoverAnchor, PopoverContent } from "../components/ui/popover";
 import { describeDraw, describeCorrectMove, describeIncorrectMove } from "../game/announcements";
+import { gapStatuses, sortEventsByDate } from "../game/placement";
+
+/**
+ * How many timeline gaps the drawn card's earlier misses rule out, for the
+ * draw announcement. Timeline works this out too, from the same event cache
+ * and the same rule (gapStatuses in ../game/placement.ts).
+ *
+ * @param gameId - the game, for its event cache key
+ * @param timelineIds - ids of the placed events
+ * @param drawnCard - the card in hand
+ */
+function countRuledOutGaps(gameId: string | null | undefined, timelineIds: string[], drawnCard: Event): number {
+	if (!gameId || !drawnCard.strikes?.length) return 0;
+	const cache: Record<string, Event> = JSON.parse(localStorage.getItem(`${EVENT_CACHE_KEY_PREFIX}${gameId}`) || "{}");
+	const timeline = timelineIds.map((id) => cache[String(id)]).filter(Boolean);
+	if (timeline.length !== timelineIds.length) return 0; // cache not ready; say nothing rather than a wrong count
+	return gapStatuses(sortEventsByDate(timeline), drawnCard).filter((status) => status !== "open").length;
+}
 
 /**
  * The first-mistake guide text: what a lost heart means in this game's mode.
@@ -448,7 +466,7 @@ export function PlayPage() {
 	// from the missed pile). Keyed on the id so expanding or collapsing the
 	// card (which replaces the object) doesn't announce it again.
 	useEffect(() => {
-		if (drawnCard?.title) announce(describeDraw(drawnCard));
+		if (drawnCard?.title) announce(describeDraw(drawnCard, countRuledOutGaps(gameId, gameState?.state.timelineCollaborative ?? [], drawnCard)));
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [drawnCard?._id, announce]);
 
@@ -636,7 +654,9 @@ export function PlayPage() {
 	// a / b: ids of the events either side of the chosen gap; aDisplay / bDisplay:
 	// their years as the player saw them. The API writes the years into the
 	// strike's hint ("Must be after 559 BCE"), which survives a reload.
-	const reportMove = async (eventId: string, success: boolean, a?: string, b?: string, aDisplay?: string, bDisplay?: string): Promise<Response | null> => {
+	// earlierEventId / laterEventId: the events either side of the gap, stored
+	// with a miss so a later try can disable the gaps it rules out.
+	const reportMove = async (eventId: string, success: boolean, a?: string, b?: string, aDisplay?: string, bDisplay?: string, earlierEventId?: string, laterEventId?: string): Promise<Response | null> => {
 		if (!gameState || !userSession) return null;
 
 		try {
@@ -648,7 +668,7 @@ export function PlayPage() {
 			const response = await fetch(`${apiUrl}/games/${gameId}/player/${userSession._id}`, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ eventId, success, a, b, aDisplay, bDisplay })
+				body: JSON.stringify({ eventId, success, a, b, aDisplay, bDisplay, earlierEventId, laterEventId })
 			});
 			return response;
 		} catch (error) {
@@ -695,9 +715,9 @@ export function PlayPage() {
 		}
 	}
 
-	const handleIncorrectMove = async (placement: { a: string; b: string, aDisplay: string, bDisplay: string }) => {
+	const handleIncorrectMove = async (placement: { a: string; b: string, aDisplay: string, bDisplay: string, earlierEventId?: string, laterEventId?: string }) => {
 		console.log("WRONG BOOOO", isSpectator, isUserTurn, placement, 'drawnCard in memory here on api', drawnCard)
-		const {a, b, aDisplay, bDisplay} = placement
+		const {a, b, aDisplay, bDisplay, earlierEventId, laterEventId} = placement
 		// Spectators cannot make moves
 		if (isSpectator || !isUserTurn) return;
 
@@ -714,6 +734,9 @@ export function PlayPage() {
 		if (!userSession) return;
 
 		const strike:Strike = {playerId: userSession._id};
+		// Where it was tried, so gapStatuses() can rule out gaps on a later try.
+		if (earlierEventId) strike.earlierEventId = earlierEventId;
+		if (laterEventId) strike.laterEventId = laterEventId;
 		if(a && b) {
 			strike.rangeKnownBad = `Must be before ${aDisplay} or after ${bDisplay}`
 		} else if (a) {
@@ -763,7 +786,7 @@ export function PlayPage() {
 		checkForGameEnd(newGameState, null);
 
 		// Report the incorrect move to the server
-		reportMove(drawnCardId, false, a, b, aDisplay, bDisplay);
+		reportMove(drawnCardId, false, a, b, aDisplay, bDisplay, earlierEventId, laterEventId);
 	}
 
 	// Helper function to redraw a card from the incorrect stack

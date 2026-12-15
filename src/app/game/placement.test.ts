@@ -16,7 +16,7 @@
  * have only `date`. The helpers below build both kinds.
  */
 import { describe, it, expect } from 'vitest';
-import { chronologicalSortKey, findCorrectPosition, sortEventsByDate } from './placement';
+import { chronologicalSortKey, findCorrectPosition, gapStatuses, sortEventsByDate } from './placement';
 import { Event } from '../types';
 
 // ---------------------------------------------------------------------------
@@ -226,5 +226,62 @@ describe('chronologicalSortKey', () => {
 	it('sorts events with no date at all last', () => {
 		const noDate = { _id: 'none' } as unknown as Event;
 		expect(chronologicalSortKey(noDate)).toBe(Infinity);
+	});
+});
+
+// ---------------------------------------------------------------------------
+// gapStatuses
+// ---------------------------------------------------------------------------
+describe('gapStatuses', () => {
+	/** A drawn card with misses, each given as [earlierEventId, laterEventId]. */
+	function missed(card: Event, ...tries: Array<[string | undefined, string | undefined]>): Event {
+		return { ...card, strikes: tries.map(([earlierEventId, laterEventId]) => ({ playerId: 'p', earlierEventId, laterEventId })) } as Event;
+	}
+
+	it('leaves every gap open for a card with no misses', () => {
+		expect(gapStatuses([ce(1800), ce(1900)], ce(1850))).toEqual(['open', 'open', 'open']);
+	});
+
+	it('marks only the tried gap after a miss in the middle', () => {
+		const timeline = [ce(1700), ce(1800), ce(1900)];
+		// Tried between 1800 and 1900; it belongs after 1900.
+		expect(gapStatuses(timeline, missed(ce(1950), ['ce1800', 'ce1900']))).toEqual(['open', 'open', 'tried', 'open']);
+	});
+
+	it('rules out every gap placed before the first event since the card was tried there', () => {
+		// Tried "before 1920" when 1920 came first; since then 1850 and 1900 were placed.
+		const timeline = [ce(1850), ce(1900), ce(1920), ce(2000)];
+		expect(gapStatuses(timeline, missed(ce(1950), [undefined, 'ce1920']))).toEqual(['ruledOut', 'ruledOut', 'tried', 'open', 'open']);
+	});
+
+	it('rules out every gap placed after the last event since the card was tried there', () => {
+		const timeline = [ce(1500), ce(1920), ce(1950), ce(1990)];
+		expect(gapStatuses(timeline, missed(ce(1600), ['ce1920', undefined]))).toEqual(['open', 'open', 'tried', 'ruledOut', 'ruledOut']);
+	});
+
+	it('rules out the gaps that split a tried range', () => {
+		// Tried between 1800 and 1900; 1850 was placed since.
+		const timeline = [ce(1800), ce(1850), ce(1900)];
+		expect(gapStatuses(timeline, missed(ce(1950), ['ce1800', 'ce1900']))).toEqual(['open', 'ruledOut', 'ruledOut', 'open']);
+	});
+
+	it('combines several misses, across BCE and CE', () => {
+		const timeline = [bce(-500), bce(-100), ce(100), ce(900)];
+		const card = missed(ce(500), [undefined, 'bce-500'], ['bce-100', 'ce100']);
+		expect(gapStatuses(timeline, card)).toEqual(['tried', 'open', 'tried', 'open', 'open']);
+	});
+
+	it('ignores strikes from older games, with no position recorded', () => {
+		const card = { ...ce(1950), strikes: [{ playerId: 'p', rangeKnownBad: 'Must be after 1800' }] } as Event;
+		expect(gapStatuses([ce(1800), ce(1900)], card)).toEqual(['open', 'open', 'open']);
+	});
+
+	it('ignores strikes naming events that are not in the timeline', () => {
+		expect(gapStatuses([ce(1800), ce(1900)], missed(ce(1950), ['ce1066', 'ce1900']))).toEqual(['open', 'open', 'open']);
+	});
+
+	it('never blocks the correct gap, even if the strikes disagree', () => {
+		// Bad data: claims the card was wrong before 1800, but it does belong there.
+		expect(gapStatuses([ce(1800), ce(1900)], missed(ce(1700), [undefined, 'ce1800']))).toEqual(['open', 'open', 'open']);
 	});
 });

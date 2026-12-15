@@ -146,6 +146,10 @@ export interface Event {
 export interface Strike {
 	playerId: string;
 	rangeKnownBad?: string;
+	/** The tried gap: the timeline event just before it (missing at the start of the timeline) */
+	earlierEventId?: string;
+	/** The tried gap: the timeline event just after it (missing at the end of the timeline) */
+	laterEventId?: string;
 }
 // ============================================================================
 // GAME END TYPES

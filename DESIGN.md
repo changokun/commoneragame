@@ -252,7 +252,7 @@ A newly placed card plays `card-glow` (gold) or `card-glow-incorrect` (red): six
 The date, set as a small grey chip before the title (`.year`, `--year-chip` tokens). Grey at rest, gold with dark text or red with light text during a placement glow. The chip is `aria-hidden`; a screen-reader-only label after it says the year ("559 BCE: "), or "Year hidden" / "2 strikes, year hidden" on cards still in play. BCE years and "N years ago" come from `formatEventDateForDisplay`; never format dates inline.
 
 ### Placement Gaps
-The full-width, left-aligned buttons between timeline cards where the drawn card can go. With no card drawn they are faint outline buttons (20% opacity, not clickable). With a card drawn they become `secondary` buttons washed in sky blue (`bg-sky-500/50`) and carry the current guide class.
+The full-width, left-aligned buttons between timeline cards where the drawn card can go. With no card drawn they are faint outline buttons (20% opacity, not clickable). With a card drawn they become `secondary` buttons washed in sky blue (`bg-sky-500/50`) and carry the current guide class. A gap the drawn card's earlier misses rule out (`gapStatuses`) is a disabled `outline` button on `bg-muted` with a Ban icon and muted text, kept at full opacity so it stays readable: "Already tried here" for the spot the player tried, "Ruled out by an earlier try" for the others. Its accessible name adds where the gap is, and it carries no guide class.
 
 ### Draw Button
 Guide Blue fill, full width in the vertical panel and sticky in the horizontal one. During the tutorial it carries the bouncing "→" pointer.

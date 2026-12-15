@@ -27,6 +27,14 @@ describe("describeDraw", () => {
 	});
 });
 
+describe("describeDraw ruled-out places", () => {
+	it("says how many places earlier tries rule out", () => {
+		expect(describeDraw(event({}), 3)).toContain("3 places are ruled out by earlier tries.");
+		expect(describeDraw(event({}), 1)).toContain("1 place is ruled out by earlier tries.");
+		expect(describeDraw(event({}))).not.toContain("ruled out");
+	});
+});
+
 describe("describeCorrectMove", () => {
 	it("gives the revealed year and progress towards the target", () => {
 		expect(describeCorrectMove(event(), 4, 10)).toBe(

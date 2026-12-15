@@ -6,7 +6,8 @@ import { formatEventDateForComparison, formatEventDateForDisplay } from "../util
 import { EventCard } from "./EventCard";
 import { Event, GameState } from "../types";
 import { getApiUrl } from "../config";
-import { findCorrectPosition, sortEventsByDate } from "../game/placement";
+import { findCorrectPosition, gapStatuses, GapStatus, sortEventsByDate } from "../game/placement";
+import { Ban } from "lucide-react";
 
 // interface TimelineCardProps {
 //   event: any;
@@ -14,7 +15,15 @@ import { findCorrectPosition, sortEventsByDate } from "../game/placement";
 // 	isNew?: boolean;
 // }
 
-function PlacementOption({ spliceStartIndex, before, after, drawnCard, onPlace, guideClass }: PlacementOptionProps) {
+/**
+ * One "Place here" gap button between timeline cards.
+ *
+ * `before` is the event AFTER the gap (the gap is before it) and `after` is
+ * the event BEFORE the gap. `status` comes from gapStatuses(): a gap the
+ * drawn card's earlier misses rule out is a disabled button, so it can't be
+ * clicked and keyboard users skip it.
+ */
+function PlacementOption({ spliceStartIndex, before, after, drawnCard, onPlace, guideClass, status = "open" }: PlacementOptionProps) {
 	const b = before ? formatEventDateForComparison(before) : null
 	const a = after ? formatEventDateForComparison(after) : null
 	
@@ -31,6 +40,29 @@ function PlacementOption({ spliceStartIndex, before, after, drawnCard, onPlace, 
 		label = `Place after ${aDisplay}`;
 	}
 
+	// A ruled-out gap, while a card is in hand: say why it can't be used.
+	// The visible text is short; the accessible name adds where the gap is.
+	if (drawnCard && status !== "open") {
+		const reason = status === "tried" ? "Already tried here" : "Ruled out by an earlier try";
+		const where = label.replace(/^Place /, "");
+		return (
+			<div className="snapper">
+				<Button
+					variant="outline"
+					size="lg"
+					disabled
+					aria-label={`${reason}: ${where}`}
+					className="w-full justify-start gap-2 transition-none disabled:opacity-100 bg-muted text-muted-foreground"
+					data-splicestartindex={spliceStartIndex}
+					data-gap-status={status}
+				>
+					<Ban aria-hidden="true" className="size-4" />
+					{reason}
+				</Button>
+			</div>
+		)
+	}
+
 	// Determine placement position for the handler
 	// const placement = {
 	// 	after: a ? after._id : null,
@@ -44,7 +76,9 @@ function PlacementOption({ spliceStartIndex, before, after, drawnCard, onPlace, 
 				size="lg"
 				className={`w-full justify-start transition-none ${drawnCard ? `opacity-100 cursor-pointer ${guideClass} bg-sky-500/50` : "opacity-20 pointer-events-none text-muted-foreground/50"}`}
 				data-splicestartindex={spliceStartIndex}
-				onClick={() => onPlace({ a, b, aDisplay, bDisplay})}
+				// earlierEventId / laterEventId: the events either side of this gap,
+				// stored with a miss so later tries can skip ruled-out gaps.
+				onClick={() => onPlace({ a, b, aDisplay, bDisplay, earlierEventId: after?._id, laterEventId: before?._id })}
 				tabIndex={drawnCard ? 0 : -1}
 			>
 				{label}
@@ -72,8 +106,10 @@ interface PlacementOptionProps {
   before?: any;
   after?: any;
 	drawnCard: any;
-  onPlace: (placement: { a: string; b: string }) => void; 
+  onPlace: (placement: { a: string; b: string; aDisplay: string; bDisplay: string; earlierEventId?: string; laterEventId?: string }) => void;
 	guideClass: string;
+	/** From gapStatuses(): open, or ruled out by the drawn card's earlier misses */
+	status?: GapStatus;
 }
 
 function doNotDoAnything() {
@@ -203,6 +239,10 @@ export function Timeline({ events: eventIds, gameId, drawnCard, handleCorrectMov
 
 	const onPlace = drawnCard? handleIncorrectMove : doNotDoAnything;
 
+	// Which gaps the drawn card's earlier misses rule out (plain function in
+	// ../game/placement.ts). One entry per gap, numbered like correctPosition.
+	const statuses = gapStatuses(events, drawnCard);
+
 	// so that we can have keys on things, and fewer <>s.
 	let items = []
 
@@ -230,7 +270,7 @@ export function Timeline({ events: eventIds, gameId, drawnCard, handleCorrectMov
 
 	
 	items.push(
-		<PlacementOption key={`po-1`} spliceStartIndex={0} before={events[0]} drawnCard={drawnCard} onPlace={drawnCard && correctPosition === 0 ? handleCorrectMove : onPlace} guideClass={guideClass} />
+		<PlacementOption key={`po-1`} spliceStartIndex={0} before={events[0]} drawnCard={drawnCard} onPlace={drawnCard && correctPosition === 0 ? handleCorrectMove : onPlace} guideClass={guideClass} status={statuses[0]} />
 	)
 
 	events.forEach((event, index) => {
@@ -253,7 +293,7 @@ export function Timeline({ events: eventIds, gameId, drawnCard, handleCorrectMov
 		)
 		
 		items.push(
-			<PlacementOption key={`po${index}`} spliceStartIndex={index + 1} before={events[index + 1]} after={events[index]} drawnCard={drawnCard} onPlace={drawnCard && correctPosition === index + 1 ? handleCorrectMove : onPlace} guideClass={guideClass} />
+			<PlacementOption key={`po${index}`} spliceStartIndex={index + 1} before={events[index + 1]} after={events[index]} drawnCard={drawnCard} onPlace={drawnCard && correctPosition === index + 1 ? handleCorrectMove : onPlace} guideClass={guideClass} status={statuses[index + 1]} />
 		)
 	})
 	

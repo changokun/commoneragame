@@ -19,13 +19,15 @@ import { formatEventDateForDisplay } from "../utils";
  * "Must be after 559 BCE", because that text is otherwise only on the card.
  *
  * @param event - the card now in the player's hand
+ * @param ruledOut - gaps its earlier misses rule out (gapStatuses), now disabled
  */
-export function describeDraw(event: Event): string {
+export function describeDraw(event: Event, ruledOut = 0): string {
 	const hints = (event.strikes ?? [])
 		.map((strike) => strike.rangeKnownBad)
 		.filter((hint): hint is string => Boolean(hint));
 	const hintText = hints.length ? ` ${hints.join(". ")}.` : "";
-	return `Drew ${event.title}.${hintText} Choose where it goes in the timeline.`;
+	const ruledOutText = ruledOut ? ` ${ruledOut} ${ruledOut === 1 ? "place is" : "places are"} ruled out by earlier tries.` : "";
+	return `Drew ${event.title}.${hintText}${ruledOutText} Choose where it goes in the timeline.`;
 }
 
 /**

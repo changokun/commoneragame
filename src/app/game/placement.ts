@@ -126,3 +126,72 @@ export function findCorrectPosition(timeline: Event[], drawnCard: Event): number
 	const index = timeline.findIndex((event) => isNewerThan(event, drawnCard));
 	return index === -1 ? timeline.length : index;
 }
+
+/**
+ * What a gap ("Place here" button) means for the card in hand.
+ * - open: the card might go here.
+ * - tried: the player already put this card here and was wrong. For a try at
+ *   an end of the timeline ("before 1920"), it's the gap still next to 1920.
+ * - ruledOut: an earlier miss rules this gap out, though it wasn't tried
+ *   itself. This happens when the timeline grew after the miss. Example: the
+ *   card was tried "before 1920" (so it is later than 1920), and since then
+ *   1850 and 1900 were placed. Every gap before 1920 is ruled out now.
+ */
+export type GapStatus = "open" | "tried" | "ruledOut";
+
+/**
+ * Work out, for every gap in the timeline, whether the drawn card's earlier
+ * misses rule it out.
+ *
+ * Each strike remembers the tried gap as the events either side of it
+ * (earlierEventId / laterEventId; one is missing at an end of the timeline).
+ * A wrong guess there means the card's date is NOT between those two events,
+ * so any gap lying entirely inside that range is ruled out too.
+ *
+ * Safety: the correct gap is always "open", even if the data says otherwise,
+ * so the game can never become unwinnable. Strikes without ids (from games
+ * before this rule existed) or naming events not in the timeline are ignored.
+ *
+ * @param timeline - The placed events, already sorted oldest first
+ * @param drawnCard - The card in hand, with its strikes; null when none
+ * @returns One status per gap, numbered as in findCorrectPosition
+ */
+export function gapStatuses(timeline: Event[], drawnCard: Event | null): GapStatus[] {
+	const statuses: GapStatus[] = Array.from({ length: timeline.length + 1 }, () => "open");
+	if (!drawnCard?.strikes?.length) return statuses;
+
+	// Where each event sits on one number line (see chronologicalSortKey).
+	const keyById = new Map(timeline.map((event) => [String(event._id), chronologicalSortKey(event)]));
+	const gapBounds = (gap: number): [number, number] => [
+		gap > 0 ? chronologicalSortKey(timeline[gap - 1]) : -Infinity,
+		gap < timeline.length ? chronologicalSortKey(timeline[gap]) : Infinity,
+	];
+
+	for (const strike of drawnCard.strikes) {
+		const { earlierEventId, laterEventId } = strike;
+		if (!earlierEventId && !laterEventId) continue; // no position recorded
+		const badFrom = earlierEventId ? keyById.get(String(earlierEventId)) : -Infinity;
+		const badTo = laterEventId ? keyById.get(String(laterEventId)) : Infinity;
+		if (badFrom === undefined || badTo === undefined) continue; // event not in this timeline
+
+		for (let gap = 0; gap < statuses.length; gap++) {
+			const [from, to] = gapBounds(gap);
+			// The "tried" gap is the one the player would recognise: the same
+			// two neighbours, or, for a try at an end of the timeline, the gap
+			// still touching the named event (events added past it since then
+			// make ruled-out gaps, not tried ones).
+			const isTriedGap = earlierEventId && laterEventId
+				? from === badFrom && to === badTo
+				: earlierEventId ? from === badFrom : to === badTo;
+			if (isTriedGap) {
+				statuses[gap] = "tried";
+			} else if (from >= badFrom && to <= badTo && statuses[gap] === "open") {
+				statuses[gap] = "ruledOut";
+			}
+		}
+	}
+
+	// Never block the right answer.
+	statuses[findCorrectPosition(timeline, drawnCard)] = "open";
+	return statuses;
+}
