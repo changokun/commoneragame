@@ -142,7 +142,7 @@ Sections marked **Direction** describe where new work should go. They are not im
 
 **Creative North Star: "The Card Table"**
 
-Common Era is a tabletop game played on a screen. The table is plain and quiet: white paper, grey felt, near-black ink, the system font, hairline borders. Nothing on the table competes with the cards. The cards are the only objects that carry weight (real shadows, the biggest radius) and the only things that get to be exciting. Excitement comes in *moments* rather than as a permanent decoration: a gold glow when a card lands in the right place, a red one when it doesn't, a spinning sunburst when the game ends.
+Common Era is a tabletop game played on a screen. The table is plain and quiet: white paper, grey felt, near-black ink, the system font, hairline borders. Nothing on the table competes with the cards. The cards are the only objects that carry weight (real shadows, the biggest radius) and the only things that get to be exciting. Excitement comes in *moments* rather than as a permanent decoration: a gold glow when a card lands in the right place, a red one when it doesn't, a spinning sunburst for a win, rain over an overcast sky for a defeat.
 
 The game teaches itself. For a player's first few cards, a bright sky-blue hand points at what to do next (the draw button, the drawn card, "Where does this event go in the timeline?"), and it fades out as the timeline grows. Blue always means "the game is helping you"; it never means anything else.
 
@@ -222,7 +222,7 @@ The table is flat; only cards lift off it.
 - **Glow** (`0 0 16px 6px` at the peak, gold or red): only during the six-second placement animation.
 - **Guide bubble** (`2px 2px 5px 3px #00000043`): the "?" marker.
 
-Everything else (panels, header, inputs, end-screen stats) has no shadow. The end-screen stats panel uses translucency and blur (`bg-background/70 backdrop-blur-sm`) over the sunburst instead.
+Everything else (panels, header, inputs, end-screen stats) has no shadow. The end-screen stats panel uses translucency and blur (`bg-background/70 backdrop-blur-sm`) over the sunburst or the rain instead.
 
 **The Only Cards Lift Rule.** If it isn't a card, it doesn't get a shadow.
 
@@ -272,7 +272,7 @@ The first mistake in each mode (once per player, `CE-mistake-guide-seen-{mode}` 
 *Superseded:* `StrikePlaceholderCard` (dashed cards with crosses and skulls) is not rendered and can be deleted.
 
 ### Game End Screen
-Full-screen overlay: a radial wash (gold or red), a slowly turning sunburst at 35% opacity, the end title, a description, and a translucent stats panel with rows divided by hairlines. It is a Radix dialog: focus moves into it, Escape means "View Timeline", and its title and description are read out.
+Full-screen overlay. Victory: a gold radial wash and a slowly turning sunburst at 35% opacity. Defeat: an overcast sky (grey gradient with a pale glow behind the text, `--sky-*` tokens), clouds drifting over 90s, slanting CSS rain thinned behind the text, and the content "droops" in (sinks, dips slightly past, settles). Under reduced motion the defeat sky is still and the rain is hidden. Then the end title, a description, and a translucent stats panel with rows divided by hairlines. It is a Radix dialog: focus moves into it, Escape means "View Timeline", and its title and description are read out.
 
 ### Buttons, inputs, dialogs and the rest
 Use the shadcn primitives in `src/app/components/ui/` (Radix-based). Buttons: `default` (Ink), `outline`, `secondary`, `ghost`, `link`, `destructive`; sizes 32, 36 and 40px high and a 36px square icon button; focus is a 3px ring at 50% of the focus-ring colour; disabled is 50% opacity.

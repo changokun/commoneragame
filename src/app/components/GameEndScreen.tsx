@@ -53,11 +53,20 @@ export function GameEndScreen({
       // page behind as hidden, so tell screen readers to ignore it ourselves.
       aria-modal="true"
     >
-      {/* Large backdrop starburst */}
-      <div className={`game-end-burst ${isVictory ? "game-end-burst--victory" : "game-end-burst--defeat"}`} aria-hidden="true" />
+      {/* Backdrop, purely decorative (aria-hidden): a spinning gold burst for a
+          win; for a defeat, drifting clouds and rain over the overcast sky that
+          .game-end-screen--defeat paints. All of it is CSS (index.css). */}
+      {isVictory ? (
+        <div className="game-end-burst game-end-burst--victory" aria-hidden="true" />
+      ) : (
+        <>
+          <div className="game-end-clouds" aria-hidden="true" />
+          <div className="game-end-rain" aria-hidden="true" />
+        </>
+      )}
 
-      {/* Content */}
-      <div className="relative z-10 flex flex-col items-center text-center px-6 max-w-md w-full gap-8">
+      {/* Content. On a defeat it "droops" in (game-end-content--defeat). */}
+      <div className={`relative z-10 flex flex-col items-center text-center px-6 max-w-md w-full gap-8 ${isVictory ? "" : "game-end-content--defeat"}`}>
 
         {/* Headline */}
         <div className="space-y-2">
