@@ -107,12 +107,16 @@ export function AccountPage() {
 				</div>
 			</Card>
 
-			<Card className="p-6 space-y-2">
-				<h2 className="text-xl font-medium">Your events</h2>
-				<p className="text-sm text-muted-foreground">Suggest events for the game, and see and change the ones you’ve suggested.</p>
-				<Button asChild variant="outline" className="w-fit">
-					<Link to="/my-events">My events</Link>
-				</Button>
+			<Card className="p-6">
+				<section aria-labelledby="your-events-heading" className="space-y-4">
+					<div className="space-y-1">
+						<h2 id="your-events-heading" className="text-xl font-medium">Your events</h2>
+						<p className="text-sm text-muted-foreground">Suggest events for the game, and see and change the ones you’ve suggested.</p>
+					</div>
+					<Button asChild variant="outline" className="w-fit">
+						<Link to="/my-events">My events</Link>
+					</Button>
+				</section>
 			</Card>
 
 			<Card className="p-6">

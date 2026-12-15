@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router";
 import { ArrowLeft } from "lucide-react";
 import { Button } from "../components/ui/button";
@@ -48,6 +48,17 @@ export function EditMyEventPage() {
 	const [notice, setNotice] = useState<SavedState | null>((location.state as SavedState | null) ?? null);
 	const [confirmDelete, setConfirmDelete] = useState(false);
 	const [deleteError, setDeleteError] = useState<string | null>(null);
+	// useRef: the save message, to bring it into view. Save is at the bottom
+	// of a long form and the message at the top, so it would go unseen.
+	const noticeRef = useRef<HTMLDivElement>(null);
+
+	// useEffect: after each save (a new notice object), scroll the message
+	// into view; smoothly, unless the player asked for reduced motion.
+	useEffect(() => {
+		if (!notice) return;
+		const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+		noticeRef.current?.scrollIntoView?.({ behavior: reduce ? "auto" : "smooth", block: "nearest" });
+	}, [notice]);
 
 	// useEffect: load the event and the tag list when the page opens or the
 	// id in the address changes.
@@ -111,7 +122,7 @@ export function EditMyEventPage() {
 					</div>
 
 					{/* role="status": the save result is announced without moving focus. */}
-					<div role="status">
+					<div role="status" ref={noticeRef} className="scroll-mt-4">
 						{notice && (
 							<Alert>
 								<AlertDescription>

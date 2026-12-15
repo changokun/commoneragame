@@ -109,7 +109,9 @@ export function EventForm({ initialValues, format, submitLabel, onSubmit, disabl
 
 	return (
 		<form onSubmit={submit} className="space-y-6">
-			<fieldset disabled={disabled || saving} className="space-y-6">
+			{/* min-w-0: a fieldset otherwise refuses to shrink below its widest
+			    content (a long source URL), pushing fields off a phone screen. */}
+			<fieldset disabled={disabled || saving} className="space-y-6 min-w-0">
 				<div className="space-y-2">
 					<Label htmlFor={`${id}-title`}>Title</Label>
 					<Input
@@ -139,7 +141,7 @@ export function EventForm({ initialValues, format, submitLabel, onSubmit, disabl
 				</div>
 
 				{/* A fieldset groups the date's parts, and its legend names the group for screen readers. */}
-				<fieldset className="space-y-2">
+				<fieldset className="space-y-2 min-w-0">
 					<legend className="text-sm font-medium">Date</legend>
 					<div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
 						<div className="space-y-1">
