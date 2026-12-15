@@ -24,6 +24,7 @@ import { EventCard } from "../components/EventCard";
 import { DrawPanelHorizontal } from "../components/DrawPanelHorizontal";
 import { DrawPanelVertical } from "../components/DrawPanelVertical";
 import { getToken, getPlayerId, ensureAuth } from "../services/auth";
+import { getStoredAccount } from "../services/account";
 import { getApiUrl } from "../config";
 import { countMistakes, mistakeModeOf, getGameEndResult } from "../game/gameEnd";
 import { HealthBar } from "../components/HealthBar";
@@ -205,11 +206,13 @@ export function PlayPage() {
 				const token = getToken();
 
 				if (playerId && token) {
-					// Already have JWT auth - map to UserSession for compatibility
+					// Already have JWT auth - map to UserSession for compatibility.
+					// A signed-in player has their account (services/account.ts).
+					const account = getStoredAccount();
 					const session: UserSession = {
 						_id: playerId,
-						username: 'Anonymous',
-						isAnonymous: true
+						username: account?.username ?? 'Anonymous',
+						isAnonymous: !account
 					};
 					console.log('this session already existed...', session)
 					setUserSession(session);
