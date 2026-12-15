@@ -27,24 +27,3 @@ describe('tracking', () => {
 		expect(gameTrackingFields('Quick')).toEqual({ timezone: browserTimezone(), internal: true, preset: 'Quick' });
 	});
 });
-
-describe('favourites on this browser', () => {
-	beforeEach(() => localStorage.clear());
-
-	it('remembers each favourited event once', async () => {
-		const { hasFavorited, rememberFavorite } = await import('./tracking');
-		expect(hasFavorited('e1')).toBe(false);
-		rememberFavorite('e1');
-		rememberFavorite('e1');
-		expect(hasFavorited('e1')).toBe(true);
-		expect(JSON.parse(localStorage.getItem('CE-favoritedEvents')!)).toEqual(['e1']);
-	});
-
-	it('survives a corrupted stored value', async () => {
-		const { hasFavorited, rememberFavorite } = await import('./tracking');
-		localStorage.setItem('CE-favoritedEvents', '{not json');
-		expect(hasFavorited('e1')).toBe(false);
-		rememberFavorite('e1');
-		expect(hasFavorited('e1')).toBe(true);
-	});
-});

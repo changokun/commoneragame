@@ -26,10 +26,10 @@ export const GAMES_CREATED_COUNT_KEY = "ce-numberOfGamesCreated";
 // flagged as internal (and out of the usage stats) even after logging out.
 export const ADMIN_DEVICE_KEY = "CE-adminDevice";
 
-// Storage key for the events this browser has already favourited, so the
-// heart can't be pressed twice for the same event. The API can't de-duplicate
-// anonymous favourites (every anonymous player is the same account).
-export const FAVORITED_EVENTS_KEY = "CE-favoritedEvents";
+// Storage key for the hearts, flags and comments this browser has given,
+// with their server ids and owner keys (see services/myFeedback.ts). The API
+// can't tell anonymous players apart, so the browser remembers.
+export const MY_FEEDBACK_KEY = "CE-myFeedback";
 
 // Difficulty level labels for events
 // Used to display human-readable difficulty levels instead of numeric values
