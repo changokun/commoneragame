@@ -63,13 +63,18 @@ export function DrawPanelHorizontal({
           onClick={onDraw}
           disabled={ !! drawnCard || isGameOver || drawStackEmpty}
         >
-          {drawStackEmpty ? "No More Events" : "Draw New Event…"}
+          {drawStackEmpty ? "Draw pile empty" : "Draw New Event…"}
         </Button>
       {/* </div> */}
 
       {/* ====================================================================== */}
       {/* Incorrect Cards - inline, scrollable, fixed width */}
       {/* ====================================================================== */}
+      {/* Mobile has no room for the desktop heading, so the same rule goes
+          here as a short label in front of the missed cards. */}
+      {drawStackEmpty && !isGameOver && incorrectCards.length > 0 && (
+        <span className="self-center text-sm font-semibold whitespace-nowrap">Place these to win:</span>
+      )}
       {incorrectCards.map((card) => (
 				<EventCard
 					key={card._id}

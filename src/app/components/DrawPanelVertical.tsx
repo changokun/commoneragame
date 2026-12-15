@@ -62,7 +62,7 @@ export function DrawPanelVertical({
           onClick={onDraw}
           disabled={ !! drawnCard || isGameOver || drawStackEmpty}
         >
-          {drawStackEmpty ? "No More Events" : "Draw New Event…"}
+          {drawStackEmpty ? "Draw pile empty" : "Draw New Event…"}
         </Button>
       </div>
 
@@ -73,8 +73,10 @@ export function DrawPanelVertical({
         <div>
 					{ ! isGameOver && (
 						<h3 className="text-sm font-semibold mb-2">
+            {/* With the draw pile empty, the game is only won once every missed
+                card is placed correctly (see getGameEndResult in game/gameEnd.ts). */}
             {drawStackEmpty
-              ? `…and ${incorrectCards.length} incorrect guesses`
+              ? (incorrectCards.length > 1 ? "Place these correctly to win:" : "Place this correctly to win:")
               : incorrectCards.length > 1 ? "…or try one of these again:" : "…or try this one again:"}
 						</h3>
 					)}

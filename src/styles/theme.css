@@ -13,7 +13,7 @@
   --secondary: oklch(0.95 0.0058 264.53);
   --secondary-foreground: #030213;
   --muted: #ececf0;
-  --muted-foreground: #717182;
+  --muted-foreground: #636373; /* was #717182: 4.1:1 on --muted, now 5:1 (WCAG AA) */
   --accent: #e9ebef;
   --accent-foreground: #030213;
   --destructive: #d4183d;
@@ -25,6 +25,12 @@
   --font-weight-medium: 500;
   --font-weight-normal: 400;
   --ring: oklch(0.708 0 0);
+  /* Game tokens (see DESIGN.md). Text/background pairs pass WCAG AA (4.5:1). */
+  --guide: #00bfff;              /* tutorial and "your move" blue */
+  --guide-foreground: #030213;   /* ink on blue: 9.7:1 (white was 2.1:1) */
+  --year-chip: #f4f4f5;
+  --year-chip-foreground: #525252; /* 7.1:1 */
+  --miss-text: #b91c1c;            /* strike marks on the year chip: 5.9:1 */
   --chart-1: oklch(0.646 0.222 41.116);
   --chart-2: oklch(0.6 0.118 184.704);
   --chart-3: oklch(0.398 0.07 227.392);
@@ -61,6 +67,10 @@
   --border: oklch(0.269 0 0);
   --input: oklch(0.269 0 0);
   --ring: oklch(0.439 0 0);
+  --guide-foreground: #030213;
+  --year-chip: oklch(0.269 0 0);
+  --year-chip-foreground: oklch(0.85 0 0);
+  --miss-text: oklch(0.75 0.15 25);
   --font-weight-medium: 500;
   --font-weight-normal: 400;
   --chart-1: oklch(0.488 0.243 264.376);
@@ -100,6 +110,11 @@
   --color-input-background: var(--input-background);
   --color-switch-background: var(--switch-background);
   --color-ring: var(--ring);
+  --color-guide: var(--guide);
+  --color-guide-foreground: var(--guide-foreground);
+  --color-year-chip: var(--year-chip);
+  --color-year-chip-foreground: var(--year-chip-foreground);
+  --color-miss-text: var(--miss-text);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);

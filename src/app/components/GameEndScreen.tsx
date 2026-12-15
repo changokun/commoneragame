@@ -1,4 +1,5 @@
 import { Link } from "react-router";
+import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { Button } from "./ui/button";
 import { PlusCircle, ScrollText } from "lucide-react";
 
@@ -19,6 +20,16 @@ interface GameEndScreenProps {
   onViewTimeline: () => void;
 }
 
+/**
+ * Full-screen results overlay shown when a game ends.
+ *
+ * Built on the Radix Dialog primitive (the same one behind ui/dialog.tsx), but
+ * without that component's styling, because this screen draws its own
+ * full-bleed background. Radix supplies the accessibility for free:
+ * role="dialog" with its title and description, focus moved into the dialog and kept there,
+ * and Escape to close (aria-modal, set below, hides the page behind from screen readers).
+ * Closing (Escape) does the same as "View Timeline".
+ */
 export function GameEndScreen({
   isVictory,
   gameMode,
@@ -33,7 +44,15 @@ export function GameEndScreen({
   const winner = sortedPlayers[0];
 
   return (
-    <div className={`game-end-screen ${isVictory ? "game-end-screen--victory" : "game-end-screen--defeat"}`}>
+    <DialogPrimitive.Root open onOpenChange={(open) => { if (!open) onViewTimeline(); }}>
+    <DialogPrimitive.Portal>
+    <DialogPrimitive.Content
+      className={`game-end-screen ${isVictory ? "game-end-screen--victory" : "game-end-screen--defeat"}`}
+      // The description below is the summary sentence; Radix links it with aria-describedby.
+      // aria-modal: Radix traps focus, but in this version it doesn't mark the
+      // page behind as hidden, so tell screen readers to ignore it ourselves.
+      aria-modal="true"
+    >
       {/* Large backdrop starburst */}
       <div className={`game-end-burst ${isVictory ? "game-end-burst--victory" : "game-end-burst--defeat"}`} aria-hidden="true" />
 
@@ -45,10 +64,14 @@ export function GameEndScreen({
           <p className="text-sm font-semibold uppercase tracking-widest opacity-60">
             {isVictory ? "Common Era" : "Common Era"}
           </p>
-          <h1 className={`text-6xl font-bold tracking-tight ${isVictory ? "text-amber-700 dark:text-amber-400" : "text-red-800 dark:text-red-400"}`}>
-            {isVictory ? "Victory" : "Defeated"}
-          </h1>
-          <p className="text-muted-foreground text-base">
+          {/* DialogPrimitive.Title / Description: the dialog's accessible name and
+              description, read out when it opens. asChild keeps our own elements. */}
+          <DialogPrimitive.Title asChild>
+            <h2 className={`text-6xl font-bold tracking-tight ${isVictory ? "text-amber-700 dark:text-amber-400" : "text-red-800 dark:text-red-400"}`}>
+              {isVictory ? "Victory" : "Defeated"}
+            </h2>
+          </DialogPrimitive.Title>
+          <DialogPrimitive.Description className="text-muted-foreground text-base">
             {gameEndDescription
 						? `${gameEndDescription}`
 						:isVictory
@@ -56,7 +79,7 @@ export function GameEndScreen({
                 ? "The team placed every event in its proper place."
                 : `${winner?.name} takes the win.`
               : "The timeline could not be completed."}
-          </p>
+          </DialogPrimitive.Description>
         </div>
 
         {/* Stats */}
@@ -79,7 +102,7 @@ export function GameEndScreen({
         {gameMode === "competitive" && players.length > 1 && (
           <div className="w-full rounded-xl border border-border bg-background/70 backdrop-blur-sm overflow-hidden">
             <div className="px-5 py-3 border-b border-border">
-              <h2 className="text-sm font-semibold">Final Scores</h2>
+              <h3 className="text-sm font-semibold">Final Scores</h3>
             </div>
             {sortedPlayers.map((player, index) => (
               <div
@@ -104,14 +127,16 @@ export function GameEndScreen({
             <ScrollText className="h-5 w-5" />
             View Timeline
           </Button>
-          <Link to="/new-game" className="w-full">
-            <Button size="lg" className="w-full gap-2">
+          <Button asChild size="lg" className="w-full gap-2">
+            <Link to="/new-game">
               <PlusCircle className="h-5 w-5" />
               New Game
-            </Button>
-          </Link>
+            </Link>
+          </Button>
         </div>
       </div>
-    </div>
+    </DialogPrimitive.Content>
+    </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
   );
 }

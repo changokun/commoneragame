@@ -308,15 +308,17 @@ export function EventCard({
 	 */
 	const renderIndicator = () => {
 		// console.log('renderInd()', gameState.state.state)
-		let classes = "year my-2 rounded-md bg-zinc-100 px-2 py-0 lg:px-3 lg:py-1 text-l uppercase me-4"
+		// Colours come from the --year-chip tokens in theme.css (they have dark-mode
+		// values). Strike marks use --miss-text. Both pass WCAG AA (4.5:1).
+		let classes = "year my-2 rounded-md bg-year-chip px-2 py-0 lg:px-3 lg:py-1 uppercase me-4"
 
 		switch (variant) {
 			case 'drawn':
 			case 'timeline':
-				classes += " text-neutral-500"
+				classes += " text-year-chip-foreground"
 				break;
 			case 'incorrect':
-				classes += " text-red-500"
+				classes += " text-miss-text"
 				break;
 		}
 
@@ -340,10 +342,26 @@ export function EventCard({
 		}
 
 
+		// What a screen reader should say instead of the chip. The chip itself is
+		// aria-hidden: "XX" or a blank pill means nothing read aloud, and without
+		// a separator the year runs straight into the title ("559 BCECyrus…").
+		const strikes = (variant === 'incorrect' ? strikeCount : undefined) || event.strikes?.length || 0;
+		let spoken: string;
+		if (variant === 'timeline' || isGameOver) {
+			spoken = `${formatEventDateForDisplay(event)}: `;
+		} else if (strikes) {
+			spoken = `${strikes} ${strikes === 1 ? 'strike' : 'strikes'}, year hidden: `;
+		} else {
+			spoken = 'Year hidden: ';
+		}
+
 		return (
-			<span className={classes}>
-				{content}
-			</span>
+			<>
+				<span className={classes} aria-hidden="true">
+					{content}
+				</span>
+				<span className="sr-only">{spoken}</span>
+			</>
 		);
 
 
@@ -415,7 +433,14 @@ export function EventCard({
 
 				<h3 className="font-semibold">
 					{renderIndicator()}
-					{event.title}
+					{variant === 'incorrect' && onClick ? (
+						<button type="button" className="text-left cursor-pointer rounded-sm [font:inherit]">
+							{event.title}
+							<span className="sr-only"> (try this card again)</span>
+						</button>
+					) : (
+						event.title
+					)}
 				</h3>
 
 				{displayExpanded && (
@@ -457,11 +482,11 @@ export function EventCard({
 				{/* ================================================================ */}
 				{(variant !== 'incorrect' && displayExpanded) && (
 					< >
-						<div className="feedback-actions absolute bottom-0 right-0 p-2 flex gap-2">
+						<div className="feedback-actions absolute bottom-0 right-0 p-1 flex gap-1">
 							{/* Favorite/Heart button */}
 							<button
 								onClick={handleFavoriteClick}
-								className={`feedback-btn cursor-pointer transition-all duration-300 ${feedbackStates.favorite === 'saving' ? 'animate-spin' : ''
+								className={`feedback-btn p-1 cursor-pointer transition-all duration-300 ${feedbackStates.favorite === 'saving' ? 'animate-spin' : ''
 									}`}
 								aria-label="Favorite this event"
 								disabled={feedbackStates.favorite === 'saving'}
@@ -486,7 +511,7 @@ export function EventCard({
 							}}>
 								<DropdownMenuTrigger asChild>
 									<button
-										className={`feedback-btn cursor-pointer transition-all duration-300 ${feedbackStates.flag === 'saving' ? 'animate-spin' : ''
+										className={`feedback-btn p-1 cursor-pointer transition-all duration-300 ${feedbackStates.flag === 'saving' ? 'animate-spin' : ''
 											}`}
 										aria-label="Flag this event"
 										disabled={feedbackStates.flag === 'saving'}
@@ -528,7 +553,7 @@ export function EventCard({
 							{/* Comment button */}
 							<button
 								onClick={showCommentInput ? undefined : handleCommentClick}
-								className="feedback-btn cursor-pointer transition-all duration-300"
+								className="feedback-btn p-1 cursor-pointer transition-all duration-300"
 								aria-label="Comment on this event"
 							>
 								{feedbackStates.comment === 'saving' ? (
@@ -548,12 +573,13 @@ export function EventCard({
 						{/* ================================================================ */}
 						{showCommentInput && (
 							<form onSubmit={handleCommentSubmit} className="comment-input block pt-4 mt-4 border-t border-border">
-								<p className="info mb-4 text-neutral-400">Your comment will not be public, only the admins will see it.</p>
+								<p className="info mb-4 text-muted-foreground">Your comment will not be public, only the admins will see it.</p>
 								<input
 									type="text"
 									value={commentText}
 									onChange={(e) => setCommentText(e.target.value)}
 									placeholder="Add a comment..."
+									aria-label="Comment for the admins"
 									className="flex-1 text-sm bg-background border border-muted-foreground/20 rounded px-3 py-2 focus:outline-none focus:border-primary w-full mb-2"
 									autoFocus
 									onClick={e => e.stopPropagation()}

@@ -16,8 +16,8 @@ import { Card } from "../components/ui/card";
 import { Timeline } from "../components/Timeline";
 import { StrikePlaceholderCard } from "../components/StrikePlaceholderCard";
 import { GameEndScreen } from "../components/GameEndScreen";
-import { EVENT_CACHE_KEY_PREFIX, USER_SESSION_KEY, CURRENT_GAME_KEY } from "../constants";
-import { Player, GameState, UserSession, Event, Strike } from "../types";
+import { EVENT_CACHE_KEY_PREFIX, USER_SESSION_KEY, CURRENT_GAME_KEY, MISTAKE_GUIDE_SEEN_KEY_PREFIX } from "../constants";
+import { Player, GameState, UserSession, Event, Strike, MistakeMode } from "../types";
 import { createNetworkErrorModal, ApiError, NetworkError, ErrorModalConfig, DevelopmentError, InvalidMoveError } from "../errors";
 import { ErrorModalDialog } from "../errors/ErrorModalDialog";
 import { EventCard } from "../components/EventCard";
@@ -25,7 +25,22 @@ import { DrawPanelHorizontal } from "../components/DrawPanelHorizontal";
 import { DrawPanelVertical } from "../components/DrawPanelVertical";
 import { getToken, getPlayerId, ensureAuth } from "../services/auth";
 import { getApiUrl } from "../config";
-import { countStrikes, getGameEndResult } from "../game/gameEnd";
+import { countMistakes, mistakeModeOf, getGameEndResult } from "../game/gameEnd";
+import { HealthBar } from "../components/HealthBar";
+import { Popover, PopoverAnchor, PopoverContent } from "../components/ui/popover";
+import { describeDraw, describeCorrectMove, describeIncorrectMove } from "../game/announcements";
+
+/**
+ * The first-mistake guide text: what a lost heart means in this game's mode.
+ * (The count itself is in the hearts bar and the spoken announcement.)
+ *
+ * @param mode - the game's mistake mode
+ */
+function mistakeGuideText(mode: MistakeMode): string {
+	return mode === "permanent"
+		? "That mistake cost a heart, for good: mistakes are permanent. You can still try the card again from your missed pile."
+		: "That mistake cost a heart. Place the missed card correctly later and you'll win its hearts back.";
+}
 
 export function PlayPage() {
 	const { gameId: urlGameId } = useParams();
@@ -75,6 +90,18 @@ export function PlayPage() {
 
 	// Track whether we've already updated the game state to 'complete' to avoid infinite loops
 	const [hasUpdatedGameStateToComplete, setHasUpdatedGameStateToComplete] = useState(false);
+
+	// useState: the latest sentence for screen readers (see src/app/game/announcements.ts).
+	// `id` changes on every announcement so the same sentence twice in a row
+	// (two identical misses, say) is still read out: React remounts the text.
+	const [announcement, setAnnouncement] = useState<{ id: number; text: string }>({ id: 0, text: "" });
+	// useState: the one-time guide shown on a player's first mistake in each
+	// mistake mode (null = hidden). It explains what the lost heart means.
+	const [mistakeGuide, setMistakeGuide] = useState<string | null>(null);
+
+	const announce = useCallback((text: string) => {
+		setAnnouncement((previous) => ({ id: previous.id + 1, text }));
+	}, []);
 
 
 
@@ -238,18 +265,6 @@ export function PlayPage() {
 	};
 	
 
-	// Total strikes, using the gameState and drawnCard of THIS render.
-	// It is a function, not a plain const, on purpose: handleIncorrectMove adds
-	// a strike to drawnCard (by mutating it) and only then checks for game end,
-	// so the count has to be taken at call time to include that new strike.
-	// The counting rule itself is a plain function in ../game/gameEnd.ts.
-	const getStrikeCount = (): number => {
-		if (!gameState) {
-			return 0;
-		}
-		return countStrikes(gameState.state.incorrectCardStack, drawnCard);
-	}
-
 	const checkForGameEnd = (currentGameState: GameState, currentDrawnCard: Event | null) => {
 		console.log('checkForGameEnd()', currentGameState, currentDrawnCard)
 		setGameState(prevGameState => {
@@ -273,12 +288,12 @@ export function PlayPage() {
 			// The rules (surrender, strikes, target score, empty deck) live in
 			// ../game/gameEnd.ts as a plain function. This component only applies
 			// the answer: update React state and tell the API.
-			// Note: strikeCount comes from this render's gameState/drawnCard (see
-			// getStrikeCount), while the other rules use currentGameState.
+			// Lives lost are counted from the same state the other rules use:
+			// the state AFTER the latest move, which callers pass in.
 			const result = getGameEndResult({
 				gameState: currentGameState,
 				drawnCard: currentDrawnCard,
-				strikeCount: getStrikeCount(),
+				strikeCount: countMistakes(currentGameState, currentDrawnCard),
 				playerSurrendered,
 				player: userSession,
 			});
@@ -427,6 +442,26 @@ export function PlayPage() {
 		return Array.isArray(eventId) ? cachedEvents : cachedEvents[0] || null;
 	};
 
+
+	// useEffect: announce each newly drawn card to screen readers. Watching
+	// drawnCard covers all three ways a card arrives (draw, draw by id, redraw
+	// from the missed pile). Keyed on the id so expanding or collapsing the
+	// card (which replaces the object) doesn't announce it again.
+	useEffect(() => {
+		if (drawnCard?.title) announce(describeDraw(drawnCard));
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [drawnCard?._id, announce]);
+
+	// useEffect: say once, out loud, that an empty draw pile doesn't end the
+	// game while missed cards remain. (The panels show the same rule as text.)
+	const missedLeft = gameState?.state.incorrectCardStack.length ?? 0;
+	const pileEmpty = gameState ? (gameState.remainingEventCount ?? 0) <= 0 : false;
+	useEffect(() => {
+		if (pileEmpty && missedLeft > 0 && !drawnCard && gameState?.state.state === 'underway') {
+			announce('The draw pile is empty. Place your missed cards correctly to win.');
+		}
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [pileEmpty, announce]);
 
 	// Show loading state while either game or user session is loading
 	if (isLoadingSession) {
@@ -598,7 +633,10 @@ export function PlayPage() {
 	// @param eventId - The ID of the event that was placed
 	// @param success - Whether the placement was correct
 	// Note: Uses userSession._id to identify which user is making the move
-	const reportMove = async (eventId: string, success: boolean, a:string, b:string): Promise<Response | null> => {
+	// a / b: ids of the events either side of the chosen gap; aDisplay / bDisplay:
+	// their years as the player saw them. The API writes the years into the
+	// strike's hint ("Must be after 559 BCE"), which survives a reload.
+	const reportMove = async (eventId: string, success: boolean, a?: string, b?: string, aDisplay?: string, bDisplay?: string): Promise<Response | null> => {
 		if (!gameState || !userSession) return null;
 
 		try {
@@ -610,7 +648,7 @@ export function PlayPage() {
 			const response = await fetch(`${apiUrl}/games/${gameId}/player/${userSession._id}`, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ eventId, success, a, b })
+				body: JSON.stringify({ eventId, success, a, b, aDisplay, bDisplay })
 			});
 			return response;
 		} catch (error) {
@@ -643,6 +681,11 @@ export function PlayPage() {
 		setIsPaused(false);
 		setNewlyPlacedId(drawnCardId);
 		setTimeout(() => setNewlyPlacedId(null), 6000);
+		announce(describeCorrectMove(
+			drawnCard,
+			newGameState.state.timelineCollaborative.length,
+			gameState.settings.targetScore,
+		));
 		checkForGameEnd(newGameState, null);
 
 		// Report the successful move to the server
@@ -689,7 +732,10 @@ export function PlayPage() {
 			...gameState,
 			state: {
 				...gameState.state,
-				incorrectCardStack: [...gameState.state.incorrectCardStack, drawnCard]
+				incorrectCardStack: [...gameState.state.incorrectCardStack, drawnCard],
+				// Mirrors the API, which adds one per wrong placement. Permanent
+				// mode counts this, because strikes leave with a card once placed.
+				mistakeCount: (gameState.state.mistakeCount ?? 0) + 1,
 			}
 		};
 
@@ -699,10 +745,25 @@ export function PlayPage() {
 		setIsPaused(false);
 		setNewlyIncorrectId(drawnCardId);
 		setTimeout(() => setNewlyIncorrectId(null), 6000);
+		const livesLostNow = countMistakes(newGameState, null);
+		let spoken = describeIncorrectMove(drawnCard, livesLostNow, gameState.settings.strikeLimit);
+
+		// First mistake in this mode for this player (remembered in
+		// localStorage): explain the lost heart once, by the hearts.
+		const mode = mistakeModeOf(gameState);
+		const guideKey = `${MISTAKE_GUIDE_SEEN_KEY_PREFIX}${mode}`;
+		const livesLeft = Math.max(0, gameState.settings.strikeLimit - livesLostNow);
+		if (!localStorage.getItem(guideKey) && livesLeft > 0) {
+			localStorage.setItem(guideKey, "1");
+			const guide = mistakeGuideText(mode);
+			setMistakeGuide(guide);
+			spoken = `${spoken} ${guide}`;
+		}
+		announce(spoken);
 		checkForGameEnd(newGameState, null);
 
 		// Report the incorrect move to the server
-		reportMove(drawnCardId, false, a, b);
+		reportMove(drawnCardId, false, a, b, aDisplay, bDisplay);
 	}
 
 	// Helper function to redraw a card from the incorrect stack
@@ -762,7 +823,6 @@ export function PlayPage() {
 		setPlayerSurrendered(true); // Effect will trigger checkForGameEnd
 	};
 
-	let strikeCountdown = gameState.settings.strikeLimit - getStrikeCount();
 
 	// console.log('drawnCard before render', drawnCard)
 	let badRangeTexts:string[] = []
@@ -777,6 +837,11 @@ export function PlayPage() {
 	// console.log('errorModal before render', errorModal)
 	return (
 		<div className={`${isPaused ? "is-paused " : ""}h-full w-full flex flex-col overflow-hidden relative`}>
+			{/* aria-live region: screen readers read out whatever text appears here.
+			    "polite" waits until the reader finishes its current sentence. */}
+			<div className="sr-only" aria-live="polite" aria-atomic="true">
+				<span key={announcement.id}>{announcement.text}</span>
+			</div>
 
 
 
@@ -824,7 +889,28 @@ export function PlayPage() {
 							<>
 								<span title="Timeline length">Score: {gameState.state.timelineCollaborative.length - 2}</span>
 								{/* <span title="Remaining events">Remaining Events: {gameState.remainingEventCount ?? 0}</span> */}
-								<span title="Missed guesses">Misses: {gameState.state.incorrectCardStack.length}/{gameState.settings.strikeLimit}</span>
+								{/* Popover: the first-mistake guide balloon, anchored to the hearts.
+								    onOpenAutoFocus is prevented so it doesn't pull keyboard focus away. */}
+								<Popover open={!!mistakeGuide} onOpenChange={(open) => { if (!open) setMistakeGuide(null); }}>
+									<PopoverAnchor asChild>
+										<HealthBar
+											limit={gameState.settings.strikeLimit}
+											lost={countMistakes(gameState, drawnCard)}
+											mode={mistakeModeOf(gameState)}
+										/>
+									</PopoverAnchor>
+									<PopoverContent
+										side="bottom"
+										align="start"
+										onOpenAutoFocus={(e) => e.preventDefault()}
+										className="mistake-guide bg-guide text-guide-foreground border-0 text-sm"
+									>
+										<p>{mistakeGuide}</p>
+										<Button size="sm" variant="outline" className="mt-3 bg-background text-foreground" onClick={() => setMistakeGuide(null)}>
+											Got it
+										</Button>
+									</PopoverContent>
+								</Popover>
 							</>
 						) : (
 							gameState.players.map((player, index) => (
@@ -874,7 +960,8 @@ export function PlayPage() {
 
 			{/* Mobile: Draw + Incorrect Stack Row - shown below header on small screens */}
 			{isUserTurn && (
-				<div className={`lg:hidden flex-shrink-0 border-b border-border ${isPaused ? "opacity-50 pointer-events-none" : ""}`}>
+				<section aria-labelledby="hand-heading-mobile" className={`lg:hidden flex-shrink-0 border-b border-border ${isPaused ? "opacity-50 pointer-events-none" : ""}`}>
+					<h2 id="hand-heading-mobile" className="sr-only">Draw pile and missed cards</h2>
 					<DrawPanelHorizontal
 						onDraw={handleDrawCard}
 						incorrectCards={gameState.state.incorrectCardStack}
@@ -888,15 +975,40 @@ export function PlayPage() {
 						drawnCard={drawnCard}
 						gameState={gameState}
 					/>
-				</div>
+				</section>
 			)}
 
 			{/* Main game area */}
 			<div className="flex-1 flex justify-center overflow-hidden relative">
 				<div className="w-full max-w-[1200px] flex flex-col lg:flex-row overflow-hidden relative">
+					{/* Desktop: right column - Draw + missed cards. It comes first in the DOM
+					    so keyboard users reach Draw before every timeline card; lg:order-2
+					    keeps it on the right on screen. */}
+					{/* Mobile Waiting: Stacked section */}
+					{/* h-[calc(100vh-120px)] */}
+					{isUserTurn && (
+						<section aria-labelledby="hand-heading" className={`hidden lg:block lg:max-w-[400px] lg:flex-shrink-0 lg:order-2 border-l border-border p-4 overflow-y-auto ${isPaused ? "opacity-50 pointer-events-none" : ""}`}>
+								<h2 id="hand-heading" className="sr-only">Draw pile and missed cards</h2>
+								<DrawPanelVertical
+									onDraw={handleDrawCard}
+									incorrectCards={gameState.state.incorrectCardStack}
+									drawStackEmpty={drawStackEmpty}
+									isGameOver={isGameOver}
+									onRedraw={handleRedrawCard}
+									newlyIncorrectId={newlyIncorrectId}
+									allExpanded={allExpanded}
+									onExpandChange={handleExpandChange}
+									guideClass={guideClass}
+									drawnCard={drawnCard}
+									gameState={gameState}
+								/>
+							</section>
+					)}
+
 					{/* Desktop: Left Column - Timeline */}
 					{/* Mobile Waiting: Stacked section */}
-					<div className={`flex flex-col h-[calc(100vh-89px-49px)] lg:h-[calc(100vh-53px)] lg:max-w-[800px] lg:flex-1 relative z-20 overflow-y-auto`}>
+					<section aria-labelledby="timeline-heading" className={`flex flex-col h-[calc(100vh-89px-49px)] lg:h-[calc(100vh-53px)] lg:max-w-[800px] lg:flex-1 lg:order-1 relative z-20 overflow-y-auto`}>
+						<h2 id="timeline-heading" className="sr-only">Timeline</h2>
 
 
 						{/* Timeline Cards - scrollable container */}
@@ -928,28 +1040,8 @@ export function PlayPage() {
 								gameState={gameState}
 							/>
 						)}
-					</div>
+					</section>
 
-					{/* Desktop: Middle Column - Draw + Incorrect Stack */}
-					{/* Mobile Waiting: Stacked section */}
-					{/* h-[calc(100vh-120px)] */}
-					{isUserTurn && (
-						<div className={`hidden lg:block lg:max-w-[400px] lg:flex-shrink-0 border-l border-border p-4 overflow-y-auto ${isPaused ? "opacity-50 pointer-events-none" : ""}`}>
-								<DrawPanelVertical
-									onDraw={handleDrawCard}
-									incorrectCards={gameState.state.incorrectCardStack}
-									drawStackEmpty={drawStackEmpty}
-									isGameOver={isGameOver}
-									onRedraw={handleRedrawCard}
-									newlyIncorrectId={newlyIncorrectId}
-									allExpanded={allExpanded}
-									onExpandChange={handleExpandChange}
-									guideClass={guideClass}
-									drawnCard={drawnCard}
-									gameState={gameState}
-								/>
-							</div>
-					)}
 
 
 

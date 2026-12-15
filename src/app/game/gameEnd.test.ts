@@ -6,7 +6,7 @@
  * target") and checks the answer. No React state or API calls involved.
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { countStrikes, getGameEndResult, GameEndInput } from './gameEnd';
+import { countStrikes, countMistakes, mistakeModeOf, getGameEndResult, GameEndInput } from './gameEnd';
 import { Event, GameState } from '../types';
 
 // ---------------------------------------------------------------------------
@@ -171,21 +171,26 @@ describe('getGameEndResult', () => {
 			expect(getGameEndResult(input)).toBeNull();
 		});
 
-		// CURRENT BEHAVIOUR, TO BE DECIDED: running out of cards counts as a
-		// WIN (victor is the player), although older comments and the README
-		// call it a defeat. Update this test if that rule changes.
-		it('ends the game when nothing is in hand and nothing is left to draw', () => {
+		// Decided 2026-12-15: an empty draw pile is a win only once every
+		// missed card has also been placed correctly.
+		it('wins when nothing is in hand, nothing is left to draw and the missed pile is empty', () => {
 			const input = makeInput({ gameState: makeGameState({ remainingEventCount: 0 }), drawnCard: null });
 			expect(getGameEndResult(input)).toEqual({
 				state: 'complete',
 				victor: 'p1',
-				description: 'The entire draw pile was exhausted!',
+				description: 'Every event is in its place, missed cards included!',
 			});
+		});
+
+		it('keeps playing while missed cards still need placing', () => {
+			const gameState = makeGameState({ remainingEventCount: 0 });
+			gameState.state.incorrectCardStack = [cardWithStrikes(1)];
+			expect(getGameEndResult(makeInput({ gameState, drawnCard: null, strikeCount: 1 }))).toBeNull();
 		});
 
 		it('treats a missing remainingEventCount as an empty pile', () => {
 			const input = makeInput({ gameState: makeGameState({ remainingEventCount: undefined }), drawnCard: null });
-			expect(getGameEndResult(input)?.description).toBe('The entire draw pile was exhausted!');
+			expect(getGameEndResult(input)?.description).toBe('Every event is in its place, missed cards included!');
 		});
 
 		it('keeps playing with nothing in hand if cards are left to draw', () => {
@@ -201,5 +206,42 @@ describe('getGameEndResult', () => {
 		const input = makeInput({ playerSurrendered: true, gameState: makeGameState({ gameMode: 'competitive' }) });
 		expect(getGameEndResult(input)).toBeNull();
 		expect(warn).toHaveBeenCalled();
+	});
+});
+
+
+describe('mistake modes', () => {
+	/** A game in the given mode with some strikes on the board. */
+	function gameWith(mode: 'permanent' | 'fixable' | undefined, mistakeCount: number | undefined, pile: Event[]): GameState {
+		const gameState = makeGameState();
+		gameState.settings.mistakeMode = mode;
+		gameState.state.mistakeCount = mistakeCount;
+		gameState.state.incorrectCardStack = pile;
+		return gameState;
+	}
+
+	it('defaults to permanent when the game has no mode', () => {
+		expect(mistakeModeOf(gameWith(undefined, 0, []))).toBe('permanent');
+	});
+
+	describe('permanent', () => {
+		it('counts every mistake ever made, even after the missed card was placed', () => {
+			// Two mistakes were made, then the card was placed correctly: the pile is empty.
+			expect(countMistakes(gameWith('permanent', 2, []), null)).toBe(2);
+		});
+
+		it('falls back to the strikes in play for games without a mistakeCount', () => {
+			expect(countMistakes(gameWith('permanent', undefined, [cardWithStrikes(2)]), cardWithStrikes(1))).toBe(3);
+		});
+	});
+
+	describe('fixable', () => {
+		it('counts only the strikes on cards still in play', () => {
+			expect(countMistakes(gameWith('fixable', 5, [cardWithStrikes(2)]), cardWithStrikes(1))).toBe(3);
+		});
+
+		it('wins every life back once the missed cards are placed', () => {
+			expect(countMistakes(gameWith('fixable', 5, []), null)).toBe(0);
+		});
 	});
 });

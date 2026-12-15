@@ -52,13 +52,13 @@
 }
 
 @keyframes year-glow {
-	0%   { background-color: oklch(0.93 0 0); color: oklch(0.45 0 0); }
-	8%   { background-color: oklch(0.72 0.18 60); color: oklch(0.98 0.05 85); }
-	30%  { background-color: oklch(0.78 0.14 70); color: oklch(0.96 0.04 85); }
-	50%  { background-color: oklch(0.72 0.18 60); color: oklch(0.98 0.05 85); }
-	70%  { background-color: oklch(0.76 0.15 68); color: oklch(0.97 0.04 85); }
-	85%  { background-color: oklch(0.74 0.17 63); color: oklch(0.98 0.05 85); }
-	100% { background-color: oklch(0.93 0 0); color: oklch(0.45 0 0); }
+	0%   { background-color: var(--year-chip); color: var(--year-chip-foreground); }
+	8%   { background-color: oklch(0.72 0.18 60); color: oklch(0.22 0.04 60); }
+	30%  { background-color: oklch(0.78 0.14 70); color: oklch(0.22 0.04 60); }
+	50%  { background-color: oklch(0.72 0.18 60); color: oklch(0.22 0.04 60); }
+	70%  { background-color: oklch(0.76 0.15 68); color: oklch(0.22 0.04 60); }
+	85%  { background-color: oklch(0.74 0.17 63); color: oklch(0.22 0.04 60); }
+	100% { background-color: var(--year-chip); color: var(--year-chip-foreground); }
 }
 
 .card-glow-incorrect {
@@ -106,13 +106,13 @@
 }
 
 @keyframes year-glow-incorrect {
-	0%   { background-color: oklch(0.93 0 0); color: oklch(0.45 0 0); }
+	0%   { background-color: var(--year-chip); color: var(--year-chip-foreground); }
 	8%   { background-color: oklch(0.45 0.22 25); color: oklch(0.98 0.03 25); }
 	30%  { background-color: oklch(0.52 0.18 25); color: oklch(0.97 0.03 25); }
 	50%  { background-color: oklch(0.45 0.22 25); color: oklch(0.98 0.03 25); }
 	70%  { background-color: oklch(0.50 0.19 25); color: oklch(0.97 0.03 25); }
 	85%  { background-color: oklch(0.47 0.21 25); color: oklch(0.98 0.03 25); }
-	100% { background-color: oklch(0.93 0 0); color: oklch(0.45 0 0); }
+	100% { background-color: var(--year-chip); color: var(--year-chip-foreground); }
 }
 
 @keyframes card-shimmer {
@@ -290,21 +290,21 @@
 
 
 .drawn {
-	border-color: #00BFFF;
+	border-color: var(--guide);
 	border-width: 2px;
 }
 
 
-/* Guide highlighting system - blue #00BFFF with varying intensity */
+/* Guide highlighting system - blue var(--guide) with varying intensity */
 /* .drawn .event-card-liner {
-  border: 2px solid #00BFFF;
+  border: 2px solid var(--guide);
 	} */
 .drawn-guide-5, .drawn-guide-4 {
 	border-radius: 8px;
-	border: 6px solid #00BFFF;
+	border: 6px solid var(--guide);
 }
 .drawn-guide-4 {
-	border: 2px solid #00BFFF;
+	border: 2px solid var(--guide);
 
   /* position: relative; */
   /* border-top-width: 40px; */
@@ -322,7 +322,7 @@
   height: 0;
   border-left: 15px solid transparent;
   border-right: 15px solid transparent;
-  border-top: 20px solid #00BFFF;
+  border-top: 20px solid var(--guide);
 } */
 
 .drawn-guide-5::before, .drawn-guide-4::before {
@@ -331,8 +331,8 @@
   position: absolute;
   top: -20px;
   left: 50%;
-  background: #00BFFF;
-  color: white;
+  background: var(--guide);
+  color: var(--guide-foreground);
   padding: 4px 12px;
   border-radius: 4px;
   font-size: 14px;
@@ -346,8 +346,8 @@
 /* Intro speech balloon - informational with downward pointer */
 .intro {
 	position: relative;
-	background: #00BFFF;
-	color: white;
+	background: var(--guide);
+	color: var(--guide-foreground);
 	padding: 16px 20px;
 	border-radius: 12px;
 	margin-bottom: 30px;
@@ -368,12 +368,13 @@
 	height: 0;
 	border-left: 15px solid transparent;
 	border-right: 15px solid transparent;
-	border-top: 15px solid #00BFFF;
+	border-top: 15px solid var(--guide);
 }
 
 
 button.draw {
-	background-color: #00BFFF; /* Full intensity blue */
+	background-color: var(--guide); /* Full intensity blue */
+	color: var(--guide-foreground); /* ink, not white: white on this blue is 2.1:1 */
 
 }
 
@@ -383,24 +384,24 @@ button.draw {
 }
 
 .guide-5, .guide-4 {
-  background-color: #00BFFF; /* Full intensity blue */
+  background-color: var(--guide); /* Full intensity blue */
   /* position: relative; */
 }
 
 .guide-3 {
-	background-color: #00BFFF; /* Full intensity blue */
+	background-color: var(--guide); /* Full intensity blue */
   /* background-color: #4DA3FF; Medium blue */
   /* animation: guide-shimmer 3s infinite; */
   /* position: relative; */
 }
 
 .guide-2 {
-	background-color: #00BFFF; /* Full intensity blue */
+	background-color: var(--guide); /* Full intensity blue */
   /* background-color: #80C0FF; Light blue */
 }
 
 .guide-1 {
-	background-color: #00BFFF; /* Full intensity blue */
+	background-color: var(--guide); /* Full intensity blue */
   /* background-color: #B3D9FF; Very light blue */
 }
 
@@ -422,8 +423,8 @@ button.draw {
   align-items: center;
   justify-content: center;
   font-weight: bold;
-  color: #00BFFF;
-  border-color: #00BFFF;
+  color: var(--guide-foreground); /* the "?" glyph: blue on white was 2.1:1 */
+  border-color: var(--guide);
 	border-style: solid;
 	border-width: 4px;
   animation: guide-bounce-wiggle 1.5s infinite;
@@ -507,3 +508,54 @@ button.draw {
 
 
 
+
+
+/* ==========================================================================
+   ACCESSIBILITY
+   ========================================================================== */
+
+/* Keyboard focus: one clearly visible ring everywhere. These rules sit outside
+   any @layer, so they win over Tailwind's `outline-none` on shadcn buttons,
+   whose own grey ring at 50% was nearly invisible on the guide blue.
+   :focus-visible shows it for keyboard use, not mouse clicks. Elements with
+   tabindex="-1" (focused by script, like dialog panels) are left alone. */
+:focus-visible:not([tabindex="-1"]) {
+	outline: 2px solid var(--foreground);
+	outline-offset: 2px;
+}
+
+/* Reduced motion: players who ask their OS for less motion get the same
+   information without the movement. Placement results become a steady gold
+   or red ring for the same six seconds; the tutorial pointers stand still. */
+@media (prefers-reduced-motion: reduce) {
+	.card-glow,
+	.card-glow-incorrect,
+	.card-glow .year,
+	.card-glow-incorrect .year,
+	.guide-5::before,
+	.guide-4::before,
+	.drawn-guide-5::before,
+	.drawn-guide-4::before,
+	.game-end-burst,
+	.game-end-screen,
+	.animate-bounce,
+	.animate-spin,
+	.animate-pulse {
+		animation: none;
+	}
+	.card-glow::after,
+	.card-glow-incorrect::after {
+		display: none;
+	}
+	.card-glow {
+		box-shadow: 0 0 0 3px oklch(0.82 0.18 85);
+	}
+	.card-glow-incorrect {
+		box-shadow: 0 0 0 3px oklch(0.55 0.22 25);
+	}
+	/* the tooltip was centred by its bounce animation */
+	.drawn-guide-5::before,
+	.drawn-guide-4::before {
+		transform: translateX(-50%) translateY(-50%);
+	}
+}

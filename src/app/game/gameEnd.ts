@@ -8,10 +8,10 @@
  * strikes, target score, empty deck) by calling one function, with no
  * rendering, no network and no hooks.
  *
- * This file was moved out of PlayPage.tsx without changing behaviour.
+ * This file was moved out of PlayPage.tsx; mistake modes were added later.
  */
 
-import { Event, GameState } from "../types";
+import { Event, GameState, MistakeMode, DEFAULT_MISTAKE_MODE } from "../types";
 
 /**
  * Count every strike currently in play.
@@ -36,6 +36,32 @@ export function countStrikes(incorrectCardStack: any[], drawnCard: Event | null)
 	return total;
 }
 
+/** The game's mistake mode, falling back to the default for older games. */
+export function mistakeModeOf(gameState: GameState): MistakeMode {
+	return gameState.settings.mistakeMode ?? DEFAULT_MISTAKE_MODE;
+}
+
+/**
+ * Count the mistakes that currently cost the player a life.
+ *
+ * - permanent: every wrong placement ever made (state.mistakeCount, kept by
+ *   the API). A card's own strikes can't be used for this: they leave with
+ *   the card when it is finally placed correctly.
+ * - fixable: only the strikes on cards still in play (countStrikes), so
+ *   placing a missed card correctly wins its lives back.
+ *
+ * @param gameState - The game state after the latest move
+ * @param drawnCard - The card in the player's hand, if any
+ * @returns Lives lost so far
+ */
+export function countMistakes(gameState: GameState, drawnCard: Event | null): number {
+	const inPlay = countStrikes(gameState.state.incorrectCardStack, drawnCard);
+	if (mistakeModeOf(gameState) === "fixable") return inPlay;
+	// Older game records have no mistakeCount; the strikes in play are the
+	// best available lower bound.
+	return Math.max(gameState.state.mistakeCount ?? 0, inPlay);
+}
+
 /**
  * The outcome when a game ends.
  * `victor` is the winning player's id, or '' for a loss.
@@ -57,7 +83,7 @@ export interface GameEndInput {
 	gameState: GameState;
 	/** The card in the player's hand after the latest move, if any */
 	drawnCard: Event | null;
-	/** Total strikes, usually from countStrikes() */
+	/** Lives lost, usually from countMistakes() */
 	strikeCount: number;
 	/** True once the player has confirmed they give up */
 	playerSurrendered: boolean;
@@ -73,8 +99,9 @@ export interface GameEndInput {
  *   1. The player surrendered: loss.
  *   2. Strikes reached the strike limit: loss.
  *   3. The timeline reached the target score: win.
- *   4. No card in hand and nothing left to draw: counted as a win
- *      (victor is the player).
+ *   4. No card in hand, nothing left to draw AND the missed pile is empty:
+ *      a win. While missed cards remain, play goes on: the player has to
+ *      place them correctly (or run out of lives) to finish.
  *
  * @param input - See GameEndInput
  * @returns The result if the game is over, or null if play continues
@@ -105,8 +132,9 @@ export function getGameEndResult(input: GameEndInput): GameEndResult | null {
 
 	// "can't use non-reactive constant" drawStackEmpty from PlayPage here,
 	// so the same check is repeated with the values passed in.
-	if (!drawnCard && (!gameState.remainingEventCount || gameState.remainingEventCount <= 0)) {
-		return { state: "complete", victor: player._id, description: `The entire draw pile was exhausted!` };
+	const drawPileEmpty = !gameState.remainingEventCount || gameState.remainingEventCount <= 0;
+	if (!drawnCard && drawPileEmpty && gameState.state.incorrectCardStack.length === 0) {
+		return { state: "complete", victor: player._id, description: `Every event is in its place, missed cards included!` };
 	}
 
 	return null;
