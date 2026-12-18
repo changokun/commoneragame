@@ -29,6 +29,14 @@ export interface CardStat {
 	flagCount: number;
 }
 
+/** Events players submitted on one (UTC) day, counted by their status now. */
+export interface ContributionDay {
+	date: string;
+	published: number;
+	pending: number;
+	rejected: number;
+}
+
 /** A row of the tags or presets table. */
 export interface TopicStat {
 	name: string;
@@ -63,6 +71,12 @@ export interface UsageStats {
 	tags: TopicStat[];
 	presets: TopicStat[];
 	cards: CardStat[];
+	/** Missing when the API is older than this page */
+	contributions?: {
+		perDay: ContributionDay[];
+		/** pending now, whenever they were submitted */
+		waitingForReview: number;
+	};
 }
 
 /** The four outcome groups the per-day chart stacks, in fixed colour order. */

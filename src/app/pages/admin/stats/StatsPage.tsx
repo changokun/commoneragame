@@ -20,6 +20,8 @@ import { Switch } from "../../../components/ui/switch";
 import { adminFetch } from "../../../services/adminAuth";
 import {
 	ChartCard,
+	ContributionsPerDayChart,
+	contributionTable,
 	CountBars,
 	EmptyChart,
 	heatmapTable,
@@ -86,6 +88,9 @@ export function StatsPage() {
 
 	const t = stats?.totals;
 	const hasGames = Boolean(t && t.started > 0);
+
+	const contributions = stats?.contributions;
+	const hasContributions = Boolean(contributions?.perDay.some((d) => d.published + d.pending + d.rejected > 0));
 
 	return (
 		<div className="max-w-6xl mx-auto p-8 space-y-6">
@@ -188,6 +193,16 @@ export function StatsPage() {
 					</div>
 
 					<CardTable cards={stats.cards} />
+
+					{contributions && (
+						<ChartCard
+							title="Events submitted per day"
+							description={`Events players sent in, by hand or through their AI, by status now. ${contributions.waitingForReview} waiting for review in all. Days are UTC.`}
+							table={<SimpleTable {...contributionTable(contributions.perDay)} />}
+						>
+							{hasContributions ? <ContributionsPerDayChart days={contributions.perDay} /> : <EmptyChart>No events submitted in this range.</EmptyChart>}
+						</ChartCard>
+					)}
 
 					{/* Settings and topics: small tables, no chart needed */}
 					<div className="grid md:grid-cols-3 gap-6">
