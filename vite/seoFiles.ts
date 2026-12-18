@@ -18,7 +18,11 @@ import path from 'node:path';
 import type { Plugin } from 'vite';
 import { PUBLIC_PAGES, SITE_URL, getPageMeta, type PublicPage } from '../src/app/seo';
 
-/** The part of index.html this plugin fills in. */
+/**
+ * The part of index.html this plugin fills in: the title, description and link
+ * preview tags, from src/app/seo.ts. This note is here because HTML comments in
+ * index.html are sent to visitors.
+ */
 const SEO_BLOCK = /<!-- seo:start -->[\s\S]*?<!-- seo:end -->/;
 
 const PREVIEW_IMAGE = `${SITE_URL}/og-image.png`;
