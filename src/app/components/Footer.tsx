@@ -10,10 +10,10 @@ export function Footer() {
     <footer className="w-full border-t border-border mt-auto">
       <div className="container mx-auto px-6 py-8">
         <div className="flex flex-col md:flex-row justify-between items-center gap-4">
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-muted-foreground text-center md:text-left">
             © 2026 Common Era. All rights reserved.{" "}
             {/* whitespace-nowrap keeps the version in one piece on phones */}
-            <span className="ml-2 text-xs whitespace-nowrap">v{APP_VERSION}</span>
+            <span className="md:ml-2 text-xs whitespace-nowrap">v{APP_VERSION}</span>
           </p>
           <nav className="flex gap-6">
             <Link
