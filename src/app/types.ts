@@ -181,6 +181,9 @@ export interface Preset {
 	// strikeLimit: number;
 	beginningFrom: string;
 	upThrough: string;
+	/** Difficulty range, 1-5, both ends included. Missing from an older API: use the default range. */
+	difficultyMin?: number;
+	difficultyMax?: number;
 	filterTags: string[];
 	isDefault?: boolean;
 	tagNames?: string[];

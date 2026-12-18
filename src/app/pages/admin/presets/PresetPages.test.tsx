@@ -8,8 +8,8 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { PresetsPage } from "./PresetsPage";
 import { EditPresetPage } from "./EditPresetPage";
 
-const europe = { _id: "p1", name: "European History", beginningFrom: "4000 BCE", upThrough: "", filterTags: ["t1"], tagNames: ["Europe"], isDefault: true, hidden: false };
-const early = { _id: "p2", name: "Pre-History", beginningFrom: "", upThrough: "4000 BCE", filterTags: [], tagNames: [], isDefault: false, hidden: true };
+const europe = { _id: "p1", name: "European History", beginningFrom: "4000 BCE", upThrough: "", difficultyMin: 2, difficultyMax: 3, filterTags: ["t1"], tagNames: ["Europe"], isDefault: true, hidden: false };
+const early = { _id: "p2", name: "Pre-History", beginningFrom: "", upThrough: "4000 BCE", difficultyMin: 1, difficultyMax: 1, filterTags: [], tagNames: [], isDefault: false, hidden: true };
 const tags = [{ _id: "t1", name: "Europe" }, { _id: "t2", name: "War" }];
 
 /** Every change sent, as [method, path, body]. */
@@ -52,8 +52,8 @@ function renderAt(url: string) {
 describe("preset list", () => {
 	it("shows each preset's range, topics and number of events", async () => {
 		renderAt("/admin/presets");
-		expect(await screen.findByText("4000 BCE to today · Europe")).toBeInTheDocument();
-		expect(screen.getByText("The beginning of time to 4000 BCE · All topics")).toBeInTheDocument();
+		expect(await screen.findByText("4000 BCE to today · Elementary to Secondary · Europe")).toBeInTheDocument();
+		expect(screen.getByText("The beginning of time to 4000 BCE · Easy · All topics")).toBeInTheDocument();
 		expect(screen.getByText("Default")).toBeInTheDocument();
 		expect(screen.getByText("Hidden")).toBeInTheDocument();
 		expect(await screen.findByText("142 events")).toBeInTheDocument();
@@ -82,7 +82,7 @@ describe("preset editor", () => {
 
 		expect(await screen.findByRole("heading", { name: "Presets" })).toBeInTheDocument();
 		expect(changes).toEqual([["POST", "/admin/presets", {
-			name: "Deep time", beginningFrom: "4.5 BCE", upThrough: "", filterTags: ["t2"], mistakeMode: null, isDefault: false, hidden: false,
+			name: "Deep time", beginningFrom: "4.5 BCE", upThrough: "", difficultyMin: 2, difficultyMax: 3, filterTags: ["t2"], mistakeMode: null, isDefault: false, hidden: false,
 		}]]);
 	});
 
@@ -94,6 +94,17 @@ describe("preset editor", () => {
 		expect(screen.getByRole("switch", { name: "Default" })).toBeDisabled();
 		expect(screen.getByRole("switch", { name: "Hidden" })).toBeDisabled();
 		expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+	});
+
+	it("counts and saves with the preset's own difficulty", async () => {
+		renderAt("/admin/presets/edit/p2");
+		expect(await screen.findByRole("combobox", { name: "Lowest difficulty" })).toHaveTextContent("Easy");
+		expect(await screen.findByText("4 events")).toBeInTheDocument();
+		const counted = vi.mocked(fetch).mock.calls.find(([url]) => String(url).endsWith("/stack"))!;
+		expect(JSON.parse(String(counted[1]!.body))).toMatchObject({ difficultyMin: 1, difficultyMax: 1 });
+		fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+		await screen.findByRole("heading", { name: "Presets" });
+		expect(changes[0][2]).toMatchObject({ difficultyMin: 1, difficultyMax: 1 });
 	});
 
 	it("lists every reason a change is refused, and keeps the form", async () => {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { changedFromPreset, GameSetup, openDates, settingsFromPreset } from "./presets";
+import { changedFromPreset, difficultyRangeLabel, GameSetup, openDates, settingsFromPreset } from "./presets";
 import { Preset } from "../types";
 
 /** A preset as GET /presets sends it (after the page fills in empty dates). */
@@ -9,7 +9,7 @@ function preset(overrides: Partial<Preset> = {}): Preset {
 
 /** Defaults plus a preset: what the form holds right after picking it. */
 function setupFor(p: Preset): GameSetup {
-	return { strikeLimit: 3, targetScore: 10, difficultyRange: [2, 3], ...settingsFromPreset(p) };
+	return { strikeLimit: 3, targetScore: 10, ...settingsFromPreset(p) };
 }
 
 describe("settingsFromPreset", () => {
@@ -30,6 +30,11 @@ describe("settingsFromPreset", () => {
 		expect(settingsFromPreset(preset({ mistakeMode: "fixable" })).mistakeMode).toBe("fixable");
 	});
 
+	it("uses the preset's difficulty range, or 2 to 3 from an API without one", () => {
+		expect(settingsFromPreset(preset({ difficultyMin: 1, difficultyMax: 5 })).difficultyRange).toEqual([1, 5]);
+		expect(settingsFromPreset(preset()).difficultyRange).toEqual([2, 3]);
+	});
+
 	it("copies the tags, so editing the form can't change the preset", () => {
 		const p = preset();
 		settingsFromPreset(p).filterTags.push("asia");
@@ -45,6 +50,13 @@ describe("a preset without limits", () => {
 	it("gets real dates for its open ends", () => {
 		expect(openDates({})).toEqual({ beginningFrom: "13.8 billion years ago", upThrough: `${new Date().getFullYear()} CE` });
 		expect(openDates({ beginningFrom: "4000 BCE", upThrough: "1950 CE" })).toEqual({ beginningFrom: "4000 BCE", upThrough: "1950 CE" });
+	});
+});
+
+describe("difficultyRangeLabel", () => {
+	it("names both ends, or the only level", () => {
+		expect(difficultyRangeLabel([2, 3])).toBe("Elementary to Secondary");
+		expect(difficultyRangeLabel([5, 5])).toBe("PhD");
 	});
 });
 
