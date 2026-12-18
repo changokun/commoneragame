@@ -40,7 +40,7 @@ describe("ApiKeysSection", () => {
 	it("shows a new key's secret once, until Done", async () => {
 		render(<ApiKeysSection />);
 		await screen.findByText("Old laptop");
-		fireEvent.change(screen.getByLabelText("New key’s name"), { target: { value: "Claude" } });
+		fireEvent.change(screen.getByLabelText(/New key’s name/), { target: { value: "Claude" } });
 		fireEvent.click(screen.getByRole("button", { name: "Make a key" }));
 
 		const secret = await screen.findByLabelText("New API key");
@@ -50,6 +50,18 @@ describe("ApiKeysSection", () => {
 
 		fireEvent.click(screen.getByRole("button", { name: "Done" }));
 		expect(screen.queryByLabelText("New API key")).not.toBeInTheDocument();
+	});
+
+	it("makes a key without a name, under a default one", async () => {
+		render(<ApiKeysSection />);
+		await screen.findByText("Old laptop");
+		const button = screen.getByRole("button", { name: "Make a key" });
+		expect(button).toBeEnabled();
+		fireEvent.click(button);
+
+		expect(await screen.findByLabelText("New API key")).toHaveValue(SECRET);
+		const post = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === "POST")!;
+		expect(JSON.parse(String(post[1]!.body))).toEqual({ name: "AI assistant" });
 	});
 
 	it("revokes a key only after confirming", async () => {
@@ -70,7 +82,7 @@ describe("ApiKeysSection", () => {
 	it("hides a new key's secret when that key is revoked", async () => {
 		render(<ApiKeysSection />);
 		await screen.findByText("Old laptop");
-		fireEvent.change(screen.getByLabelText("New key’s name"), { target: { value: "Claude" } });
+		fireEvent.change(screen.getByLabelText(/New key’s name/), { target: { value: "Claude" } });
 		fireEvent.click(screen.getByRole("button", { name: "Make a key" }));
 		await screen.findByLabelText("New API key");
 
