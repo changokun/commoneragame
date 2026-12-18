@@ -3,6 +3,8 @@ import { useNavigate, Link } from "react-router";
 import { Button } from "../components/ui/button";
 import { PlusCircle, Users, Loader2 } from "lucide-react";
 import { ResumeGameButton } from "../components/ResumeGameButton";
+import { MiniGame } from "../components/MiniGame";
+import { MINI_GAME_PAIRS } from "../content/miniGamePairs";
 import { GameOverview } from "../components/GameOverview";
 import { WhatsNew } from "../components/WhatsNew";
 import { NEWS_POSTS } from "../content/whatsNew";
@@ -10,7 +12,7 @@ import { createSimpleGame } from "../services/game";
 import { CURRENT_GAME_KEY } from "../constants";
 
 /**
- * The homepage: what the game is, the ways to start playing, and the latest
+ * The homepage: what the game is, a one-click taste of it, the ways to start playing, and the latest
  * news (content/whatsNew.ts) below them.
  */
 export function HomePage() {
@@ -49,9 +51,11 @@ export function HomePage() {
           Test your knowledge of history! Can you put these events in order?
         </p>
 
-				<GameOverview />
-
 				<ResumeGameButton />
+
+				<MiniGame pairs={MINI_GAME_PAIRS} onPlay={startSimpleGame} isStarting={isSubmitting} />
+
+				<GameOverview />
 
         <div className="flex flex-col sm:flex-row gap-4 justify-center items-center mt-8">
           <Button size="lg" className="w-full sm:w-auto gap-2" onClick={startSimpleGame} disabled={isSubmitting}>

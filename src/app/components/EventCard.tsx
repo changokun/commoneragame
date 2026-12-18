@@ -10,7 +10,7 @@ import { sendFeedback, deleteFeedback } from "../services/feedbackApi";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./ui/dropdown-menu";
 
 interface EventCardProps {
-	variant: 'drawn' | 'timeline' | 'incorrect';
+	variant: 'drawn' | 'timeline' | 'incorrect' | 'choice';
 	event: Event;
 	onClick?: () => void;
 	isNewlyPlaced?: boolean;
@@ -46,8 +46,11 @@ interface EventCardProps {
  *   - 'drawn': Floating card with strike indicators and bad ranges (for active drawn card)
  *   - 'timeline': Standard timeline card showing the event date
  *   - 'incorrect': Incorrect stack card showing strike count and clickable to redraw
+ *   - 'choice': A timeline card with its year hidden, where the whole card is one
+ *     button (the homepage mini-game). It leaves out the sources, which could
+ *     give the year away, and the card's own buttons.
  * @param event - The event data to display
- * @param onClick - Optional click handler (used for incorrect cards to redraw)
+ * @param onClick - Optional click handler (used for incorrect cards to redraw, and to pick a choice card)
  * @param isNewlyPlaced - Whether this card was just placed (adds glow effect)
  * @param badRangeTexts - Array of text showing known bad ranges (drawn card only)
  * @param strikeCount - Number of strikes on this card (incorrect card only)
@@ -295,6 +298,7 @@ export function EventCard({
 		switch (variant) {
 			case 'drawn':
 			case 'timeline':
+			case 'choice':
 				classes += " text-year-chip-foreground"
 				break;
 			case 'incorrect':
@@ -309,6 +313,9 @@ export function EventCard({
 				isGameOver ?
 				formatEventDateForDisplay(event) :
 						'\u00A0\u00A0\u00A0\u00A0\u00A0\u00A0\u00A0'
+				break;
+			case 'choice':
+				content = '\u00A0'.repeat(7)
 				break;
 			case 'timeline':
 				content = formatEventDateForDisplay(event)
@@ -380,6 +387,9 @@ export function EventCard({
 		drawn: `absolute z-30`,
 		timeline: "w-full mb-4",
 		incorrect: "w-full hover:bg-muted/50",
+		// h-full: two cards side by side get the same height. focus-within gives
+		// keyboard players the same look as hovering.
+		choice: "w-full h-full cursor-pointer transition hover:border-primary hover:shadow-2xl hover:-translate-y-1 focus-within:border-primary focus-within:shadow-2xl motion-reduce:transform-none",
 	};
 
 	if( ! isGameOver) {
@@ -397,11 +407,11 @@ export function EventCard({
 
 	return (
 		<Card className={`${cardClasses}${className ? ' ' + className : ''}`} onClick={onClick}>
-			<div className={`event-card-liner ${variant}-${guideClass} p-4 ${displayExpanded ? 'pb-8' : ''} relative`}>
+			<div className={`event-card-liner ${variant}-${guideClass} p-4 ${displayExpanded && variant !== 'choice' ? 'pb-8' : ''} relative`}>
 				{/* ================================================================ */}
 				{/* CHEVRON BUTTON - Upper right, large hitbox */}
 				{/* ================================================================ */}
-				<button
+				{variant !== 'choice' && <button
 					onClick={handleToggleExpand}
 					// Large hitbox: extends beyond card padding with negative margins
 					className="collapser absolute top-0 right-0 p-4 rounded-md cursor-pointer text-muted-foreground transition-transform duration-200"
@@ -409,7 +419,7 @@ export function EventCard({
 					aria-expanded={displayExpanded}
 				>
 					<ChevronDown className={`w-5 h-5 transition-transform duration-200 ${displayExpanded ? 'rotate-180' : ''}`} />
-				</button>
+				</button>}
 
 				<h3 className="font-semibold">
 					{renderIndicator()}
@@ -417,6 +427,12 @@ export function EventCard({
 						<button type="button" className="text-left cursor-pointer rounded-sm [font:inherit]">
 							{event.title}
 							<span className="sr-only"> (try this card again)</span>
+						</button>
+					) : variant === 'choice' ? (
+						// A real button, so keyboards can pick the card. Its click
+						// bubbles up to the card's own onClick.
+						<button type="button" className="text-left cursor-pointer rounded-sm [font:inherit]">
+							{event.title}
 						</button>
 					) : (
 						event.title
@@ -426,7 +442,8 @@ export function EventCard({
 				{displayExpanded && (
 					<>
 						{renderKnownBads()}
-						<p className="text-sm mt-2">{event.description}</p>
+						{/* Two choice cards side by side are too narrow for this on a phone */}
+						<p className={`text-sm mt-2 ${variant === 'choice' ? 'hidden sm:block' : ''}`}>{event.description}</p>
 							{(isGameOver || variant === 'timeline') && event.sources?.length > 0 && (
 								<details className="text-xs mt-2 text-muted-foreground">
 									<summary className="cursor-pointer list-none">
@@ -460,7 +477,7 @@ export function EventCard({
 				{/* ================================================================ */}
 				{/* FEEDBACK ICONS */}
 				{/* ================================================================ */}
-				{(variant !== 'incorrect' && displayExpanded) && (
+				{(variant !== 'incorrect' && variant !== 'choice' && displayExpanded) && (
 					< >
 						<div className="feedback-actions absolute bottom-0 right-0 p-1 flex items-center gap-1">
 							{/* A short confirmation after an action. role="status" (polite) makes
