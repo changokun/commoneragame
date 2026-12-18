@@ -121,7 +121,7 @@ export function EventForm({ initialValues, format, submitLabel, onSubmit, disabl
 						value={values.title}
 						onChange={(e) => set("title", e.target.value)}
 					/>
-					<p className="text-xs text-muted-foreground">What happened, in a few words (about 20 to 50 characters). No date.</p>
+					<p className="text-xs text-muted-foreground">What happened, in a few words (about 20 to 50 characters). Don’t give the year.</p>
 				</div>
 
 				<div className="space-y-2">
@@ -136,7 +136,7 @@ export function EventForm({ initialValues, format, submitLabel, onSubmit, disabl
 						aria-describedby={`${id}-description-hint`}
 					/>
 					<p id={`${id}-description-hint`} className="text-xs text-muted-foreground">
-						One or two plain sentences, about 120 to 250 characters. Never give a date. Connect it to other events players may know, such as what led to it or what followed, so they can work out where it belongs. {values.description.length}/1000
+						One or two plain sentences, about 120 to 250 characters. Don’t give the year, not even another event’s; “three years later” is fine. Connect it to other events players may know, such as what led to it or what followed, so they can work out where it belongs. {values.description.length}/1000
 					</p>
 				</div>
 

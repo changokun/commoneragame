@@ -2,7 +2,7 @@
 
 This guide is for an AI assistant working for a Common Era player. It explains how to suggest new historical events for the game, in the player's name.
 
-Common Era is a timeline game. A player draws a card showing an event's title and description, without its date, and places it among the events already on their timeline. So every event needs a date historians agree on, and a description that helps the player work out where it belongs without ever stating the date.
+Common Era is a timeline game. A player draws a card showing an event's title and description, without its date, and places it among the events already on their timeline. So every event needs a date historians agree on, and a description that helps the player work out where it belongs without giving away the year.
 
 ## Before you start
 
@@ -94,7 +94,7 @@ Send at most 50 events per request. The answer says what happened to each, by it
 - **created**: saved, waiting for review.
 - **issues**: the event was saved but flagged for the admins. Two checks flag events:
   - **a possible duplicate** of an event already in the game. If it really is one, delete yours (`DELETE /contribute/events/{id}`). If not, leave it; an admin will decide.
-  - **a date given away** in the title or description: any year, even another event's ("the 1953 armistice"), "44 BCE", "the 1400s", "5th century", "July 14", "three years after". Fix the wording with `PATCH /contribute/events/{id}`. If it isn't really a date ("the 300 Spartans"), leave it.
+  - **a year given away** in the title or description: any year, even another event's ("the 1953 armistice"), "44 BCE", "the 1400s" or "5th century". Fix the wording with `PATCH /contribute/events/{id}`. If it isn't really a date ("the 300 Spartans"), leave it.
 - **rejected**: not saved. Fix the errors and send **only those events** again. Never resend the created ones: that would make duplicates.
 
 A player may have at most 200 events waiting for review. Beyond that, events are rejected until some are reviewed.
@@ -107,16 +107,22 @@ Report what was created, what was flagged and why, and what you couldn't fix.
 
 The player sees only the title and description, then decides which events on their timeline came before and after. Write so that someone who knows some history can reason their way to the right place.
 
-### Never express the date
+### Never give away the year
 
-Neither the title nor the description may express the date, in any form:
+Neither the title nor the description may say which year the event happened, or narrow it down with a number:
 
-- no years, decades, centuries or millennia ("1945", "the 1400s", "5th century", "44 BCE")
-- no days or months ("July 14", "in October 1917")
-- no counting from another event ("three years after the war", "two decades later")
-- no dates of *other* events either: "ends with the 1953 armistice" gives the Korean War away
+- no years ("1945", "44 BCE")
+- no decades, centuries or millennia ("the 1400s", "5th century")
+- no years of *other* events either: "fighting ends with the 1953 armistice" gives the Korean War away
 
-If the date is part of an event's usual name, use another name: "Terrorists attack the World Trade Center and the Pentagon" instead of "September 11 attacks".
+Dates without a year are fine, and so is counting from another event. Both give the player something to reason with:
+
+| Instead of | Write |
+|---|---|
+| "Fighting ends in 1953." | "Fighting ends three years later." |
+| "Congress declares war on December 8, 1941." | "One day after Japan attacks Pearl Harbor, Congress declares war." |
+
+An event named after its day keeps its name: "September 11 Attacks" is a good title.
 
 ### Connect it to other events
 
@@ -130,14 +136,14 @@ This is what makes a card fun to place. Use the description to tie the event to 
 
 - Connect to at least one other event, person or period. One before and one after is ideal.
 - Choose connections that are better known than the event itself. Events in the summary are good choices, since the player may have them on the timeline.
-- Say how they are connected ("in response to", "paved the way for", "a student of"), never how long it took.
+- Say how they are connected ("in response to", "paved the way for", "a student of"). Saying how far apart they are ("three years later") helps too.
 - The connection must be true, and your sources must support it. If historians only see one thing as a factor in another, write "helped lead to", not "caused".
 
 Compare these descriptions of the same event:
 
 | Description | Verdict |
 |---|---|
-| "Alexander Fleming discovers penicillin in 1928." | States the date. |
+| "Alexander Fleming discovers penicillin in 1928." | States the year. |
 | "Alexander Fleming discovers penicillin." | Repeats the title and gives nothing to reason from. |
 | "Alexander Fleming, who treated infected wounds as an army doctor in the First World War, notices that a mold kills bacteria. Penicillin goes on to save many soldiers in the Second." | Good: the player can place it between the two wars. |
 
@@ -179,8 +185,8 @@ The API accepts more (see the next section), but treat these as your limits. If 
 
 | Field | Rules |
 |---|---|
-| `title` | Required, 3–200 characters; aim for 20–50. What happened, in a few words. **Must not express the date.** |
-| `description` | Required, 20–1000 characters; aim for 120–250. One or two plain, factual sentences that connect the event to others. **Must not express the date.** |
+| `title` | Required, 3–200 characters; aim for 20–50. What happened, in a few words. **Must not give away the year.** |
+| `description` | Required, 20–1000 characters; aim for 120–250. One or two plain, factual sentences that connect the event to others. **Must not give away the year.** Days without a year, and "three years later", are fine. |
 | `year` | Required. A whole number; negative for BCE (`-44` is 44 BCE). There is no year 0. Not in the future. |
 | `month` | Optional, 1–12. |
 | `day` | Optional, 1–31. Needs `month`. |
