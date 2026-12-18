@@ -174,6 +174,7 @@ export interface GameResult {
 
 
 export interface Preset {
+	_id?: string;
 	name: string;
 	mistakeMode?: MistakeMode; // Optional: presets are about content, but may pin a mode
 	// maxEvents: number;
@@ -183,5 +184,5 @@ export interface Preset {
 	filterTags: string[];
 	isDefault?: boolean;
 	tagNames?: string[];
-	tagsLookedUpAt?: string;
+	hidden?: boolean; // Admin views only: not offered to players
 }

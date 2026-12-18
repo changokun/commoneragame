@@ -71,6 +71,8 @@ The user is an experienced backend developer learning React. **Comment heavily**
 
 **Player feedback** (hearts, flags, comments on event cards): `services/feedbackApi.ts` calls the API; `services/myFeedback.ts` remembers what this player gave, in `CE-myFeedback`, so the icons stay filled every time the event comes up (`useMyFeedback(eventId)`). Every anonymous player shares one server account, so the browser keeps each feedback's id and the owner key the API returns; un-hearting sends the key (`X-Feedback-Owner-Key`). Components use only that module's functions, so logged-in accounts can later back the same interface from the server and claim a browser's entries with `allMyFeedback()`.
 
+**Presets** (`/admin/presets`, `pages/admin/presets/`, `services/adminPresets.ts`): admins add, edit, reorder, hide and delete the ready-made setups, which the API keeps in its database. An empty date means no limit; `openDates()` in `game/presets.ts` fills it in where a real date is needed. The preset with `isDefault` is chosen when the New Game page opens.
+
 **Game creation**: `NewGamePage` loads presets and tags from the API and keeps a live count of matching events; `services/game.ts` `createSimpleGame()` is the quick-start path ("Show me how to play") using `SIMPLE_GAME_SETTINGS`.
 
 **Errors**: `src/app/errors/index.ts` defines `AppError` subclasses and `ErrorModalConfig`, whose `userMust` / `userMay` action lists are rendered by `ErrorModalDialog`. `ErrorBoundary` wraps rendering failures.

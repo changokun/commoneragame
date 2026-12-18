@@ -10,6 +10,12 @@
 
 import { DEFAULT_MISTAKE_MODE, MistakeMode, Preset } from "../types";
 
+/** A game can't be started with fewer matching events than this. */
+export const MIN_EVENTS_TO_PLAY = 10;
+
+/** The difficulty range a new game starts with; presets don't change it. */
+export const DEFAULT_DIFFICULTY_RANGE: [number, number] = [2, 3];
+
 /**
  * The game settings a player can change on the New Game page, in the
  * shape the form keeps them (dates split into a number and a suffix).
@@ -33,10 +39,21 @@ export type PresetSetup = Pick<GameSetup, "beginningFromNumber" | "beginningFrom
  * Split a preset date such as "13.8 billion years ago" or "2000 BCE" into
  * the form's number and suffix ("13.8" and "billion years ago").
  */
-function splitPresetDate(value: string): { number: string; suffix: string } {
+export function splitPresetDate(value: string): { number: string; suffix: string } {
 	return {
 		number: parseFloat(value).toString(),
 		suffix: value.replace(/^[\d,.]+\s+/, ""),
+	};
+}
+
+/**
+ * Fill in a preset's open ends: no start means from the Big Bang, no end
+ * means up to this year.
+ */
+export function openDates(preset: { beginningFrom?: string; upThrough?: string }): { beginningFrom: string; upThrough: string } {
+	return {
+		beginningFrom: preset.beginningFrom || "13.8 billion years ago",
+		upThrough: preset.upThrough || `${new Date().getFullYear()} CE`,
 	};
 }
 
@@ -54,7 +71,9 @@ export function settingsFromPreset(preset: Preset): PresetSetup {
 		beginningFromSuffix: from.suffix,
 		upThroughNumber: to.number,
 		upThroughSuffix: to.suffix,
-		filterTags: [...preset.filterTags],
+		// ?? []: an API from before presets moved to the database leaves the
+		// list out for a preset without topics.
+		filterTags: [...(preset.filterTags ?? [])],
 		mistakeMode: preset.mistakeMode ?? DEFAULT_MISTAKE_MODE,
 	};
 }

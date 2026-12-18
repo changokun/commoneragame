@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { changedFromPreset, GameSetup, settingsFromPreset } from "./presets";
+import { changedFromPreset, GameSetup, openDates, settingsFromPreset } from "./presets";
 import { Preset } from "../types";
 
 /** A preset as GET /presets sends it (after the page fills in empty dates). */
@@ -34,6 +34,17 @@ describe("settingsFromPreset", () => {
 		const p = preset();
 		settingsFromPreset(p).filterTags.push("asia");
 		expect(p.filterTags).toEqual(["europe"]);
+	});
+});
+
+describe("a preset without limits", () => {
+	it("works without a topic list (Pre-History, from an older API)", () => {
+		expect(settingsFromPreset(preset({ filterTags: undefined })).filterTags).toEqual([]);
+	});
+
+	it("gets real dates for its open ends", () => {
+		expect(openDates({})).toEqual({ beginningFrom: "13.8 billion years ago", upThrough: `${new Date().getFullYear()} CE` });
+		expect(openDates({ beginningFrom: "4000 BCE", upThrough: "1950 CE" })).toEqual({ beginningFrom: "4000 BCE", upThrough: "1950 CE" });
 	});
 });
 
