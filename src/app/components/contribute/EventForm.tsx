@@ -200,7 +200,7 @@ export function EventForm({ initialValues, format, submitLabel, onSubmit, disabl
 								<option key={value} value={value}>{value}: {label}</option>
 							))}
 						</select>
-						<p className="text-xs text-muted-foreground">How hard it is to place: 1 if most people know it.</p>
+						<p className="text-xs text-muted-foreground">When someone schooled where it happened would learn about it. Not how famous it is worldwide.</p>
 					</div>
 				</div>
 
