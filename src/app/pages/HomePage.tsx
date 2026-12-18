@@ -3,9 +3,16 @@ import { useNavigate, Link } from "react-router";
 import { Button } from "../components/ui/button";
 import { PlusCircle, Users, Loader2 } from "lucide-react";
 import { ResumeGameButton } from "../components/ResumeGameButton";
+import { GameOverview } from "../components/GameOverview";
+import { WhatsNew } from "../components/WhatsNew";
+import { NEWS_POSTS } from "../content/whatsNew";
 import { createSimpleGame } from "../services/game";
 import { CURRENT_GAME_KEY } from "../constants";
 
+/**
+ * The homepage: what the game is, the ways to start playing, and the latest
+ * news (content/whatsNew.ts) below them.
+ */
 export function HomePage() {
 	const navigate = useNavigate();
 	const [isSubmitting, setIsSubmitting] = useState(false);
@@ -42,6 +49,8 @@ export function HomePage() {
           Test your knowledge of history! Can you put these events in order?
         </p>
 
+				<GameOverview />
+
 				<ResumeGameButton />
 
         <div className="flex flex-col sm:flex-row gap-4 justify-center items-center mt-8">
@@ -74,6 +83,10 @@ export function HomePage() {
           </Link>
         </div>
       </div>
+
+			<div className="w-full mt-16">
+				<WhatsNew post={NEWS_POSTS[0]} />
+			</div>
     </div>
   );
 }

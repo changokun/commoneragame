@@ -1,0 +1,41 @@
+/**
+ * The homepage's "What's new" posts, newest first. The homepage shows the
+ * first one, so to publish news, add a post at the top. Older posts stay in
+ * the list for a future news page.
+ *
+ * Write for players: what they can do now, in plain words. Leave out admin
+ * features.
+ */
+
+/** A link shown under a post. */
+export interface PostLink {
+	label: string;
+	/** A page of this site ("/my-events/new") or a full URL (a blog post elsewhere) */
+	to: string;
+}
+
+export interface NewsPost {
+	/** The day it was published, YYYY-MM-DD */
+	date: string;
+	title: string;
+	/** The text, one string per paragraph. For a long story, write a teaser here and link to the rest with `more`. */
+	paragraphs: string[];
+	/** What the post invites players to do */
+	action?: PostLink;
+	/** The full post, when this is only its teaser */
+	more?: PostLink;
+}
+
+export const NEWS_POSTS: NewsPost[] = [
+	{
+		date: "2026-12-18",
+		title: "Put your own history in the game",
+		paragraphs: [
+			"You can now add events to Common Era. Sign in with your email (there’s no password to remember), then tell us what happened, when it happened and where you read about it.",
+			"We’d most like to see the history you grew up with. What did everyone learn at school in your country that the rest of the world has never heard of? What happened in your town, your sport or your line of work?",
+			"We read every event before it goes into the game, to check the date and make sure the card doesn’t give away the year. Once yours is published, anyone who plays might draw it.",
+			"Do you use an AI assistant? It can research and send in events for you. Make it a key on your account page to get started.",
+		],
+		action: { label: "Add an event", to: "/my-events/new" },
+	},
+];
