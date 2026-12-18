@@ -1,4 +1,4 @@
-import { Link, Outlet, useLocation } from "react-router";
+import { Link, Outlet, ScrollRestoration, useLocation } from "react-router";
 import { CircleUser } from "lucide-react";
 import { useAccount } from "../services/account";
 import { ThemeProvider } from "./ThemeProvider";
@@ -37,6 +37,10 @@ export function RootLayout() {
         </main>
 
         {!isPlayPage && <Footer />}
+
+        {/* Without this, a footer link opens the next page already scrolled to
+            its bottom. New pages start at the top; Back returns to where you were. */}
+        <ScrollRestoration />
       </div>
     </ThemeProvider>
   );
