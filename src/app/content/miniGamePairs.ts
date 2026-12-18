@@ -17,11 +17,14 @@ export type EventPair = [string, string];
 /** The live site's database. */
 const PRODUCTION_PAIRS: EventPair[] = [
 	["6accf638eeb3db27d058b4ed", "6accf638eeb3db27d058b4f1"], // First Test-Tube Baby Is Born, Chernobyl Nuclear Disaster
+	["6accf638eeb3db27d058b493", "6accf638eeb3db27d058b4f0"],
+	["6accf638eeb3db27d058b498", "6accf638eeb3db27d058b48b"]
 ];
 
 /** The local dev database. */
 const DEV_PAIRS: EventPair[] = [
 	["6ac3c031bdf689d6cf848641", "6ac3c031bdf689d6cf84863d"], // Euro Is Introduced, Chernobyl Nuclear Disaster
+	["6ac3c031bdf689d6cf8485e2", "6ac3c031bdf689d6cf8485e0"]
 ];
 
 // import.meta.env.DEV is Vite's own flag: true under `npm run dev`, false in
