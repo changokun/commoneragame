@@ -47,3 +47,21 @@ export function getApiUrl(): string {
 	// Strip trailing slashes: "https://x.com/api/" -> "https://x.com/api"
 	return raw.trim().replace(/\/+$/, "");
 }
+
+/**
+ * Get the key that tells the API's shared contact endpoint which site a
+ * message comes from.
+ *
+ * It is NOT a secret: like every VITE_ value it ends up in the browser code,
+ * where anyone can read it. All it allows is sending us a message, and the API
+ * limits how many each visitor can send.
+ *
+ * Unlike getApiUrl(), a missing key doesn't throw: the rest of the game works
+ * without it, so ContactForm just says it's unavailable. vite.config.ts stops a
+ * production build without the key, so that can't reach players unnoticed.
+ *
+ * @returns The key, or null if VITE_CONTACT_API_KEY is missing or blank.
+ */
+export function getContactApiKey(): string | null {
+	return import.meta.env.VITE_CONTACT_API_KEY?.trim() || null;
+}

@@ -82,6 +82,8 @@ The user is an experienced backend developer learning React. **Comment heavily**
 
 **Education page** (`/education`, `pages/EducationPage.tsx`): how teachers can use the game. The classroom features (hand-picked sets, uploaded sets, share links, student results) aren't built; each shows "Coming soon" until its `isReady` is set to true.
 
+**Contact form** (`/contact`, `components/ContactForm.tsx`, `services/contact.ts`): posts to the API server's shared `/contact/common-era` (at the server's root, outside `/common-era`), which emails us. It needs `VITE_CONTACT_API_KEY`, one of the API's `CONTACT_API_KEYS`; the key is visible in the browser, so it isn't a secret. The API allows 4 tries per IP in 3 days, failed ones included. Builds refuse to run without the key; the dev server runs, with the form unavailable.
+
 **Homepage news**: `content/whatsNew.ts` holds the "What's new" posts, newest first; the homepage shows the first one. A post can be a teaser linking to a longer one (`more`). Posts are for players, so they leave out admin features. The event count and year span above it come from `GET /overview` (`components/GameOverview.tsx`).
 
 **Game creation**: `NewGamePage` loads presets and tags from the API and keeps a live count of matching events; `services/game.ts` `createSimpleGame()` is the quick-start path ("Show me how to play") using `SIMPLE_GAME_SETTINGS`.
