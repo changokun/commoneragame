@@ -6,7 +6,6 @@ import { Card } from "../../../components/ui/card";
 import { Button } from "../../../components/ui/button";
 import { ArrowLeft, Check, Loader2, X } from "lucide-react";
 import { TagPicker } from 'rsuite';
-// import 'rsuite/dist/rsuite.min.css';
 import { adminFetch } from "../../../services/adminAuth";
 import { getApiUrl } from "../../../config";
 
@@ -52,8 +51,9 @@ export function EditTagPage() {
 	const [tagOptions, setTagOptions] = useState<Array<{ label: string; value: string }>>([]);
 
 	useEffect(() => {
-    // Dynamically import rsuite CSS when component mounts
-    import('rsuite/dist/rsuite.min.css');
+    // Dynamically import rsuite CSS when component mounts. The no-reset version:
+    // the other one restyles every button on the site (no borders, square corners).
+    import('rsuite/dist/rsuite-no-reset.min.css');
   }, []);
 	
 	useEffect(() => {
