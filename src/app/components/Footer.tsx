@@ -15,13 +15,19 @@ export function Footer() {
             {/* whitespace-nowrap keeps the version in one piece on phones */}
             <span className="md:ml-2 text-xs whitespace-nowrap">v{APP_VERSION}</span>
           </p>
-          {/* flex-wrap: five links are too wide for one line on a small phone */}
+          {/* flex-wrap: six links are too wide for one line on a small phone */}
           <nav className="flex flex-wrap justify-center gap-x-6 gap-y-2">
             <Link
               to="/about"
               className="text-sm text-muted-foreground hover:text-foreground transition-colors"
             >
               About
+            </Link>
+            <Link
+              to="/why-ce"
+              className="text-sm text-muted-foreground hover:text-foreground transition-colors"
+            >
+              Why CE?
             </Link>
             <Link
               to="/education"

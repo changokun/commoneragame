@@ -18,6 +18,7 @@ import { EditEventPage } from "./pages/admin/events/EditEventPage";
 import { PresetsPage } from "./pages/admin/presets/PresetsPage";
 import { EditPresetPage } from "./pages/admin/presets/EditPresetPage";
 import { StatsPage } from "./pages/admin/stats/StatsPage";
+import { WhyCePage } from "./pages/WhyCePage";
 import { PlayPage } from "./pages/PlayPage";
 import { SignInPage } from "./pages/SignInPage";
 import { AccountPage } from "./pages/AccountPage";
@@ -36,6 +37,7 @@ export const router = createBrowserRouter([
 			{ path: "join-game", Component: JoinGamePage },
 			{ path: "play/:gameId?", Component: PlayPage },
 			{ path: "about", Component: AboutPage },
+			{ path: "why-ce", Component: WhyCePage },
 			{ path: "education", Component: EducationPage },
 			{ path: "privacy", Component: PrivacyPage },
 			{ path: "terms", Component: TermsPage },

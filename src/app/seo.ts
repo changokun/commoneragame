@@ -51,6 +51,11 @@ export const PUBLIC_PAGES: PublicPage[] = [
 		description: "What Common Era is, how to play it, and what’s coming next for this free history timeline game.",
 	},
 	{
+		path: "/why-ce",
+		title: `What do BCE and CE mean? – ${SITE_NAME}`,
+		description: "CE and BCE are the same years as AD and BC, without the religious names. Where both came from, and why our history game is called Common Era.",
+	},
+	{
 		path: "/contact",
 		title: `Contact us – ${SITE_NAME}`,
 		description: "Send us a message about Common Era, the history timeline game, or join the conversation on Discord.",

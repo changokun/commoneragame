@@ -82,6 +82,8 @@ The user is an experienced backend developer learning React. **Comment heavily**
 
 **SEO** (`src/app/seo.ts`): the one list of public pages, with their titles and descriptions. **Add every new public page to it**; unlisted addresses are `noindex`. `vite/seoFiles.ts` uses it at build time to write an HTML file per public page (link previews and many crawlers don't run JavaScript), `app.html` for every other address, `sitemap.xml` and `robots.txt`. `applyPageMeta()`, called by the router in `main.tsx`, keeps the tab title and tags right in the app. The preview image's source is `brand/og-image.html`; icons are in `public/`. Each page has one `<h1>`; the header's site name isn't one.
 
+**Why CE? page** (`/why-ce`, `pages/WhyCePage.tsx`): explains the name. It's the only page that mentions BC and AD; everywhere else the UI says BCE and CE.
+
 **Education page** (`/education`, `pages/EducationPage.tsx`): how teachers can use the game. The classroom features (hand-picked sets, uploaded sets, share links, student results) aren't built; each shows "Coming soon" until its `isReady` is set to true.
 
 **Contact form** (`/contact`, `components/ContactForm.tsx`, `services/contact.ts`): posts to the API server's shared `/contact/common-era` (at the server's root, outside `/common-era`), which emails us. It needs `VITE_CONTACT_API_KEY`, one of the API's `CONTACT_API_KEYS`; the key is visible in the browser, so it isn't a secret. The API allows 4 tries per IP in 3 days, failed ones included. Builds refuse to run without the key; the dev server runs, with the form unavailable.
