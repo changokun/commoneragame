@@ -28,7 +28,7 @@ export function WhyCePage() {
 	return (
 		<div className="max-w-3xl w-full mx-auto space-y-10">
 			<div className="text-center space-y-4">
-				<h1 className="text-4xl md:text-5xl font-bold tracking-tight">Why “Common Era”?</h1>
+				<h1 className="text-4xl md:text-5xl font-bold tracking-tight">Why “Common Era?”</h1>
 				<p className="text-lg md:text-xl text-muted-foreground max-w-2xl mx-auto">
 					The game is named after the era we’re living in.
 				</p>
