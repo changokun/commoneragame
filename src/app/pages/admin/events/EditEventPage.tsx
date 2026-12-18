@@ -1,16 +1,17 @@
-import { useState, useEffect } from "react";
-import { useParams, useNavigate } from "react-router";
+import { useState, useEffect, useRef } from "react";
+import { useParams, useNavigate, useSearchParams } from "react-router";
 import { Input } from "../../../components/ui/input";
 import { Textarea } from "../../../components/ui/textarea";
 import { Label } from "../../../components/ui/label";
 import { Card } from "../../../components/ui/card";
 import { Button } from "../../../components/ui/button";
-import { ArrowLeft, Check, Loader2, X, Calendar, Heart, Flag, MessageSquare } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Loader2, X, Calendar, Heart, Flag, MessageSquare } from "lucide-react";
 import { Event, Feedback } from "../../../types";
 import { TagPicker, DatePicker, TimePicker } from 'rsuite';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../../components/ui/select";
 import { adminFetch, setContributorBlocked } from "../../../services/adminAuth";
 import { DIFFICULTY_LABELS, STATUS_LABELS } from "../../../constants";
+import { finishRollingEdit, readRollingEdit, recordRollingResult, rollingEditPath, type RollingResult } from "./rollingEdit";
 import { wallClockToPickerDate, pickerDateToWallClock, formatEventDateLabel } from "../../../eventDates";
 
 
@@ -34,7 +35,27 @@ const DATE_PRECISION_OPTIONS = [
 ];
 
 /**
- * EditEventPage - Admin page for editing a single event
+ * EditEventPage: the route's component. It only passes the id on, with `key`.
+ *
+ * Going from one event to the next keeps the same route, so React would keep
+ * the same component, with the last event's fields on screen while the next
+ * one loads. A new `key` makes React throw the old one away and start clean.
+ */
+export function EditEventPage() {
+	const { id } = useParams<{ id: string }>();
+	return <EventEditor key={id} id={id!} />;
+}
+
+/** Elements that use letter keys themselves, where shortcuts must not act. */
+const TYPING_IN = 'input, textarea, select, [contenteditable="true"], [role="combobox"], [role="listbox"], [role="dialog"], .rs-picker, .rs-picker-popup';
+
+interface EventEditorProps {
+	/** The event to edit */
+	id: string;
+}
+
+/**
+ * EventEditor - Admin page for editing a single event
  * 
  * This page allows editing of event fields:
  * - title
@@ -50,12 +71,29 @@ const DATE_PRECISION_OPTIONS = [
  * - Shows save status with ProcessIndicator
  * - Navigates back to events list
  * - Displays and manages feedbacks for the event (toggle resolved state)
+ * - In a rolling edit (?rolling, see rollingEdit.ts), a status change goes on
+ *   to the next event, with Previous and Skip buttons and shortcut keys
  */
-export function EditEventPage() {
-
-	
-	const { id } = useParams<{ id: string }>();
+function EventEditor({ id }: EventEditorProps) {
 	const navigate = useNavigate();
+
+	// The rolling edit this event is part of, if any. useState with a function:
+	// read once, when the event opens.
+	const [searchParams] = useSearchParams();
+	const [rolling] = useState(() => {
+		const current = searchParams.has('rolling') ? readRollingEdit() : null;
+		return current?.ids.includes(id) ? current : null;
+	});
+	const rollingIndex = rolling ? rolling.ids.indexOf(id) : -1;
+	// True from a click until the next event opens, to turn the buttons off.
+	// The ref says the same at once, where state waits for the next render, so
+	// two quick key presses can't both get through.
+	const [isMoving, setIsMoving] = useState(false);
+	const isMovingRef = useRef(false);
+	// Saves still on their way. A field saves when it loses focus, so clicking
+	// Publish straight after typing starts two saves; both must work before
+	// the page moves on. A ref, as changing it needs no re-render.
+	const pendingSaves = useRef(new Set<Promise<boolean>>());
 	
 	// Event data state
 	const [event, setEvent] = useState<Event | null>(null);
@@ -114,9 +152,16 @@ export function EditEventPage() {
 	// State for rsuite TagPicker
 	const [tagOptions, setTagOptions] = useState<TagOption[]>([]);
 
-	// Load rsuite CSS dynamically for future date picker
+	// Load rsuite CSS dynamically for the date and tag pickers. The no-reset
+	// version: the other one restyles every button on the site (no borders,
+	// square corners), which beats Tailwind's classes.
 	useEffect(() => {
-		import('rsuite/dist/rsuite.min.css');
+		import('rsuite/dist/rsuite-no-reset.min.css');
+	}, []);
+
+	// useEffect: start each event at the top of the page.
+	useEffect(() => {
+		window.scrollTo(0, 0);
 	}, []);
 
 	// Fetch event data on mount
@@ -177,15 +222,24 @@ export function EditEventPage() {
 	/**
 	 * Save a single field to the API via PATCH
 	 * Only updates if the value has changed from the original
+	 * @returns true if it's saved (or there was nothing to save)
 	 */
-	const saveField = async (field: 'title' | 'description' | 'tags' | 'datePrecision' | 'date' | 'dateBCE' | 'difficulty' | 'status', value: string | string[] | number | Date) => {
+	const saveField = (...args: Parameters<typeof patchField>): Promise<boolean> => {
+		const save = patchField(...args);
+		pendingSaves.current.add(save);
+		save.finally(() => pendingSaves.current.delete(save));
+		return save;
+	};
+
+	/** The request behind saveField, which also keeps track of it. */
+	const patchField = async (field: 'title' | 'description' | 'tags' | 'datePrecision' | 'date' | 'dateBCE' | 'difficulty' | 'status', value: string | string[] | number | Date): Promise<boolean> => {
 		// Check if value actually changed (use JSON.stringify for array comparison)
 		const originalValue = originalValues[field];
 		const stringifiedValue = JSON.stringify(value);
 		const stringifiedOriginal = JSON.stringify(originalValue);
 		
 		if (stringifiedValue === stringifiedOriginal) {
-			return;
+			return true;
 		}
 		
 		setSaveStatus(prev => ({ ...prev, [field]: 'saving' }));
@@ -216,9 +270,11 @@ export function EditEventPage() {
 			setTimeout(() => {
 				setSaveStatus(prev => ({ ...prev, [field]: 'idle' }));
 			}, 8000);
+			return true;
 		} catch (err) {
 			setSaveStatus(prev => ({ ...prev, [field]: 'error' }));
 			alert('Failed to save: ' + (err instanceof Error ? err.message : String(err)));
+			return false;
 		}
 	};
 
@@ -240,12 +296,82 @@ export function EditEventPage() {
 	/**
 	 * Handle status change - instantly saves the new status to API
 	 * Called when user clicks a status button
+	 * In a rolling edit, opens the next event once it's saved
 	 */
-	const handleStatusChange = (newStatus: string) => {
-		if (event && event.status !== newStatus) {
+	const handleStatusChange = (newStatus: 'rejected' | 'pending' | 'published') => {
+		if (!event || event.status === newStatus) return;
+		if (rolling) {
+			moveOn(() => saveField('status', newStatus), newStatus);
+		} else {
 			saveField('status', newStatus);
 		}
 	};
+
+	// ==========================================================================
+	// ROLLING EDIT
+	// ==========================================================================
+
+	/** Open another event of the rolling edit; past the last one, finish. */
+	const openRolling = (index: number) => {
+		if (rolling && index < rolling.ids.length) {
+			navigate(rollingEditPath(rolling.ids[index]));
+		} else {
+			stopRolling();
+		}
+	};
+
+	/** Back to the events list, which shows what was done. */
+	const stopRolling = () => navigate('/admin/events', { state: { message: finishRollingEdit() } });
+
+	/**
+	 * Do something, wait for every save to finish, then leave this event. If
+	 * a save failed (saveField has said so), stay here so nothing is lost.
+	 *
+	 * @param action - what to do first; resolves to false if it failed
+	 * @param result - what to note for the summary, if anything
+	 * @param leave - where to go; the next event unless given
+	 */
+	const moveOn = async (
+		action: () => Promise<boolean>,
+		result: RollingResult | null,
+		leave: () => void = () => openRolling(rollingIndex + 1),
+	) => {
+		if (isMovingRef.current) return;
+		isMovingRef.current = true;
+		setIsMoving(true);
+		const earlierSaves = [...pendingSaves.current];
+		const saved = await Promise.all([action(), ...earlierSaves]);
+		if (saved.every(Boolean)) {
+			if (result) recordRollingResult(id, result);
+			leave();
+		} else {
+			isMovingRef.current = false;
+			setIsMoving(false);
+		}
+	};
+
+	const nothing = async () => true;
+	const skip = () => moveOn(nothing, 'skipped');
+	const goToPrevious = () => moveOn(nothing, null, () => openRolling(rollingIndex - 1));
+
+	// useEffect: shortcut keys, during a rolling edit only. There's no
+	// dependency list, so this runs after every render and the listener always
+	// has the current functions; the cleanup removes the one before.
+	useEffect(() => {
+		if (!rolling || !event) return;
+		const onKeyDown = (e: KeyboardEvent) => {
+			// Leave Cmd+R, Cmd+S and the like to the browser, and ignore a key
+			// held down, which would run through event after event.
+			if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || e.defaultPrevented) return;
+			if (e.target instanceof Element && e.target.closest(TYPING_IN)) return;
+			const action = { p: () => handleStatusChange('published'), r: () => handleStatusChange('rejected'), s: skip }[e.key.toLowerCase()];
+			if (!action) return;
+			e.preventDefault();
+			action();
+		};
+		window.addEventListener('keydown', onKeyDown);
+		return () => window.removeEventListener('keydown', onKeyDown);
+	});
 
 	const handleDatePrecisionChange = (newValue: string) => {
 		saveField('datePrecision', newValue);
@@ -521,7 +647,50 @@ export function EditEventPage() {
 		return <div className="p-8">Event not found</div>;
 	}
 
-	// console.log('event needed', event)
+	// The status buttons, shown above and below the form. Every class is
+	// written out in full, because Tailwind only finds whole class names.
+	const isUndecided = !event.status || event.status === 'pending';
+	const statusButtons = (
+		<div className="flex flex-wrap gap-2">
+			<Button
+				variant="outline"
+				onClick={() => handleStatusChange('rejected')}
+				disabled={isMoving || event.status === 'rejected'}
+				className={`border-2 border-red-500 rounded-md ${isUndecided ? 'animate-pulse' : ''} ${event.status === 'rejected' ? 'bg-red-500 text-white' : 'hover:bg-red-500 hover:text-white'}`}
+			>
+				{event.status === 'rejected' ? 'Rejected' : 'Reject'}
+			</Button>
+			<Button
+				variant="outline"
+				onClick={() => handleStatusChange('pending')}
+				disabled={isMoving || event.status === 'pending'}
+				className={`border-2 border-amber-500 rounded-md ${event.status === 'pending' ? 'bg-amber-500 text-white' : 'hover:bg-amber-500 hover:text-white'}`}
+			>
+				Pending
+			</Button>
+			<Button
+				variant="outline"
+				onClick={() => handleStatusChange('published')}
+				disabled={isMoving || event.status === 'published'}
+				className={`border-2 border-green-500 rounded-md ${isUndecided ? 'animate-pulse' : ''} ${event.status === 'published' ? 'bg-green-500 text-white' : 'hover:bg-green-500 hover:text-white'}`}
+			>
+				{event.status === 'published' ? 'Published' : 'Publish'}
+			</Button>
+			{rolling && (
+				// ml-auto pushes these two to the right, away from the status buttons
+				<div className="ml-auto flex gap-2">
+					<Button variant="outline" onClick={goToPrevious} disabled={isMoving || rollingIndex === 0}>
+						<ArrowLeft aria-hidden="true" />
+						Previous
+					</Button>
+					<Button variant="outline" onClick={skip} disabled={isMoving}>
+						Skip
+						<ArrowRight aria-hidden="true" />
+					</Button>
+				</div>
+			)}
+		</div>
+	);
 
 	return (
 		<div className="max-w-2xl mx-auto p-2 space-y-6 relative">
@@ -533,13 +702,20 @@ export function EditEventPage() {
 			)}
 			
 			{/* Back button */}
-			<Button variant="ghost" onClick={() => navigate('/admin/events')} className="gap-2">
+			<Button variant="ghost" onClick={() => (rolling ? moveOn(nothing, null, stopRolling) : navigate('/admin/events'))} disabled={isMoving} className="gap-2">
 				<ArrowLeft className="h-4 w-4" />
-				Back to Events
+				{rolling ? 'Stop and go back to Events' : 'Back to Events'}
 			</Button>
 			
 			{/* Title */}
 			<h1 className="text-3xl font-bold">Edit Event</h1>
+
+			{rolling && (
+				<p className="text-sm text-muted-foreground">
+					<span className="font-medium text-foreground">Rolling edit: {rollingIndex + 1} of {rolling.ids.length}.</span>{' '}
+					A status button saves and opens the next event. Keys: P to publish, R to reject, S to skip.
+				</p>
+			)}
 
 			{/* Who submitted it, and blocking them from submitting more.
 			    A blocked player can still play and read their events. */}
@@ -572,35 +748,8 @@ export function EditEventPage() {
 				</div>
 			)}
 			
-			{/* Status Action Buttons - Top row */}
-			<div className="flex gap-2">
-				<Button
-					variant="outline"
-					onClick={() => handleStatusChange('rejected')}
-					disabled={event?.status === 'rejected'}
-					className={`border-2 border-red-500 rounded-md ${!event?.status || event.status === 'pending' ? 'animate-pulse' : ''} ${event?.status === 'rejected' ? 'bg-red-500 text-white' : 'hover:bg-red-500 hover:text-white'}`}
-				>
-					{event?.status === 'rejected' ? 'Rejected' : 'Reject'}
-				</Button>
-				<Button
-					variant="outline"
-					onClick={() => handleStatusChange('pending')}
-					disabled={event?.status === 'pending'}
-					className={`border-2 border-amber-500 rounded-md ${event?.status === 'pending' ? 'bg-amber-500 text-white' : 'hover:bg-amber-500 hover:text-white'}`}
-				>
-					{event?.status === 'pending' ? 'Pending' : 'Pending'}
-				</Button>
-				<Button
-					variant="outline"
-					onClick={() => handleStatusChange('published')}
-					disabled={event?.status === 'published'}
-					className={`border-2 border-green-500 rounded-md ${!event?.status || event.status === 'pending' ? 'animate-pulse' : ''} ${event?.status === 'published' ? 'bg-green-500 text-white' : 'hover:bg-green-500 hover:text-white'}`}
-				>
-					{event?.status === 'published' ? 'Published' : 'Publish'}
-				</Button>
-			</div>
-			
-		
+			{statusButtons}
+
 			{/* Form Card */}
 			<Card className="p-6 space-y-4">
 
@@ -774,33 +923,8 @@ export function EditEventPage() {
 
 			</Card>
 
-			{/* Status Action Buttons - Bottom row (repeated for convenience) */}
-			<div className="flex gap-2">
-				<Button
-					variant="outline"
-					onClick={() => handleStatusChange('rejected')}
-					disabled={event?.status === 'rejected'}
-					className={`border-2 border-red-500 rounded-md ${!event?.status || event.status === 'pending' ? 'animate-pulse' : ''} ${event?.status === 'rejected' ? 'bg-red-500 text-white' : 'hover:bg-red-500 hover:text-white'}`}
-				>
-					{event?.status === 'rejected' ? 'Rejected' : 'Reject'}
-				</Button>
-				<Button
-					variant="outline"
-					onClick={() => handleStatusChange('pending')}
-					disabled={event?.status === 'pending'}
-					className={`border-2 border-amber-500 rounded-md ${event?.status === 'pending' ? 'bg-amber-500 text-white' : 'hover:bg-amber-500 hover:text-white'}`}
-				>
-					{event?.status === 'pending' ? 'Pending' : 'Pending'}
-				</Button>
-				<Button
-					variant="outline"
-					onClick={() => handleStatusChange('published')}
-					disabled={event?.status === 'published'}
-					className={`border-2 border-green-500 rounded-md ${!event?.status || event.status === 'pending' ? 'animate-pulse' : ''} ${event?.status === 'published' ? 'bg-green-500 text-white' : 'hover:bg-green-500 hover:text-white'}`}
-				>
-					{event?.status === 'published' ? 'Published' : 'Publish'}
-				</Button>
-			</div>
+			{/* Status buttons again, repeated for convenience */}
+			{statusButtons}
 
 			{/* ======================================================================== */}
 			{/* FEEDBACK SECTION - Display all feedbacks for this event */}

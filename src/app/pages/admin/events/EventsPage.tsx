@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
+import { useLocation, useNavigate } from "react-router";
 import { Button } from "../../../components/ui/button";
 import { Loader2, Heart, Flag, MessageSquare, ChevronUp, ChevronDown, Download, Upload } from "lucide-react";
 import { Event, Feedback } from "../../../types";
@@ -7,6 +8,7 @@ import { chronologicalSortKey } from "../../../game/placement";
 import { adminFetch, setEventsStatus } from "../../../services/adminAuth";
 import { DIFFICULTY_LABELS, STATUS_LABELS } from "../../../constants";
 import { readEventsView, saveEventsView } from "./eventsView";
+import { rollingEditPath, startRollingEdit } from "./rollingEdit";
 
 // Import Table components for structured data display
 import {
@@ -60,6 +62,17 @@ export function EventsPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   
+  const navigate = useNavigate();
+
+  // What a rolling edit did, passed along by the edit page when it ends.
+  // Copied into state, then wiped from the history entry by the effect, so
+  // reloading the page doesn't show it again.
+  const location = useLocation();
+  const [rollingMessage] = useState<string | undefined>(location.state?.message);
+  useEffect(() => {
+    if (location.state?.message) navigate('.', { replace: true, state: null });
+  }, [location.state, navigate]);
+
   // The filters, sorting and page as they were last left (eventsView.ts).
   // useState with a function: storage is read once, on the first render. The
   // states below start from it, and an effect further down saves changes.
@@ -363,8 +376,8 @@ export function EventsPage() {
     }
   }, [sortBy, getFavoriteCount, getUnresolvedFlagCount]);
 
-  // Sort and slice events array for the current page
-  const paginatedEvents = useMemo(() => {
+  // Every matching event, in the order shown (all pages)
+  const orderedEvents = useMemo(() => {
     // Create a copy of filteredEvents to sort
     let sortedEvents = [...filteredEvents];
     
@@ -395,10 +408,20 @@ export function EventsPage() {
       });
     }
     
-    // Slice for pagination
+    return sortedEvents;
+  }, [filteredEvents, sortBy, sortDirection, getSortValue]);
+
+  // The part of them on the current page
+  const paginatedEvents = useMemo(() => {
     const startIndex = (currentPage - 1) * itemsPerPage;
-    return sortedEvents.slice(startIndex, startIndex + itemsPerPage);
-  }, [filteredEvents, currentPage, itemsPerPage, sortBy, sortDirection, getSortValue]);
+    return orderedEvents.slice(startIndex, startIndex + itemsPerPage);
+  }, [orderedEvents, currentPage, itemsPerPage]);
+
+  /** Go through every matching event on the edit page, one after another. */
+  const beginRollingEdit = () => {
+    startRollingEdit(orderedEvents.map((event) => event._id));
+    navigate(rollingEditPath(orderedEvents[0]._id));
+  };
 
   // ==========================================================================
   // BULK STATUS CHANGE
@@ -745,6 +768,7 @@ export function EventsPage() {
           {totalCount === events.length ? `${totalCount} total` : `${totalCount} of ${events.length} match the filters`}
         </span>
       </div>
+			{rollingMessage && <p role="status" className="mb-4 rounded-md border bg-muted px-4 py-3 text-sm font-medium">{rollingMessage}</p>}
 			{/* SEARCH INPUT - Filter by title or description */}
 			<div className="mb-4">
 				<div className="flex items-center gap-2">
@@ -962,6 +986,10 @@ export function EventsPage() {
 				<span role="status" className={`text-sm ${bulkMessage?.isError ? 'text-destructive' : ''}`}>
 					{bulkMessage?.text}
 				</span>
+				{/* Goes through the whole filtered list, whatever is ticked */}
+				<Button size="sm" variant="outline" className="ml-auto" disabled={totalCount === 0} onClick={beginRollingEdit}>
+					Rolling edit ({totalCount} {totalCount === 1 ? "event" : "events"})
+				</Button>
 			</div>
 
 			{/* TABLE - Displays paginated events */}
