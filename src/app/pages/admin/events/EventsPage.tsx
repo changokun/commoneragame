@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
+import { useLocation, useNavigate } from "react-router";
 import { Button } from "../../../components/ui/button";
 import { Loader2, Heart, Flag, MessageSquare, ChevronUp, ChevronDown, Download, Upload } from "lucide-react";
 import { Event, Feedback } from "../../../types";
@@ -6,6 +7,8 @@ import { formatEventDateForDisplay } from "../../../utils";
 import { chronologicalSortKey } from "../../../game/placement";
 import { adminFetch, setEventsStatus } from "../../../services/adminAuth";
 import { DIFFICULTY_LABELS, STATUS_LABELS } from "../../../constants";
+import { readEventsView, saveEventsView } from "./eventsView";
+import { rollingEditPath, startRollingEdit } from "./rollingEdit";
 
 // Import Table components for structured data display
 import {
@@ -59,31 +62,47 @@ export function EventsPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   
+  const navigate = useNavigate();
+
+  // What a rolling edit did, passed along by the edit page when it ends.
+  // Copied into state, then wiped from the history entry by the effect, so
+  // reloading the page doesn't show it again.
+  const location = useLocation();
+  const [rollingMessage] = useState<string | undefined>(location.state?.message);
+  useEffect(() => {
+    if (location.state?.message) navigate('.', { replace: true, state: null });
+  }, [location.state, navigate]);
+
+  // The filters, sorting and page as they were last left (eventsView.ts).
+  // useState with a function: storage is read once, on the first render. The
+  // states below start from it, and an effect further down saves changes.
+  const [savedView] = useState(readEventsView);
+
   // Pagination state
   // currentPage: which page the user is currently viewing (1-indexed)
   // itemsPerPage: how many events to show per page, with options for user selection
-  const [currentPage, setCurrentPage] = useState(1);
-  const [itemsPerPage, setItemsPerPage] = useState(50);
+  const [currentPage, setCurrentPage] = useState(savedView.currentPage);
+  const [itemsPerPage, setItemsPerPage] = useState(savedView.itemsPerPage);
 
   // Sorting state
   // sortBy: which column to sort by (date, difficulty, favorites, unresolved)
   // sortDirection: ascending or descending order
-  const [sortBy, setSortBy] = useState<string | null>(null);
-  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
+  const [sortBy, setSortBy] = useState<string | null>(savedView.sortBy);
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>(savedView.sortDirection);
 
   // Search state - regex pattern for filtering events
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState(savedView.searchQuery);
 
   // Difficulty filter state - array of selected difficulty numbers (1-5)
   // Empty array means all difficulties (no filtering)
-  const [selectedDifficulties, setSelectedDifficulties] = useState<number[]>([]);
+  const [selectedDifficulties, setSelectedDifficulties] = useState<number[]>(savedView.difficulties);
 
   // Status filter state - array of selected status strings
   // Empty array means all statuses (no filtering)
-  const [selectedStatuses, setSelectedStatuses] = useState<string[]>([]);
+  const [selectedStatuses, setSelectedStatuses] = useState<string[]>(savedView.statuses);
 
   // Only events players submitted (through /contribute or "My events").
-  const [onlyContributed, setOnlyContributed] = useState(false);
+  const [onlyContributed, setOnlyContributed] = useState(savedView.onlyContributed);
 
   // Bulk status change: the ticked events' ids (a Set, for quick lookups),
   // whether a change is being saved, and the result to announce.
@@ -275,6 +294,29 @@ export function EventsPage() {
   const totalCount = filteredEvents.length;
   const totalPages = useMemo(() => Math.ceil(totalCount / itemsPerPage), [totalCount, itemsPerPage]);
 
+  // useEffect: remember the view whenever any part of it changes, so it's the
+  // same on the next visit, and in the tab an event was opened in.
+  useEffect(() => {
+    saveEventsView({
+      searchQuery,
+      difficulties: selectedDifficulties,
+      statuses: selectedStatuses,
+      onlyContributed,
+      sortBy,
+      sortDirection,
+      itemsPerPage,
+      currentPage,
+    });
+  }, [searchQuery, selectedDifficulties, selectedStatuses, onlyContributed, sortBy, sortDirection, itemsPerPage, currentPage]);
+
+  // useEffect: step back to the last page if the current one no longer exists,
+  // e.g. after publishing the last events on a page of pending ones. Only once
+  // the events have loaded: before that, or if loading failed, there are no
+  // pages at all, and the remembered one would be lost.
+  useEffect(() => {
+    if (!isLoading && !error && currentPage > Math.max(1, totalPages)) setCurrentPage(Math.max(1, totalPages));
+  }, [isLoading, error, currentPage, totalPages]);
+
   // ==========================================================================
   // SORTING LOGIC
   // ==========================================================================
@@ -334,8 +376,8 @@ export function EventsPage() {
     }
   }, [sortBy, getFavoriteCount, getUnresolvedFlagCount]);
 
-  // Sort and slice events array for the current page
-  const paginatedEvents = useMemo(() => {
+  // Every matching event, in the order shown (all pages)
+  const orderedEvents = useMemo(() => {
     // Create a copy of filteredEvents to sort
     let sortedEvents = [...filteredEvents];
     
@@ -366,10 +408,20 @@ export function EventsPage() {
       });
     }
     
-    // Slice for pagination
+    return sortedEvents;
+  }, [filteredEvents, sortBy, sortDirection, getSortValue]);
+
+  // The part of them on the current page
+  const paginatedEvents = useMemo(() => {
     const startIndex = (currentPage - 1) * itemsPerPage;
-    return sortedEvents.slice(startIndex, startIndex + itemsPerPage);
-  }, [filteredEvents, currentPage, itemsPerPage, sortBy, sortDirection, getSortValue]);
+    return orderedEvents.slice(startIndex, startIndex + itemsPerPage);
+  }, [orderedEvents, currentPage, itemsPerPage]);
+
+  /** Go through every matching event on the edit page, one after another. */
+  const beginRollingEdit = () => {
+    startRollingEdit(orderedEvents.map((event) => event._id));
+    navigate(rollingEditPath(orderedEvents[0]._id));
+  };
 
   // ==========================================================================
   // BULK STATUS CHANGE
@@ -711,8 +763,12 @@ export function EventsPage() {
     <div className="p-8">
       <div className="flex justify-between items-center mb-6">
         <h1 className="text-3xl font-bold">Events</h1>
-        <span className="text-muted-foreground">{totalCount} total</span>
+        {/* The filters are remembered, so say when some events are hidden */}
+        <span className="text-muted-foreground">
+          {totalCount === events.length ? `${totalCount} total` : `${totalCount} of ${events.length} match the filters`}
+        </span>
       </div>
+			{rollingMessage && <p role="status" className="mb-4 rounded-md border bg-muted px-4 py-3 text-sm font-medium">{rollingMessage}</p>}
 			{/* SEARCH INPUT - Filter by title or description */}
 			<div className="mb-4">
 				<div className="flex items-center gap-2">
@@ -930,6 +986,10 @@ export function EventsPage() {
 				<span role="status" className={`text-sm ${bulkMessage?.isError ? 'text-destructive' : ''}`}>
 					{bulkMessage?.text}
 				</span>
+				{/* Goes through the whole filtered list, whatever is ticked */}
+				<Button size="sm" variant="outline" className="ml-auto" disabled={totalCount === 0} onClick={beginRollingEdit}>
+					Rolling edit ({totalCount} {totalCount === 1 ? "event" : "events"})
+				</Button>
 			</div>
 
 			{/* TABLE - Displays paginated events */}

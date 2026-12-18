@@ -42,6 +42,7 @@ The user is an experienced backend developer learning React. **Comment heavily**
 - Admin token: separate flow in `services/adminAuth.ts` (`/admin/login`, `/admin/check`); all admin API calls go through `adminFetch()`, which attaches the admin bearer token.
 - `CE-currentGameId`: last unfinished game, used to resume; cleared on game end and when the game can't be loaded.
 - `CE-game-event-cache-{gameId}`: per-game event cache shared by `PlayPage` and `Timeline`. Missing events are fetched with `GET /events?ids=...`. Loading a game drops every other game's cache.
+- `CE-adminEventsView`: the admin events list's filters, sorting and page (`pages/admin/events/eventsView.ts`), shared by all tabs because events open in a new one.
 - `ce-numberOfGamesCreated`: simplifies the UI for first-time users.
 
 **localStorage across deploys** (`services/storage.ts`): stored data outlives deploys, so:
@@ -68,6 +69,10 @@ The user is an experienced backend developer learning React. **Comment heavily**
 - `datePrecision` is the range historians agree on. It isn't used yet, and is the start of future overlap/leeway rules.
 
 **Usage stats** (`/admin/stats`, `pages/admin/stats/`): charts from `GET /admin/stats`. The game sends what they need: new games carry the timezone, an `internal` flag (any browser an admin has logged in from, `services/tracking.ts`) and the preset name; misses carry `missGaps`/`missYears` (`missDistance()` in `game/placement.ts`); the end of a game carries `endReason` (`getGameEndResult()`). The API logs each placement with its attempt number. Only games created after tracking shipped are counted. Contributed events are charted per UTC day by their current status, with no tracking of their own (`submittedBy` and `createdAt` on the event).
+
+**Rolling edit** (`pages/admin/events/rollingEdit.ts`): a button on the admin events list opens each filtered event in turn on the edit page (`?rolling`), where a status change saves and opens the next. The ids are fixed at the start and kept in `sessionStorage`, with what was done, for the summary on the events list. Keys P, R and S work outside form fields.
+
+**rsuite styles**: import `rsuite-no-reset.min.css`, never `rsuite.min.css`. Its reset isn't in a CSS layer, so it beats Tailwind and strips every button's border and corners.
 
 **Player feedback** (hearts, flags, comments on event cards): `services/feedbackApi.ts` calls the API; `services/myFeedback.ts` remembers what this player gave, in `CE-myFeedback`, so the icons stay filled every time the event comes up (`useMyFeedback(eventId)`). Every anonymous player shares one server account, so the browser keeps each feedback's id and the owner key the API returns; un-hearting sends the key (`X-Feedback-Owner-Key`). Components use only that module's functions, so logged-in accounts can later back the same interface from the server and claim a browser's entries with `allMyFeedback()`.
 
