@@ -17,7 +17,7 @@ export type EventPair = [string, string];
 /** The live site's database. */
 const PRODUCTION_PAIRS: EventPair[] = [
 	["6accf638eeb3db27d058b4ed", "6accf638eeb3db27d058b4f1"], // First Test-Tube Baby Is Born, Chernobyl Nuclear Disaster
-	["6accf638eeb3db27d058b493", "6accf638eeb3db27d058b4f0"],
+	["6accf638eeb3db27d058b493", "6accf638eeb3db27d058b4fc"],
 	["6accf638eeb3db27d058b498", "6accf638eeb3db27d058b48b"]
 ];
 
