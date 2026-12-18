@@ -5,7 +5,7 @@ import react from '@vitejs/plugin-react'
 import { aiGuides } from './vite/aiGuides'
 import { appVersion } from './vite/appVersion'
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, command }) => {
   // Fail the dev server / build immediately if the API URL is missing.
   // This is the earliest possible check: a bundle without VITE_API_URL would
   // be broken (see src/app/config.ts), so we refuse to produce one.
@@ -18,6 +18,13 @@ export default defineConfig(({ mode }) => {
     if (!env.VITE_API_URL?.trim()) {
       throw new Error(
         `VITE_API_URL is not set for mode "${mode}". Copy .env.example to .env and set the API base URL.`
+      )
+    }
+    // Only builds need the contact form's key. Without it the dev server still
+    // runs and the form says it's unavailable, but that must not go live.
+    if (command === 'build' && !env.VITE_CONTACT_API_KEY?.trim()) {
+      throw new Error(
+        'VITE_CONTACT_API_KEY is not set. Add it to .env (see .env.example), or the contact form won\'t work.'
       )
     }
   }

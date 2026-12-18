@@ -5,6 +5,7 @@ import { HomePage } from "./pages/HomePage";
 import { NewGamePage } from "./pages/NewGamePage";
 import { JoinGamePage } from "./pages/JoinGamePage";
 import { AboutPage } from "./pages/AboutPage";
+import { EducationPage } from "./pages/EducationPage";
 import { PrivacyPage } from "./pages/PrivacyPage";
 import { TermsPage } from "./pages/TermsPage";
 import { ContactPage } from "./pages/ContactPage";
@@ -35,6 +36,7 @@ export const router = createBrowserRouter([
 			{ path: "join-game", Component: JoinGamePage },
 			{ path: "play/:gameId?", Component: PlayPage },
 			{ path: "about", Component: AboutPage },
+			{ path: "education", Component: EducationPage },
 			{ path: "privacy", Component: PrivacyPage },
 			{ path: "terms", Component: TermsPage },
 			{ path: "contact", Component: ContactPage },

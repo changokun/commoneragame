@@ -1,13 +1,13 @@
 import { Link } from "react-router";
 import { Button } from "../components/ui/button";
 import { ArrowLeft, Mail, MessageCircle, Globe, Clock, Phone } from "lucide-react";
+import { ContactForm } from "../components/ContactForm";
 import flagFinderImage from '@/assets/images/flag-finder.png';
 
 /**
  * ContactPage Component
  * 
- * This page provides contact information for Common Era.
- * Note: This page intentionally has NO forms - it only displays contact information.
+ * The ways to reach us: Discord, the flags on each event, and a contact form.
  * It uses React Router's Link for client-side navigation.
  * 
  * @returns {JSX.Element} The rendered Contact page
@@ -160,6 +160,12 @@ export function ContactPage() {
             </div>
           </section>
 					*/}
+
+          {/* aria-labelledby: names the section after its heading for screen readers */}
+          <section aria-labelledby="contact-form-heading" className="border rounded-lg p-6 space-y-4">
+            <h2 id="contact-form-heading" className="text-2xl font-bold">Send us a message</h2>
+            <ContactForm />
+          </section>
 
 
         </div>

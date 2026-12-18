@@ -52,10 +52,11 @@ jobs:
       - name: Run tests
         run: npx vitest run
 
-      # vite.config.ts refuses to build without VITE_API_URL (see
-      # src/app/config.ts). The bundle is thrown away after this check, so a
-      # placeholder URL is enough. It is set as an env var so no .env is needed.
+      # vite.config.ts refuses to build without these two (see
+      # src/app/config.ts). The bundle is thrown away after this check, so
+      # placeholders are enough. They are set as env vars so no .env is needed.
       - name: Build
         run: npm run build
         env:
           VITE_API_URL: https://ci.invalid/common-era
+          VITE_CONTACT_API_KEY: ci-placeholder
