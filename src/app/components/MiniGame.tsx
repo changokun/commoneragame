@@ -97,8 +97,12 @@ function MiniGameCard({ event, onPick, isGlowing = false }: MiniGameCardProps) {
 export function MiniGame({ pairs, onPlay, isStarting }: MiniGameProps) {
 	// useState with a function: shuffle once, on the first render only.
 	const [queue] = useState(() => shuffled(pairs));
-	// Which pair of the queue is on the table.
+	// Counts up with every pair dealt. The pair on the table is
+	// queue[turn % queue.length], so after the last pair comes the first again.
 	const [turn, setTurn] = useState(0);
+	// How many pairs in a row couldn't be loaded. Once it's all of them, give up.
+	const [failures, setFailures] = useState(0);
+	const nothingToPlay = failures >= queue.length;
 	// The pair's events in the order shown. null = still loading.
 	const [cards, setCards] = useState<Event[] | null>(null);
 	const [pickedId, setPickedId] = useState<string | null>(null);
@@ -115,18 +119,22 @@ export function MiniGame({ pairs, onPlay, isStarting }: MiniGameProps) {
 	// loaded is skipped by going to the next turn. `active` drops an answer
 	// that arrives after the component has gone or moved on.
 	useEffect(() => {
-		const pair = queue[turn];
-		if (!pair) return;
+		if (nothingToPlay) return;
 		let active = true;
-		loadPair(pair)
+		loadPair(queue[turn % queue.length])
 			.catch(() => null)
 			.then((events) => {
 				if (!active) return;
-				if (events) setCards(shuffled(events));
-				else setTurn(turn + 1);
+				if (events) {
+					setCards(shuffled(events));
+					setFailures(0);
+				} else {
+					setFailures((count) => count + 1);
+					setTurn(turn + 1);
+				}
 			});
 		return () => { active = false; };
-	}, [queue, turn]);
+	}, [queue, turn, nothingToPlay]);
 
 	// useLayoutEffect: runs after React has put the cards in their new places
 	// but before the browser paints, so the player never sees them jump. Each
@@ -160,13 +168,12 @@ export function MiniGame({ pairs, onPlay, isStarting }: MiniGameProps) {
 		return () => clearTimeout(timer);
 	}, [pickedId]);
 
-	if (turn >= queue.length) return null;
+	if (nothingToPlay) return null;
 
 	// Plain values worked out on each render, so they can't get out of step
 	// with the state above.
 	const inOrder = cards && [...cards].sort((a, b) => chronologicalSortKey(a) - chronologicalSortKey(b));
 	const isRight = pickedId !== null && inOrder?.[0]._id === pickedId;
-	const hasAnother = turn + 1 < queue.length;
 
 	/** The player's answer. Notes where the cards are first, for the animation. */
 	const pick = (eventId: string) => {
@@ -179,8 +186,8 @@ export function MiniGame({ pairs, onPlay, isStarting }: MiniGameProps) {
 		questionRef.current?.focus({ preventScroll: true });
 	};
 
-	/** Put the next pair on the table. */
-	const tryAnother = () => {
+	/** Put the next pair on the table (or the same one, if it's the only one). */
+	const tryAgain = () => {
 		setPickedId(null);
 		setMessageGone(false);
 		setCards(null);
@@ -192,7 +199,7 @@ export function MiniGame({ pairs, onPlay, isStarting }: MiniGameProps) {
 		<section aria-labelledby="mini-game-question" className="max-w-2xl w-full mx-auto space-y-4">
 			{/* tabIndex -1: focusable from code (see pick), but not a Tab stop */}
 			<h2 id="mini-game-question" ref={questionRef} tabIndex={-1} className="font-semibold outline-none">
-				Which came first?
+				{pickedId ? "A Short Timeline" : "Which came first?"}
 			</h2>
 
 			<div ref={tableRef} className={`relative grid gap-4 text-left ${pickedId ? "grid-cols-1" : "grid-cols-2"}`}>
@@ -238,7 +245,7 @@ export function MiniGame({ pairs, onPlay, isStarting }: MiniGameProps) {
 							{isStarting && <Loader2 aria-hidden="true" className="animate-spin" />}
 							{isStarting ? "Starting..." : "Play now"}
 						</Button>
-						{!isRight && hasAnother && <Button variant="outline" onClick={tryAnother}>Try another</Button>}
+						{!isRight && <Button variant="outline" onClick={tryAgain}>Try Again</Button>}
 					</div>
 				</div>
 			)}

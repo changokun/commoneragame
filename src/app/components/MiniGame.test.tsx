@@ -69,24 +69,37 @@ describe("MiniGame", () => {
 		}
 	});
 
-	it("says Almost for the later one, without a glow, and offers no other pair when there is none", async () => {
+	it("says Almost for the later one, without a glow", async () => {
 		const { container } = start([["moon", "caesar"]]);
 		await pick("Moon Landing");
 		expect(screen.getByText("Almost! You get the idea!")).toBeInTheDocument();
 		expect(titles()[0]).toContain("Caesar");
 		expect(container.querySelector(".card-glow, .card-glow-incorrect")).toBeNull();
-		expect(screen.queryByRole("button", { name: "Try another" })).toBeNull();
 	});
 
-	it("offers another pair after a wrong pick only", async () => {
+	it("deals the next pair on Try Again, and starts over after the last one", async () => {
 		vi.spyOn(Math, "random").mockReturnValue(0.99); // keeps every list in its own order
 		start([["moon", "caesar"], ["euro", "wall"]]);
+		const tryAgain = () => fireEvent.click(screen.getByRole("button", { name: "Try Again" }));
 		await pick("Moon Landing");
-		fireEvent.click(screen.getByRole("button", { name: "Try another" }));
-		await pick("Berlin Wall Falls");
+		tryAgain();
+		await pick("Euro Is Introduced");
+		tryAgain();
+		await pick("Caesar Is Killed"); // the first pair again
 		expect(screen.getByText(/^Right!/)).toBeInTheDocument();
-		expect(screen.queryByRole("button", { name: "Try another" })).toBeNull();
+		expect(screen.queryByRole("button", { name: "Try Again" })).toBeNull();
 		vi.restoreAllMocks();
+	});
+
+	it("deals the same pair again when it's the only one, and changes the headline with each step", async () => {
+		start([["moon", "caesar"]]);
+		expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Which came first?");
+		await pick("Moon Landing");
+		expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("A Short Timeline");
+		fireEvent.click(screen.getByRole("button", { name: "Try Again" }));
+		expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Which came first?");
+		await pick("Caesar Is Killed");
+		expect(screen.getByText(/^Right!/)).toBeInTheDocument();
 	});
 
 	it("shows the two cards in random order", async () => {
@@ -102,7 +115,14 @@ describe("MiniGame", () => {
 		expect(orders.size).toBe(2);
 	});
 
-	it("skips a pair with an unpublished event, and shows nothing when none is left", async () => {
+	it("skips a pair with an unpublished event", async () => {
+		vi.spyOn(Math, "random").mockReturnValue(0.99);
+		start([["moon", "draft"], ["euro", "wall"]]);
+		expect(await screen.findByRole("button", { name: "Berlin Wall Falls" })).toBeInTheDocument();
+		vi.restoreAllMocks();
+	});
+
+	it("shows nothing when no pair can be loaded", async () => {
 		const { container } = start([["moon", "draft"]]);
 		await waitFor(() => expect(container).toBeEmptyDOMElement());
 	});
