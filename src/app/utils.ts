@@ -27,10 +27,17 @@ function eventYear(event: Event): number {
  * or "65,000,000 years ago" for the deep past.
  */
 export function formatEventDateForDisplay(event: Event): string {
+	return formatYearForDisplay(eventYear(event));
+}
+
+/**
+ * Human-readable form of a year number (negative for BCE), by the same
+ * rules as formatEventDateForDisplay. For places that have a year but no
+ * Event, such as the "My events" list.
+ */
+export function formatYearForDisplay(year: number): string {
 	// todo this is english heavy.
 	// todo months and days.
-	const year = eventYear(event);
-
 	if (year < -9999) {
 		return `${new Intl.NumberFormat().format(Math.abs(year))} years ago`;
 	} else if (year < 0) {

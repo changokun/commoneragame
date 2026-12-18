@@ -4,7 +4,7 @@ import { Loader2, Heart, Flag, MessageSquare, ChevronUp, ChevronDown, Download, 
 import { Event, Feedback } from "../../../types";
 import { formatEventDateForDisplay } from "../../../utils";
 import { chronologicalSortKey } from "../../../game/placement";
-import { adminFetch } from "../../../services/adminAuth";
+import { adminFetch, setEventsStatus } from "../../../services/adminAuth";
 import { DIFFICULTY_LABELS, STATUS_LABELS } from "../../../constants";
 
 // Import Table components for structured data display
@@ -81,6 +81,15 @@ export function EventsPage() {
   // Status filter state - array of selected status strings
   // Empty array means all statuses (no filtering)
   const [selectedStatuses, setSelectedStatuses] = useState<string[]>([]);
+
+  // Only events players submitted (through /contribute or "My events").
+  const [onlyContributed, setOnlyContributed] = useState(false);
+
+  // Bulk status change: the ticked events' ids (a Set, for quick lookups),
+  // whether a change is being saved, and the result to announce.
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkMessage, setBulkMessage] = useState<{ text: string; isError: boolean } | null>(null);
 
   // Difficulty levels configuration for rendering checkboxes
   // Maps numeric difficulty values to display labels
@@ -254,9 +263,12 @@ export function EventsPage() {
       const matchesStatus = selectedStatuses.length === 0 ||
         selectedStatuses.includes(event.status || '');
       
-      return matchesSearch && matchesDifficulty && matchesStatus;
+      // Source filter - only events with a submitting player
+      const matchesSource = !onlyContributed || Boolean(event.submitter);
+
+      return matchesSearch && matchesDifficulty && matchesStatus && matchesSource;
     });
-  }, [events, searchQuery, selectedDifficulties, selectedStatuses]);
+  }, [events, searchQuery, selectedDifficulties, selectedStatuses, onlyContributed]);
 
   // Calculate pagination derived values using useMemo for performance
   // Only recalculates when filteredEvents, currentPage, or itemsPerPage change
@@ -358,6 +370,63 @@ export function EventsPage() {
     const startIndex = (currentPage - 1) * itemsPerPage;
     return sortedEvents.slice(startIndex, startIndex + itemsPerPage);
   }, [filteredEvents, currentPage, itemsPerPage, sortBy, sortDirection, getSortValue]);
+
+  // ==========================================================================
+  // BULK STATUS CHANGE
+  // ==========================================================================
+
+  /** Tick or untick one event. */
+  const toggleSelected = (id: string, on: boolean) => {
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (on) next.add(id); else next.delete(id);
+      return next;
+    });
+    setBulkMessage(null);
+  };
+
+  // The header checkbox ticks or unticks every event on this page.
+  const pageIds = paginatedEvents.map(e => e._id);
+  const pageSelectedCount = pageIds.filter(id => selectedIds.has(id)).length;
+  const headerChecked: boolean | 'indeterminate' =
+    pageIds.length > 0 && pageSelectedCount === pageIds.length ? true : pageSelectedCount > 0 ? 'indeterminate' : false;
+  const togglePage = (on: boolean) => {
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      pageIds.forEach(id => (on ? next.add(id) : next.delete(id)));
+      return next;
+    });
+    setBulkMessage(null);
+  };
+
+  /** Tick every event matching the filters, on all pages. */
+  const selectAllMatching = () => setSelectedIds(new Set(filteredEvents.map(e => e._id)));
+
+  /**
+   * Set the ticked events' status in one request, then update the list
+   * here rather than reloading it all.
+   */
+  const applyBulkStatus = async (status: 'pending' | 'published' | 'rejected') => {
+    const ids = [...selectedIds];
+    setBulkBusy(true);
+    setBulkMessage(null);
+    try {
+      const updated = await setEventsStatus(ids, status);
+      setEvents(prev => prev.map(e => (selectedIds.has(e._id) ? { ...e, status } : e)));
+      setSelectedIds(new Set());
+      const label = STATUS_LABELS[status].toLowerCase();
+      const unchanged = ids.length - updated;
+      setBulkMessage({
+        text: `${updated} ${updated === 1 ? 'event' : 'events'} set to ${label}.` +
+          (unchanged > 0 ? ` ${unchanged} already ${unchanged === 1 ? 'was' : 'were'}.` : ''),
+        isError: false,
+      });
+    } catch (err) {
+      setBulkMessage({ text: err instanceof Error ? err.message : 'The change failed.', isError: true });
+    } finally {
+      setBulkBusy(false);
+    }
+  };
 
   // Handler for changing the current page
   // Ensures page stays within valid range (1 to totalPages)
@@ -749,6 +818,19 @@ export function EventsPage() {
 				</div>
 			</div>
 
+			{/* SOURCE FILTER - only events players submitted */}
+			<div className="mb-4 flex items-center gap-2">
+				<Checkbox
+					id="only-contributed"
+					checked={onlyContributed}
+					onCheckedChange={(checked) => {
+						setOnlyContributed(checked === true);
+						setCurrentPage(1);
+					}}
+				/>
+				<Label htmlFor="only-contributed" className="text-sm">Only events submitted by players</Label>
+			</div>
+
 			{/* EXPORT / IMPORT: the two file actions side by side, each with a hint */}
 			<div className="flex flex-wrap items-start gap-x-8 gap-y-3">
 			{/* DOWNLOAD BUTTON - Download all filtered events as JSON.
@@ -825,10 +907,43 @@ export function EventsPage() {
 			{/* PAGINATION CONTROLS - TOP */}
 			<PaginationControls />
 
+			{/* BULK ACTIONS - change the ticked events' status at once.
+			    role="status" announces the result without moving focus. */}
+			<div className="my-3 flex flex-wrap items-center gap-2 min-h-9">
+				{selectedIds.size > 0 ? (
+					<>
+						<span className="text-sm font-medium">{selectedIds.size} selected</span>
+						<Button size="sm" disabled={bulkBusy} onClick={() => applyBulkStatus('published')}>Publish</Button>
+						<Button size="sm" variant="outline" disabled={bulkBusy} onClick={() => applyBulkStatus('pending')}>Set to pending</Button>
+						<Button size="sm" variant="outline" disabled={bulkBusy} onClick={() => applyBulkStatus('rejected')}>Reject</Button>
+						{bulkBusy && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" aria-label="Saving" />}
+						{selectedIds.size < totalCount && (
+							<Button size="sm" variant="ghost" disabled={bulkBusy} onClick={selectAllMatching}>
+								Select all {totalCount} matching
+							</Button>
+						)}
+						<Button size="sm" variant="ghost" disabled={bulkBusy} onClick={() => setSelectedIds(new Set())}>Clear selection</Button>
+					</>
+				) : (
+					<span className="text-sm text-muted-foreground">Tick events to publish, reject or return them to pending together.</span>
+				)}
+				<span role="status" className={`text-sm ${bulkMessage?.isError ? 'text-destructive' : ''}`}>
+					{bulkMessage?.text}
+				</span>
+			</div>
+
 			{/* TABLE - Displays paginated events */}
 			<Table>
 				<TableHeader>
 					<TableRow>
+						{/* Selection column: the header box ticks the whole page */}
+						<TableHead className="w-[40px]">
+							<Checkbox
+								aria-label="Select all events on this page"
+								checked={headerChecked}
+								onCheckedChange={(checked) => togglePage(checked === true)}
+							/>
+						</TableHead>
 						{/* Date column - sortable by date */}
 						<SortableTableHead column="date" className="w-[120px]">
 							Date
@@ -853,6 +968,8 @@ export function EventsPage() {
 						<SortableTableHead column="status" className="w-[100px] text-center">
 							Status
 						</SortableTableHead>
+						{/* Who submitted it (blank for events admins added) */}
+						<TableHead className="w-[140px]">Submitted by</TableHead>
 					</TableRow>
 				</TableHeader>
 				<TableBody>
@@ -863,6 +980,14 @@ export function EventsPage() {
 							onClick={() => window.open(`/admin/events/edit/${event._id}`, '_blank')}
 							className="cursor-pointer hover:bg-muted/50"
 						>
+							{/* Selection: stopPropagation so ticking doesn't open the event */}
+							<TableCell onClick={(e) => e.stopPropagation()}>
+								<Checkbox
+									aria-label={`Select ${event.title || event._id}`}
+									checked={selectedIds.has(event._id)}
+									onCheckedChange={(checked) => toggleSelected(event._id, checked === true)}
+								/>
+							</TableCell>
 							{/* Date column */}
 							<TableCell>
 								{event.date || event.dateBCE ? (
@@ -914,6 +1039,17 @@ export function EventsPage() {
 							{/* Status column */}
 							<TableCell className="text-center">
 								{event.status ? STATUS_LABELS[event.status as keyof typeof STATUS_LABELS] : "-"}
+							</TableCell>
+							{/* Submitted by */}
+							<TableCell className="text-sm">
+								{event.submitter ? (
+									<>
+										{event.submitter.username}
+										{event.submitter.contributorBlocked && <span className="text-muted-foreground"> (blocked)</span>}
+									</>
+								) : (
+									<span className="text-muted-foreground">-</span>
+								)}
 							</TableCell>
 						</TableRow>
 					))}

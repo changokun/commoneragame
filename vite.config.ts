@@ -2,6 +2,8 @@ import { defineConfig, loadEnv } from 'vite'
 import path from 'path'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
+import { aiGuides } from './vite/aiGuides'
+import { appVersion } from './vite/appVersion'
 
 export default defineConfig(({ mode }) => {
   // Fail the dev server / build immediately if the API URL is missing.
@@ -11,8 +13,8 @@ export default defineConfig(({ mode }) => {
   // prefix argument loads all vars, and we also look at the real process env
   // so CI can supply the value without a file.
   // Skipped under Vitest, where src/test/setup.ts provides a test value.
+  const env = loadEnv(mode, process.cwd(), '')
   if (!process.env.VITEST) {
-    const env = loadEnv(mode, process.cwd(), '')
     if (!env.VITE_API_URL?.trim()) {
       throw new Error(
         `VITE_API_URL is not set for mode "${mode}". Copy .env.example to .env and set the API base URL.`
@@ -26,7 +28,15 @@ export default defineConfig(({ mode }) => {
       // Tailwind is not being actively used – do not remove them
       react(),
       tailwindcss(),
+      // /llms.txt and /contribute.md for AI assistants, naming this build's API
+      aiGuides(env.VITE_API_URL ?? ''),
     ],
+    // define: Vite replaces this name with the value wherever the code uses
+    // it, so the version is fixed into the bundle (see vite/appVersion.ts and
+    // src/app/version.ts).
+    define: {
+      __APP_VERSION__: JSON.stringify(appVersion()),
+    },
     resolve: {
       alias: {
         // Alias @ to the src directory

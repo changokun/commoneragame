@@ -1,18 +1,18 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Navigate, useNavigate } from "react-router";
-import { Loader2 } from "lucide-react";
+import { Link, Navigate, useNavigate } from "react-router";
+import { Loader2, Plus } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { Card } from "../components/ui/card";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { Alert, AlertDescription } from "../components/ui/alert";
+import { ApiKeysSection } from "../components/ApiKeysSection";
 import { AccountError, refreshAccount, renameAccount, signOut, useAccount } from "../services/account";
 
 /**
  * AccountPage: the signed-in player's details, a username change, and
- * signing out. Signed-out visitors are sent to /sign-in.
- *
- * Later phases add API keys (for the player's AI) and their events here.
+ * signing out, and keys for the player's AI assistant (ApiKeysSection).
+ * Signed-out visitors are sent to /sign-in.
  */
 export function AccountPage() {
 	const navigate = useNavigate();
@@ -67,7 +67,7 @@ export function AccountPage() {
 	};
 
 	return (
-		<div className="max-w-md mx-auto w-full space-y-6">
+		<div className="max-w-xl mx-auto w-full space-y-6">
 			<h1 className="text-3xl font-bold">Your account</h1>
 
 			<Card className="p-6 space-y-6">
@@ -105,6 +105,34 @@ export function AccountPage() {
 				<div className="border-t pt-4">
 					<Button variant="outline" onClick={leave}>Sign out</Button>
 				</div>
+			</Card>
+
+			<Card className="p-6">
+				<section aria-labelledby="your-events-heading" className="space-y-4">
+					<div className="space-y-1">
+						<h2 id="your-events-heading" className="text-xl font-medium">Your events</h2>
+						<p className="text-sm text-muted-foreground">Suggest events for the game, and see and change the ones you’ve suggested.</p>
+					</div>
+					{/* Add one event by hand (the form at /my-events/new), or see them
+					    all. A blocked contributor can't add, so they get only the list. */}
+					<div className="flex flex-wrap gap-2">
+						{!account.contributorBlocked && (
+							<Button asChild>
+								<Link to="/my-events/new">
+									<Plus aria-hidden="true" />
+									Add an event
+								</Link>
+							</Button>
+						)}
+						<Button asChild variant="outline">
+							<Link to="/my-events">My events</Link>
+						</Button>
+					</div>
+				</section>
+			</Card>
+
+			<Card className="p-6">
+				<ApiKeysSection />
 			</Card>
 		</div>
 	);

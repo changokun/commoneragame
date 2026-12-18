@@ -1,12 +1,19 @@
 import { Link } from "react-router";
+import { APP_VERSION } from "../version";
 
+/**
+ * The footer on every player page: copyright, the build's version (tiny, for
+ * telling which build someone is looking at) and the site's info pages.
+ */
 export function Footer() {
   return (
     <footer className="w-full border-t border-border mt-auto">
       <div className="container mx-auto px-6 py-8">
         <div className="flex flex-col md:flex-row justify-between items-center gap-4">
-          <p className="text-sm text-muted-foreground">
-            © 2026 Common Era. All rights reserved.
+          <p className="text-sm text-muted-foreground text-center md:text-left">
+            © 2026 Common Era. All rights reserved.{" "}
+            {/* whitespace-nowrap keeps the version in one piece on phones */}
+            <span className="md:ml-2 text-xs whitespace-nowrap">v{APP_VERSION}</span>
           </p>
           <nav className="flex gap-6">
             <Link
