@@ -21,7 +21,7 @@ import {
 	ChartTooltip,
 	ChartTooltipContent,
 } from "../../../components/ui/chart";
-import { DayGroups, heatLevel, WEEKDAY_LABELS } from "./statsData";
+import { ContributionDay, DayGroups, heatLevel, WEEKDAY_LABELS } from "./statsData";
 
 // ---------------------------------------------------------------------------
 // Shared pieces
@@ -91,7 +91,7 @@ export function EmptyChart({ children = "No games in this range yet." }: { child
 }
 
 // ---------------------------------------------------------------------------
-// Games per day, stacked by outcome
+// Stacked bars per day: games by outcome, contributed events by status
 // ---------------------------------------------------------------------------
 
 // The stacking order (bottom to top) and colour of each outcome group.
@@ -104,36 +104,49 @@ const OUTCOME_CONFIG = {
 	other: { label: "Playing / unknown", color: "var(--stats-other)" },
 } satisfies ChartConfig;
 
-const OUTCOME_KEYS = Object.keys(OUTCOME_CONFIG) as (keyof typeof OUTCOME_CONFIG)[];
+// Contributed events by their status now. Same rule: fixed order and colours.
+const CONTRIBUTION_CONFIG = {
+	published: { label: "Published", color: "var(--stats-1)" },
+	pending: { label: "Waiting", color: "var(--stats-2)" },
+	rejected: { label: "Rejected", color: "var(--stats-3)" },
+} satisfies ChartConfig;
 
 /** "2026-12-15" -> "Dec 15", read as a calendar date (no timezone shift). */
 function shortDate(isoDay: string): string {
 	return new Date(`${isoDay}T00:00:00Z`).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
 }
 
+interface StackedDaysChartProps {
+	/** One entry per day: its date, and a count for each key in `config` */
+	days: { date: string }[];
+	/** The series, bottom of the stack first */
+	config: ChartConfig;
+}
+
 /**
- * Stacked bars: one per day, split by how the day's games ended.
+ * Stacked bars, one per day, with a legend and a tooltip.
  * The thin surface-coloured stroke separates the stacked segments.
  */
-export function OutcomesPerDayChart({ days }: { days: DayGroups[] }) {
+function StackedDaysChart({ days, config }: StackedDaysChartProps) {
+	const keys = Object.keys(config);
 	return (
-		<ChartContainer config={OUTCOME_CONFIG} className="aspect-auto h-64 w-full">
+		<ChartContainer config={config} className="aspect-auto h-64 w-full">
 			<BarChart data={days} margin={{ left: -16, right: 8 }}>
 				<CartesianGrid vertical={false} />
 				<XAxis dataKey="date" tickFormatter={shortDate} tickLine={false} axisLine={false} minTickGap={24} />
 				<YAxis allowDecimals={false} tickLine={false} axisLine={false} width={40} />
 				<ChartTooltip content={<ChartTooltipContent labelFormatter={(value) => shortDate(String(value))} />} />
 				<ChartLegend content={<ChartLegendContent />} />
-				{OUTCOME_KEYS.map((key, i) => (
+				{keys.map((key, i) => (
 					<Bar
 						key={key}
 						dataKey={key}
-						stackId="outcome"
+						stackId="day"
 						fill={`var(--color-${key})`}
 						stroke="var(--card)"
 						strokeWidth={1}
 						// round only the top of the stack
-						radius={i === OUTCOME_KEYS.length - 1 ? [4, 4, 0, 0] : 0}
+						radius={i === keys.length - 1 ? [4, 4, 0, 0] : 0}
 						maxBarSize={32}
 					/>
 				))}
@@ -142,13 +155,31 @@ export function OutcomesPerDayChart({ days }: { days: DayGroups[] }) {
 	);
 }
 
-/** The per-day numbers as table rows, for "Show data". */
-export function outcomeTable(days: DayGroups[]): SimpleTableProps {
+/** Each day's games, split by how they ended. */
+export function OutcomesPerDayChart({ days }: { days: DayGroups[] }) {
+	return <StackedDaysChart days={days} config={OUTCOME_CONFIG} />;
+}
+
+/** Each day's contributed events, split by their status now. */
+export function ContributionsPerDayChart({ days }: { days: ContributionDay[] }) {
+	return <StackedDaysChart days={days} config={CONTRIBUTION_CONFIG} />;
+}
+
+/**
+ * Per-day numbers as table rows, for "Show data".
+ * <K extends string>: K stands for the config's own keys, so TypeScript checks
+ * that every day really has a number for each series.
+ */
+function daysTable<K extends string>(days: ({ date: string } & Record<K, number>)[], config: Record<K, { label: string }>): SimpleTableProps {
+	const keys = Object.keys(config) as K[];
 	return {
-		headers: ["Day", ...OUTCOME_KEYS.map((k) => String(OUTCOME_CONFIG[k].label))],
-		rows: days.map((d) => [shortDate(d.date), ...OUTCOME_KEYS.map((k) => d[k])]),
+		headers: ["Day", ...keys.map((k) => config[k].label)],
+		rows: days.map((d) => [shortDate(d.date), ...keys.map((k) => d[k])]),
 	};
 }
+
+export const outcomeTable = (days: DayGroups[]) => daysTable(days, OUTCOME_CONFIG);
+export const contributionTable = (days: ContributionDay[]) => daysTable(days, CONTRIBUTION_CONFIG);
 
 // ---------------------------------------------------------------------------
 // One-series bar chart (histograms: length, mistakes, drop-off...)

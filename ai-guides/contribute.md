@@ -2,7 +2,7 @@
 
 This guide is for an AI assistant working for a Common Era player. It explains how to suggest new historical events for the game, in the player's name.
 
-Common Era is a timeline game. A player draws a card showing an event's title and description, without its date, and places it among the events already on their timeline. So every event needs a date historians agree on, and a description that helps without giving the date away.
+Common Era is a timeline game. A player draws a card showing an event's title and description, without its date, and places it among the events already on their timeline. So every event needs a date historians agree on, and a description that helps the player work out where it belongs without giving away the year.
 
 ## Before you start
 
@@ -14,7 +14,7 @@ Common Era is a timeline game. A player draws a card showing an event's title an
 
 - Base URL: `{{API_URL}}`
 - Send the key with every request: `Authorization: Bearer ce_...`
-- Bodies are JSON: `Content-Type: application/json`. Keep each request body under 100 KB.
+- Bodies are JSON: `Content-Type: application/json`. Keep each request body under 1 MB.
 - At most 120 requests per 15 minutes. Errors come back as `{ "message": "..." }` with a 4xx status.
 
 | Method | Path | What it does |
@@ -64,6 +64,8 @@ If `canContribute` is `false`, stop and tell the player: their account can't sub
 
 Choose events the player asked for, then check each one against the summary **by meaning, not just by words**: "Assassination of Julius Caesar" and "Caesar is killed in the Senate" are the same event. Leave out anything already there, and anything you can't date from reliable sources.
 
+Then write each one as described in [Writing a good event](#writing-a-good-event).
+
 ### 5. Submit
 
 ```
@@ -92,7 +94,7 @@ Send at most 50 events per request. The answer says what happened to each, by it
 - **created**: saved, waiting for review.
 - **issues**: the event was saved but flagged for the admins. Two checks flag events:
   - **a possible duplicate** of an event already in the game. If it really is one, delete yours (`DELETE /contribute/events/{id}`). If not, leave it; an admin will decide.
-  - **a date given away** in the title or description (a year, "44 BC", "the 1400s", "5th century"). Fix the wording with `PATCH /contribute/events/{id}`. If it isn't really a date ("the 300 Spartans"), leave it.
+  - **a year given away** in the title or description: any year, even another event's ("the 1953 armistice"), "44 BCE", "the 1400s" or "5th century". Fix the wording with `PATCH /contribute/events/{id}`. If it isn't really a date ("the 300 Spartans"), leave it.
 - **rejected**: not saved. Fix the errors and send **only those events** again. Never resend the created ones: that would make duplicates.
 
 A player may have at most 200 events waiting for review. Beyond that, events are rejected until some are reviewed.
@@ -101,12 +103,76 @@ A player may have at most 200 events waiting for review. Beyond that, events are
 
 Report what was created, what was flagged and why, and what you couldn't fix.
 
+## Writing a good event
+
+The player sees only the title and description, then decides which events on their timeline came before and after. Write so that someone who knows some history can reason their way to the right place.
+
+### Never give away the year
+
+Neither the title nor the description may say which year the event happened, or narrow it down with a number:
+
+- no years ("1945", "44 BCE")
+- no decades, centuries or millennia ("the 1400s", "5th century")
+- no years of *other* events either: "fighting ends with the 1953 armistice" gives the Korean War away
+
+Dates without a year are fine, and so is counting from another event. Both give the player something to reason with:
+
+| Instead of | Write |
+|---|---|
+| "Fighting ends in 1953." | "Fighting ends three years later." |
+| "Congress declares war on December 8, 1941." | "One day after Japan attacks Pearl Harbor, Congress declares war." |
+
+An event named after its day keeps its name: "September 11 Attacks" is a good title.
+
+### Connect it to other events
+
+This is what makes a card fun to place. Use the description to tie the event to others the player may know: what led to it, what it led to, or who was involved. A connection tells the player that one thing came before another, and they work out the rest.
+
+> **The United Nations Charter is signed**
+> Delegates from 50 countries meet in San Francisco to found an organization for keeping the peace. The destruction of the Second World War ultimately led to its creation.
+
+> **Construction of the Taj Mahal begins**
+> Shah Jahan, a grandson of Akbar, orders a marble tomb in Agra for his wife Mumtaz Mahal. His son Aurangzeb will later seize the throne and imprison him.
+
+- Connect to at least one other event, person or period. One before and one after is ideal.
+- Choose connections that are better known than the event itself. Events in the summary are good choices, since the player may have them on the timeline.
+- Say how they are connected ("in response to", "paved the way for", "a student of"). Saying how far apart they are ("three years later") helps too.
+- The connection must be true, and your sources must support it. If historians only see one thing as a factor in another, write "helped lead to", not "caused".
+
+Compare these descriptions of the same event:
+
+| Description | Verdict |
+|---|---|
+| "Alexander Fleming discovers penicillin in 1928." | States the year. |
+| "Alexander Fleming discovers penicillin." | Repeats the title and gives nothing to reason from. |
+| "Alexander Fleming, who treated infected wounds as an army doctor in the First World War, notices that a mold kills bacteria. Penicillin goes on to save many soldiers in the Second." | Good: the player can place it between the two wars. |
+
+### Keep it short
+
+Cards are read at a glance, often on a phone. These are what most events in the game look like, with a little more room in the description for connections:
+
+| Field | Aim for | In the game today |
+|---|---|---|
+| `title` | 20–50 characters, 3–8 words | typically 32 characters; the longest is 66 |
+| `description` | 120–250 characters, one or two sentences | typically 138 characters; few are over 200 |
+| `tags` | 2–4 | typically 3 |
+| `sources` | 1–3; at least two if the date or facts are disputed | typically 1 |
+
+The API accepts more (see the next section), but treat these as your limits. If a description runs long, cut details, not the connection.
+
+### Style
+
+- **Title**: say what happened, in the present tense ("Julius Caesar is assassinated"). Name the event so it can't be confused with a similar one.
+- **Description**: plain, neutral, factual sentences in the present tense. Don't just repeat the title.
+- Be careful with "first", "oldest" and "invented": use them only if your sources clearly agree.
+- Don't write that people "discovered" a place where others already lived.
+
 ## The event format
 
 ```json
 {
   "title": "Julius Caesar is assassinated",
-  "description": "Roman senators led by Brutus and Cassius stab Julius Caesar to death at a meeting of the Senate, fearing he means to rule as king.",
+  "description": "Roman senators led by Brutus and Cassius stab Julius Caesar to death, fearing he means to rule as king. The civil wars that follow end the Roman Republic and make his heir Augustus the first emperor.",
   "year": -44,
   "month": 3,
   "day": 15,
@@ -119,8 +185,8 @@ Report what was created, what was flagged and why, and what you couldn't fix.
 
 | Field | Rules |
 |---|---|
-| `title` | Required, 3–200 characters. What happened, in a few words. **No date or century in it.** |
-| `description` | Required, 20–1000 characters. One to three plain, factual sentences. **Must not give away the year**: no dates, no "in the 1400s", no "three years after X". Clues a knowledgeable player could reason from are welcome. |
+| `title` | Required, 3–200 characters; aim for 20–50. What happened, in a few words. **Must not give away the year.** |
+| `description` | Required, 20–1000 characters; aim for 120–250. One or two plain, factual sentences that connect the event to others. **Must not give away the year.** Days without a year, and "three years later", are fine. |
 | `year` | Required. A whole number; negative for BCE (`-44` is 44 BCE). There is no year 0. Not in the future. |
 | `month` | Optional, 1–12. |
 | `day` | Optional, 1–31. Needs `month`. |

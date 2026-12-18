@@ -20,7 +20,8 @@ import { getGamesCreatedCount, incrementGamesCreatedCount } from "../services/st
 import { ResumeGameButton } from "../components/ResumeGameButton";
 import { Preset, MistakeMode, DEFAULT_MISTAKE_MODE } from "../types";
 import { getApiUrl } from "../config";
-import { changedFromPreset, settingsFromPreset } from "../game/presets";
+import { changedFromPreset, DEFAULT_DIFFICULTY_RANGE, MIN_EVENTS_TO_PLAY, openDates, settingsFromPreset } from "../game/presets";
+import { CompositeDateInput } from "../components/CompositeDateInput";
 
 
 type GameMode = "competitive" | "collaborative" | null;
@@ -47,71 +48,6 @@ interface FormData {
 }
 
 
-// Time suffix options for composite date inputs
-const TIME_SUFFIX_OPTIONS = [
-	"billion years ago",
-	"million years ago",
-	"thousand years ago",
-	"years ago",
-	"BCE",
-	"CE",
-];
-
-/**
- * CompositeDateInput - A component that combines a numeric input with a time suffix dropdown
- * This allows users to enter dates like "42 million years ago" as separate number and suffix
- * which are then combined into a single string value for API submission
- * 
- * @param numberValue - The numeric part of the date (e.g., "42")
- * @param suffixValue - The suffix part of the date (e.g., "million years ago")
- * @param onNumberChange - Callback when the number input changes
- * @param onSuffixChange - Callback when the suffix dropdown changes
- * @param placeholder - Placeholder text for the number input
- */
-function CompositeDateInput({
-	numberValue,
-	suffixValue,
-	onNumberChange,
-	onSuffixChange,
-	placeholder,
-}: {
-	numberValue: string;
-	suffixValue: string;
-	onNumberChange: (value: string) => void;
-	onSuffixChange: (value: string) => void;
-	placeholder?: string;
-}) {
-	return (
-		<div className="flex gap-2">
-			{/* Numeric input - only allows digits */}
-			<Input
-				type="text"
-				value={numberValue}
-				onChange={(e) => {
-					// Only allow numeric input - remove all non-digit characters
-					const value = e.target.value.replace(/\D/g, '');
-					onNumberChange(value);
-				}}
-				placeholder={placeholder}
-				className="flex-1"
-			/>
-			{/* Suffix dropdown */}
-			<Select value={suffixValue} onValueChange={onSuffixChange}>
-				<SelectTrigger className="w-48">
-					<SelectValue placeholder="Select suffix" />
-				</SelectTrigger>
-				<SelectContent>
-					{TIME_SUFFIX_OPTIONS.map((suffix) => (
-						<SelectItem key={suffix} value={suffix}>
-							{suffix}
-						</SelectItem>
-					))}
-				</SelectContent>
-			</Select>
-		</div>
-	);
-}
-
 /**
  * The form before any preset is applied. The settings that presets don't
  * touch (lives, target, difficulty) go back to these values whenever a
@@ -133,7 +69,7 @@ const INITIAL_FORM_DATA: FormData = {
 		upThroughNumber: String(new Date().getFullYear()),
 		upThroughSuffix: "CE",
 		filterTags: [],
-		difficultyRange: [2, 3],
+		difficultyRange: DEFAULT_DIFFICULTY_RANGE,
 };
 
 /**
@@ -180,15 +116,13 @@ export function NewGamePage() {
 				setIsLoadingPresets(true)
 				const apiUrl = getApiUrl();
 				const response = await fetch(`${apiUrl}/presets`);
-				const data = await response.json();
-				// if upThrough is empty, that means up thru today, so fill that in live now for best win
-				data.map(preset => {preset.upThrough = preset.upThrough || String(new Date().getFullYear()) + ' CE'})
-				// if beginningFrom is empty, that means from before the universe. Filling it in here because the other one is done here, and it could be argued to be a view-layer thing.
-				data.map(preset => {preset.beginningFrom = preset.beginningFrom || '13.8 billion years ago'})
+				// openDates: an empty date means no limit; the form needs real ones.
+				const data: Preset[] = (await response.json()).map((preset: Preset) => ({ ...preset, ...openDates(preset) }));
 				// console.log('data', data)
 				setPresets(data);
 				// todo look at browser language, ip location, or just ask? then make the default preset match their continent?
-				const defaultPreset = data.find(p => p.name === 'European History');
+				// Admins choose the default on /admin/presets.
+				const defaultPreset = data.find(p => p.isDefault) ?? data[0];
 				if (defaultPreset) {
 					setSelectedPreset(defaultPreset.name);
 	
@@ -554,7 +488,7 @@ export function NewGamePage() {
 							{ ! showFullForm && (
 								<Button
 									onClick={handleSubmit}
-									disabled={isSubmitting || !availableEvents || availableEvents <= 9}
+									disabled={isSubmitting || !availableEvents || availableEvents < MIN_EVENTS_TO_PLAY}
 									size="lg"
 								>
 									{isSubmitting ? (
@@ -893,6 +827,7 @@ export function NewGamePage() {
 									<div className="space-y-2">
 										<Label>Beginning from</Label>
 										<CompositeDateInput
+											label="Beginning from"
 											numberValue={formData.beginningFromNumber || ""}
 											suffixValue={formData.beginningFromSuffix || ""}
 											onNumberChange={(value) =>
@@ -909,6 +844,7 @@ export function NewGamePage() {
 									<div className="space-y-2">
 										<Label>Up through</Label>
 										<CompositeDateInput
+											label="Up through"
 											numberValue={formData.upThroughNumber || ""}
 											suffixValue={formData.upThroughSuffix || ""}
 											onNumberChange={(value) =>
@@ -966,7 +902,7 @@ export function NewGamePage() {
 										) : (
 											"Enter filter criteria to see available events"
 										)}
-										{availableEvents != null && availableEvents < 9 && (
+										{availableEvents != null && availableEvents < MIN_EVENTS_TO_PLAY && (
 											<span className="ml-2 text-red-800">Not enough. Try adding Topics, expanding difficulty, or the time range</span>
 										)}
 									</p>
@@ -994,7 +930,7 @@ export function NewGamePage() {
 								)}
 								<Button
 									onClick={handleSubmit}
-									disabled={isSubmitting || !availableEvents || availableEvents <= 9}
+									disabled={isSubmitting || !availableEvents || availableEvents < MIN_EVENTS_TO_PLAY}
 									size="lg"
 								>
 									{isSubmitting ? (

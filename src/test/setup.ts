@@ -11,3 +11,11 @@ import { vi } from 'vitest';
 // not in git, so tests must not depend on it. Provide a harmless default here;
 // individual tests can still override it with vi.stubEnv().
 vi.stubEnv('VITE_API_URL', 'https://test-api.example.com');
+
+// jsdom has no layout, so no ResizeObserver either. Radix's Switch measures
+// itself with one; a stand-in that never reports anything is enough here.
+globalThis.ResizeObserver ??= class {
+	observe() {}
+	unobserve() {}
+	disconnect() {}
+};

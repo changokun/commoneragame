@@ -16,6 +16,7 @@ export function AdminPage() {
 	const adminPages = [
 		{ name: "Tags", path: "/admin/tags" },
 		{ name: "Events", path: "/admin/events" },
+		{ name: "Presets", path: "/admin/presets" },
 		{ name: "Usage stats", path: "/admin/stats" },
 	];
 

@@ -14,6 +14,8 @@ import { EditTagPage } from "./pages/admin/tags/EditTagPage";
 import { TagsPage } from "./pages/admin/tags/TagsPage";
 import { EventsPage } from "./pages/admin/events/EventsPage";
 import { EditEventPage } from "./pages/admin/events/EditEventPage";
+import { PresetsPage } from "./pages/admin/presets/PresetsPage";
+import { EditPresetPage } from "./pages/admin/presets/EditPresetPage";
 import { StatsPage } from "./pages/admin/stats/StatsPage";
 import { PlayPage } from "./pages/PlayPage";
 import { SignInPage } from "./pages/SignInPage";
@@ -77,6 +79,30 @@ export const router = createBrowserRouter([
 		element: (
 			<AdminAuthWrapper>
 				<EventsPage />
+			</AdminAuthWrapper>
+		),
+	},
+	{
+		path: "/admin/presets",
+		element: (
+			<AdminAuthWrapper>
+				<PresetsPage />
+			</AdminAuthWrapper>
+		),
+	},
+	{
+		path: "/admin/presets/new",
+		element: (
+			<AdminAuthWrapper>
+				<EditPresetPage />
+			</AdminAuthWrapper>
+		),
+	},
+	{
+		path: "/admin/presets/edit/:id",
+		element: (
+			<AdminAuthWrapper>
+				<EditPresetPage />
 			</AdminAuthWrapper>
 		),
 	},

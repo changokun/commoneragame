@@ -24,6 +24,9 @@ const problem = (err: unknown) =>
 /** "15 Dec 2026": dates the player reads, in their own time zone. */
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 
+/** The name a key gets when the player leaves the name box empty. */
+const DEFAULT_KEY_NAME = "AI assistant";
+
 /**
  * ApiKeysSection: on the account page, the player's keys for their AI
  * assistant. They make a key (shown once, with a Copy button), see when
@@ -65,7 +68,7 @@ export function ApiKeysSection() {
 		setCreating(true);
 		setError(null);
 		try {
-			const { key, apiKey } = await createKey(name.trim());
+			const { key, apiKey } = await createKey(name.trim() || DEFAULT_KEY_NAME);
 			setKeys((list) => [apiKey, ...(list ?? [])]);
 			setNewKey({ id: apiKey._id, key, name: apiKey.name });
 			setCopied(false);
@@ -156,20 +159,25 @@ export function ApiKeysSection() {
 			)}
 
 			<form onSubmit={create} className="space-y-2">
-				<Label htmlFor="api-key-name">New key’s name</Label>
+				<Label htmlFor="api-key-name">New key’s name (optional)</Label>
 				<div className="flex gap-2">
 					<Input
 						id="api-key-name"
-						placeholder="e.g. Claude"
+						aria-describedby="api-key-name-hint"
 						maxLength={60}
 						value={name}
 						onChange={(e) => setName(e.target.value)}
 					/>
-					<Button type="submit" disabled={creating || !name.trim()}>
+					{/* Not disabled for an empty name: a greyed-out button doesn't
+					    say what it's waiting for. */}
+					<Button type="submit" disabled={creating}>
 						{creating && <Loader2 className="animate-spin" aria-hidden="true" />}
 						Make a key
 					</Button>
 				</div>
+				<p id="api-key-name-hint" className="text-xs text-muted-foreground">
+					Helps you tell your keys apart, for example “Claude”. Without one, it’s called “{DEFAULT_KEY_NAME}”.
+				</p>
 			</form>
 
 			{error && (
