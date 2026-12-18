@@ -160,6 +160,20 @@ Cards are read at a glance, often on a phone. These are what most events in the 
 
 The API accepts more (see the next section), but treat these as your limits. If a description runs long, cut details, not the connection.
 
+### Rate the difficulty for the place where it happened
+
+`difficulty` is the level of education the event belongs to **in the country or continent where it happened**. Ask: at what stage would someone who went to school there learn about this?
+
+| Value | Someone educated there... |
+|---|---|
+| `1` Easy | knows it without studying history; it's part of everyday culture |
+| `2` Elementary | learns it as a child |
+| `3` Secondary | learns it in secondary school |
+| `4` University | meets it only by studying history or the subject at university |
+| `5` PhD | knows it only as a specialist |
+
+Don't rate how famous the event is worldwide, or how well you or the player know it. Someone educated in Japan may know little about the Inca, while someone educated in South America probably learned about them at school, so rate the founding of the Inca Empire for South America. If an event happened in several places, rate it for the one where it is most widely taught.
+
 ### Style
 
 - **Title**: say what happened, in the present tense ("Julius Caesar is assassinated"). Name the event so it can't be confused with a similar one.
@@ -191,7 +205,7 @@ The API accepts more (see the next section), but treat these as your limits. If 
 | `month` | Optional, 1–12. |
 | `day` | Optional, 1–31. Needs `month`. |
 | `datePrecision` | Required. How exactly historians agree on the date: `minute`, `hour`, `day`, `month`, `year`, `decade`, `century`, `millennium` or `million-years`. `day` or finer needs `month` and `day`; `month` needs `month`. If sources disagree by a few years, use `decade`, and give the most accepted year. |
-| `difficulty` | Required. How hard the event is to place: `1` Easy (most people know it), `2` Elementary, `3` Secondary, `4` University, `5` PhD (specialists only). |
+| `difficulty` | Required. The level of education at which someone schooled **where the event happened** would learn about it: `1` Easy, `2` Elementary, `3` Secondary, `4` University, `5` PhD. See [how to rate it](#rate-the-difficulty-for-the-place-where-it-happened). |
 | `tags` | Required. Existing tag names from `/contribute/format`. At least one must be a place: a continent, or a place under one. Add topics that fit. |
 | `sources` | Required. 1–10 `http` or `https` URLs where a reader can check the date and facts. Prefer encyclopedias, museums, universities and other reliable sources. |
 

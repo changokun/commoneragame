@@ -38,6 +38,8 @@ export const STORAGE_VERSION_KEY = "CE-storageVersion";
 
 // Difficulty level labels for events
 // Used to display human-readable difficulty levels instead of numeric values
+// An event's difficulty is the level of education it belongs to for someone
+// schooled in the country or continent where it HAPPENED, not worldwide fame.
 export const DIFFICULTY_LABELS = {
 	1: "Easy",
 	2: "Elementary",
