@@ -42,7 +42,8 @@ export function HomePage() {
 	};
   return (
     <div className="flex-1 flex flex-col items-center justify-center">
-      <div className="max-w-3xl w-full text-center space-y-8">
+      {/* As wide as the mini-game, the widest thing in it */}
+      <div className="max-w-[900px] w-full text-center space-y-8">
         <h1 className="text-5xl md:text-6xl font-bold tracking-tight">
           Common Era
         </h1>
@@ -54,8 +55,6 @@ export function HomePage() {
 				<ResumeGameButton />
 
 				<MiniGame pairs={MINI_GAME_PAIRS} onPlay={startSimpleGame} isStarting={isSubmitting} />
-
-				<GameOverview />
 
         <div className="flex flex-col sm:flex-row gap-4 justify-center items-center mt-8">
           <Button size="lg" className="w-full sm:w-auto gap-2" onClick={startSimpleGame} disabled={isSubmitting}>
@@ -86,6 +85,8 @@ export function HomePage() {
             </Button>
           </Link>
         </div>
+
+				<GameOverview />
       </div>
 
 			<div className="w-full mt-16">

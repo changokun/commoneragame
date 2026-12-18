@@ -196,7 +196,7 @@ export function MiniGame({ pairs, onPlay, isStarting }: MiniGameProps) {
 	};
 
 	return (
-		<section aria-labelledby="mini-game-question" className="max-w-2xl w-full mx-auto space-y-4">
+		<section aria-labelledby="mini-game-question" className="max-w-[900px] w-full mx-auto space-y-4">
 			{/* tabIndex -1: focusable from code (see pick), but not a Tab stop */}
 			<h2 id="mini-game-question" ref={questionRef} tabIndex={-1} className="font-semibold outline-none">
 				{pickedId ? "A Short Timeline" : "Which came first?"}
