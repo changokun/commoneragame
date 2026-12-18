@@ -40,6 +40,24 @@ export default defineConfig(({ mode, command }) => {
       aiGuides(env.VITE_API_URL ?? ''),
       // Each public page's own HTML file, robots.txt and sitemap.xml
       seoFiles(),
+      // Adds the analytics tag to every page's <head>. It's here rather than in
+      // index.html so this note doesn't end up in the live pages.
+      {
+        name: 'common-era-analytics',
+        transformIndexHtml: () => [
+          {
+            tag: 'script',
+            injectTo: 'head',
+            // Umami analytics. data-domains: only count visits on the live site, not local dev
+            attrs: {
+              defer: true,
+              src: 'https://umami.sarumino.com/script.js',
+              'data-website-id': '0df52aca-0cb7-4c9d-8e71-54818327fa69',
+              'data-domains': 'commoneragame.com',
+            },
+          },
+        ],
+      },
     ],
     // define: Vite replaces this name with the value wherever the code uses
     // it, so the version is fixed into the bundle (see vite/appVersion.ts and
