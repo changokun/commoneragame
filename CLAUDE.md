@@ -24,7 +24,7 @@ npm run test:coverage
 - There is no `tsconfig.json` and no lint script, so type errors are not checked at build time.
 - CI: `.github/workflows/ci.yml` runs `npm ci`, `npx vitest run` and `npm run build` (with a placeholder `VITE_API_URL`) on every PR and on every push to `main`.
 - Version: the footer shows the built commit's date and short hash (`vite/appVersion.ts`, `src/app/version.ts`). A trailing `+` means uncommitted edits were in the build, so commit before building for deployment. No tags to maintain.
-- Deployment: `dist/` is served by nginx as an SPA (`commoneragame-nginx.config`, fallback to `index.html`).
+- Deployment: `dist/` is served by nginx as an SPA (`commoneragame-nginx.config`): `/about` is served from `about.html`, and any address without a file from `app.html`.
 
 ## Code style (from AGENTS.md)
 
@@ -79,6 +79,8 @@ The user is an experienced backend developer learning React. **Comment heavily**
 **Presets** (`/admin/presets`, `pages/admin/presets/`, `services/adminPresets.ts`): admins add, edit, reorder, hide and delete the ready-made setups, which the API keeps in its database. An empty date means no limit; `openDates()` in `game/presets.ts` fills it in where a real date is needed. Each has its own difficulty range (`difficultyMin`/`difficultyMax`), which picking it applies. The preset with `isDefault` is chosen when the New Game page opens.
 
 **Homepage mini-game** (`components/MiniGame.tsx`): "Which came first?" with two hand-picked events, from `content/miniGamePairs.ts` (separate id lists for dev and production, one random pair per visit in random order). It has its own simple card, deliberately not `EventCard` (no toggle, sources or feedback). Years show as "19??" (`maskYear()` in `utils.ts`) until the pick, so a pair needs two years from the same century. "Try Again", after a wrong pick, deals the next pair and starts over after the last.
+
+**SEO** (`src/app/seo.ts`): the one list of public pages, with their titles and descriptions. **Add every new public page to it**; unlisted addresses are `noindex`. `vite/seoFiles.ts` uses it at build time to write an HTML file per public page (link previews and many crawlers don't run JavaScript), `app.html` for every other address, `sitemap.xml` and `robots.txt`. `applyPageMeta()`, called by the router in `main.tsx`, keeps the tab title and tags right in the app. The preview image's source is `brand/og-image.html`; icons are in `public/`. Each page has one `<h1>`; the header's site name isn't one.
 
 **Education page** (`/education`, `pages/EducationPage.tsx`): how teachers can use the game. The classroom features (hand-picked sets, uploaded sets, share links, student results) aren't built; each shows "Coming soon" until its `isReady` is set to true.
 

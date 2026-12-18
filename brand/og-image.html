@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<!--
+  The source of public/og-image.png, the picture shown when someone shares a
+  link. To change it, edit this file and save a 1200x630 screenshot of it:
+
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless \
+    --window-size=1200,630 --hide-scrollbars --screenshot=public/og-image.png brand/og-image.html
+-->
+<html lang="en"><head><meta charset="utf-8"><style>
+* { box-sizing: border-box; margin: 0; }
+body { width: 1200px; height: 630px; overflow: hidden; background: #fff; color: #030213; font-family: ui-sans-serif, system-ui, sans-serif; text-align: center; }
+h1 { padding-top: 62px; font-size: 92px; line-height: 1.1; letter-spacing: -.03em; }
+.tagline { margin-top: 14px; font-size: 37px; color: #636373; }
+.timeline { position: relative; display: flex; justify-content: center; align-items: center; gap: 34px; margin-top: 62px; }
+.timeline::before { content: ""; position: absolute; inset: 50% 0 auto; height: 6px; background: #d9d9e0; }
+.card { position: relative; width: 336px; height: 216px; padding: 28px; text-align: left; background: #fff; border: 1px solid rgb(0 0 0 / .12); border-radius: 22px; box-shadow: 0 12px 28px rgb(0 0 0 / .14); }
+.year { display: inline-block; padding: 5px 17px; border-radius: 10px; background: #f4f4f5; color: #525252; font-size: 33px; font-weight: 700; }
+.title { margin-top: 18px; font-size: 32px; font-weight: 650; line-height: 1.22; }
+.mystery { transform: translateY(-16px) rotate(-3deg); border: 4px solid #f2b705; box-shadow: 0 0 44px rgb(242 183 5 / .55), 0 18px 36px rgb(0 0 0 / .2); }
+</style></head><body>
+<h1>Common Era</h1>
+<p class="tagline">The history timeline game. Which came first?</p>
+<div class="timeline">
+  <div class="card"><span class="year">1903</span><p class="title">Wright Brothers’ First Flight</p></div>
+  <div class="card mystery"><span class="year">19??</span><p class="title">Discovery of Penicillin</p></div>
+  <div class="card"><span class="year">1969</span><p class="title">First Moon Landing</p></div>
+</div>
+</body></html>

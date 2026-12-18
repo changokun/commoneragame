@@ -20,7 +20,8 @@ export function RootLayout() {
       <div className={`${isPlayPage && 'h-screen'} overflow-hidden flex flex-col bg-background text-foreground`}>
         {!isPlayPage && (
           <header className="w-full px-6 py-4 flex-shrink-0 flex items-center justify-between gap-4">
-            <h1 className="text-3xl font-bold text-muted-foreground"><a href="/">Common Era</a></h1>
+            {/* Not an <h1>: each page has its own, which says what the page is about */}
+            <p className="text-3xl font-bold text-muted-foreground"><a href="/">Common Era</a></p>
             {/* Signed in: the username, linking to the account page. Otherwise: Sign in. */}
             <Link to={account ? "/account" : "/sign-in"} className="inline-flex items-center gap-1.5 text-sm font-medium hover:underline">
               <CircleUser aria-hidden="true" className="size-4" />

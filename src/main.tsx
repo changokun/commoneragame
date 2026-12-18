@@ -1,7 +1,9 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './app/App';
+import { applyPageMeta } from './app/applyPageMeta';
 import { getApiUrl } from './app/config';
+import { router } from './app/routes';
 import { prepareStorage } from './app/services/storage';
 import './styles/index.css';
 
@@ -30,6 +32,12 @@ try {
 // them. Identity (player token) and player records (hearts, flags) are kept.
 // See src/app/services/storage.ts. It never throws.
 prepareStorage();
+
+// Keep the tab's title and the tags search engines read in step with the page.
+// subscribe() calls back every time the router moves; the first call covers
+// the page the visitor arrived on.
+applyPageMeta(router.state.location.pathname);
+router.subscribe((state) => applyPageMeta(state.location.pathname));
 
 createRoot(rootElement).render(
   <StrictMode>
