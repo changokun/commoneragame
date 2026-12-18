@@ -50,6 +50,15 @@ export function formatYearForDisplay(year: number): string {
 }
 
 /**
+ * Hide the last two digits of a displayed year: "1986" -> "19??",
+ * "490 BCE" -> "4?? BCE". For the homepage mini-game.
+ */
+export function maskYear(displayYear: string): string {
+	// \d{1,2}(?=\D*$): one or two digits with no more digits after them
+	return displayYear.replace(/\d{1,2}(?=\D*$)/, (digits) => "?".repeat(digits.length));
+}
+
+/**
  * The year of an event as a number, for comparing or for reporting a
  * placement range to the API. Negative for BCE.
  */

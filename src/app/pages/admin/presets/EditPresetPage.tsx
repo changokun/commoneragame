@@ -24,7 +24,8 @@ import { Label } from "../../../components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../../components/ui/select";
 import { Switch } from "../../../components/ui/switch";
 import { CompositeDateInput } from "../../../components/CompositeDateInput";
-import { MIN_EVENTS_TO_PLAY, splitPresetDate } from "../../../game/presets";
+import { DIFFICULTY_LABELS } from "../../../constants";
+import { DEFAULT_DIFFICULTY_RANGE, MIN_EVENTS_TO_PLAY, splitPresetDate } from "../../../game/presets";
 import {
 	AdminPreset,
 	countPresetEvents,
@@ -43,6 +44,8 @@ interface PresetForm {
 	name: string;
 	from: { number: string; suffix: string };
 	to: { number: string; suffix: string };
+	/** Lowest and highest difficulty, 1-5 */
+	difficultyRange: [number, number];
 	filterTags: string[];
 	/** "" = not pinned (a Select can't have an empty value, so it shows as "any") */
 	mistakeMode: MistakeMode | "";
@@ -54,6 +57,7 @@ const EMPTY_FORM: PresetForm = {
 	name: "",
 	from: { number: "", suffix: "BCE" },
 	to: { number: "", suffix: "CE" },
+	difficultyRange: DEFAULT_DIFFICULTY_RANGE,
 	filterTags: [],
 	mistakeMode: "",
 	isDefault: false,
@@ -66,6 +70,7 @@ function formFromPreset(preset: AdminPreset): PresetForm {
 		name: preset.name,
 		from: preset.beginningFrom ? splitPresetDate(preset.beginningFrom) : EMPTY_FORM.from,
 		to: preset.upThrough ? splitPresetDate(preset.upThrough) : EMPTY_FORM.to,
+		difficultyRange: [preset.difficultyMin, preset.difficultyMax],
 		filterTags: preset.filterTags,
 		mistakeMode: preset.mistakeMode ?? "",
 		isDefault: preset.isDefault,
@@ -78,6 +83,27 @@ const joinDate = ({ number, suffix }: { number: string; suffix: string }) => (nu
 
 const reasons = (err: unknown) =>
 	err instanceof PresetError ? err.errors : [err instanceof Error ? err.message : "Something went wrong."];
+
+interface DifficultySelectProps {
+	/** Names the menu for screen readers */
+	label: string;
+	value: number;
+	onChange: (level: number) => void;
+}
+
+/** A menu of the five difficulty levels. Radix's Select only holds text, hence String/Number. */
+function DifficultySelect({ label, value, onChange }: DifficultySelectProps) {
+	return (
+		<Select value={String(value)} onValueChange={(next) => onChange(Number(next))}>
+			<SelectTrigger aria-label={label}><SelectValue /></SelectTrigger>
+			<SelectContent>
+				{Object.entries(DIFFICULTY_LABELS).map(([level, name]) => (
+					<SelectItem key={level} value={level}>{name}</SelectItem>
+				))}
+			</SelectContent>
+		</Select>
+	);
+}
 
 export function EditPresetPage() {
 	// No id in the URL: this is /admin/presets/new.
@@ -121,8 +147,9 @@ export function EditPresetPage() {
 	const beginningFrom = form ? joinDate(form.from) : "";
 	const upThrough = form ? joinDate(form.to) : "";
 	const filterTags = form?.filterTags;
+	const [difficultyMin, difficultyMax] = form?.difficultyRange ?? DEFAULT_DIFFICULTY_RANGE;
 
-	// useEffect: recount the matching events when the dates or topics change.
+	// useEffect: recount the matching events when the dates, difficulty or topics change.
 	// The timer waits for a pause in typing, and the cleanup cancels it (and
 	// drops a late answer) whenever something changes again.
 	useEffect(() => {
@@ -130,7 +157,7 @@ export function EditPresetPage() {
 		let active = true;
 		setCount(null);
 		const timer = setTimeout(() => {
-			countPresetEvents({ beginningFrom, upThrough, filterTags })
+			countPresetEvents({ beginningFrom, upThrough, difficultyMin, difficultyMax, filterTags })
 				.then((n) => active && setCount(n))
 				.catch(() => {}); // only a hint; saving doesn't depend on it
 		}, 300);
@@ -138,7 +165,7 @@ export function EditPresetPage() {
 			active = false;
 			clearTimeout(timer);
 		};
-	}, [beginningFrom, upThrough, filterTags]);
+	}, [beginningFrom, upThrough, difficultyMin, difficultyMax, filterTags]);
 
 	/** Change one form value. */
 	const set = <K extends keyof PresetForm>(key: K, value: PresetForm[K]) =>
@@ -189,6 +216,8 @@ export function EditPresetPage() {
 				name: form.name,
 				beginningFrom,
 				upThrough,
+				difficultyMin,
+				difficultyMax,
 				filterTags: form.filterTags,
 				mistakeMode: form.mistakeMode || null,
 				isDefault: form.isDefault,
@@ -271,6 +300,28 @@ export function EditPresetPage() {
 							<p className="text-xs text-muted-foreground">Leave the number empty to go up to today.</p>
 						</div>
 
+						{/* role="group" + aria-labelledby: a screen reader says "Difficulty"
+						    before each of the two menus. */}
+						<div className="space-y-2" role="group" aria-labelledby="preset-difficulty">
+							<Label id="preset-difficulty" asChild><span>Difficulty</span></Label>
+							<div className="flex items-center gap-2">
+								{/* A level past the other end moves that end too, so the
+								    range can never be backwards. */}
+								<DifficultySelect
+									label="Lowest difficulty"
+									value={difficultyMin}
+									onChange={(level) => set("difficultyRange", [level, Math.max(level, difficultyMax)])}
+								/>
+								<span className="text-sm text-muted-foreground">to</span>
+								<DifficultySelect
+									label="Highest difficulty"
+									value={difficultyMax}
+									onChange={(level) => set("difficultyRange", [Math.min(level, difficultyMin), level])}
+								/>
+							</div>
+							<p className="text-xs text-muted-foreground">Players can still change it under “I want to explore the game setup”.</p>
+						</div>
+
 						<div className="space-y-2">
 							<Label htmlFor="preset-topics">Topics and places</Label>
 							{form.filterTags.length > 0 && (
@@ -318,7 +369,7 @@ export function EditPresetPage() {
 								<span className="text-muted-foreground">Counting events…</span>
 							) : (
 								<>
-									<span className="font-medium">{count} {count === 1 ? "event" : "events"}</span> at the difficulty new games start with.
+									<span className="font-medium">{count} {count === 1 ? "event" : "events"}</span> match.
 									{count < MIN_EVENTS_TO_PLAY && (
 										<span className="text-destructive"> Too few: a game needs {MIN_EVENTS_TO_PLAY}.</span>
 									)}

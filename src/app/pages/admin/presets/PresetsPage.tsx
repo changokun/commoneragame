@@ -10,15 +10,16 @@ import { Alert, AlertDescription } from "../../../components/ui/alert";
 import { Badge } from "../../../components/ui/badge";
 import { Button } from "../../../components/ui/button";
 import { Card } from "../../../components/ui/card";
-import { MIN_EVENTS_TO_PLAY } from "../../../game/presets";
+import { difficultyRangeLabel, MIN_EVENTS_TO_PLAY } from "../../../game/presets";
 import { AdminPreset, countPresetEvents, listPresets, reorderPresets } from "../../../services/adminPresets";
 
 const message = (err: unknown) => (err instanceof Error ? err.message : "Something went wrong.");
 
-/** "4000 BCE to today · Europe · mistakes can be fixed" */
+/** "4000 BCE to today · Elementary to Secondary · Europe · Mistakes can be fixed" */
 function summary(preset: AdminPreset): string {
 	const parts = [
 		`${preset.beginningFrom || "The beginning of time"} to ${preset.upThrough || "today"}`,
+		difficultyRangeLabel([preset.difficultyMin, preset.difficultyMax]),
 		preset.tagNames.length ? preset.tagNames.join(", ") : "All topics",
 	];
 	if (preset.mistakeMode) parts.push(preset.mistakeMode === "fixable" ? "Mistakes can be fixed" : "Mistakes are permanent");
@@ -153,7 +154,7 @@ export function PresetsPage() {
 				</Card>
 			)}
 			<p className="text-xs text-muted-foreground">
-				Event counts are published events at the difficulty new games start with.
+				Event counts are published events that match the preset.
 			</p>
 		</div>
 	);

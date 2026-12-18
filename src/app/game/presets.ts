@@ -8,13 +8,20 @@
  * preset's, "Play custom game" once anything differs.
  */
 
+import { DIFFICULTY_LABELS } from "../constants";
 import { DEFAULT_MISTAKE_MODE, MistakeMode, Preset } from "../types";
 
 /** A game can't be started with fewer matching events than this. */
 export const MIN_EVENTS_TO_PLAY = 10;
 
-/** The difficulty range a new game starts with; presets don't change it. */
+/** The difficulty range of a new preset, or of one from an API that doesn't send a range. */
 export const DEFAULT_DIFFICULTY_RANGE: [number, number] = [2, 3];
+
+/** A difficulty range in words: "Elementary to Secondary", or just "Secondary". */
+export function difficultyRangeLabel([min, max]: [number, number]): string {
+	const label = (level: number) => DIFFICULTY_LABELS[level as keyof typeof DIFFICULTY_LABELS];
+	return min === max ? label(min) : `${label(min)} to ${label(max)}`;
+}
 
 /**
  * The game settings a player can change on the New Game page, in the
@@ -32,8 +39,8 @@ export interface GameSetup {
 	difficultyRange: [number, number];
 }
 
-/** The settings a preset fills in. The rest (lives, target, difficulty) stay at the defaults. */
-export type PresetSetup = Pick<GameSetup, "beginningFromNumber" | "beginningFromSuffix" | "upThroughNumber" | "upThroughSuffix" | "filterTags" | "mistakeMode">;
+/** The settings a preset fills in. The rest (lives, target) stay at the defaults. */
+export type PresetSetup = Pick<GameSetup, "beginningFromNumber" | "beginningFromSuffix" | "upThroughNumber" | "upThroughSuffix" | "filterTags" | "mistakeMode" | "difficultyRange">;
 
 /**
  * Split a preset date such as "13.8 billion years ago" or "2000 BCE" into
@@ -75,6 +82,10 @@ export function settingsFromPreset(preset: Preset): PresetSetup {
 		// list out for a preset without topics.
 		filterTags: [...(preset.filterTags ?? [])],
 		mistakeMode: preset.mistakeMode ?? DEFAULT_MISTAKE_MODE,
+		difficultyRange: [
+			preset.difficultyMin ?? DEFAULT_DIFFICULTY_RANGE[0],
+			preset.difficultyMax ?? DEFAULT_DIFFICULTY_RANGE[1],
+		],
 	};
 }
 

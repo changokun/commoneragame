@@ -4,7 +4,7 @@
  */
 import { adminFetch } from "./adminAuth";
 import { getApiUrl } from "../config";
-import { DEFAULT_DIFFICULTY_RANGE, openDates } from "../game/presets";
+import { openDates } from "../game/presets";
 import type { MistakeMode } from "../types";
 
 /** What an admin can set. Empty dates mean no limit; no topics means all. */
@@ -12,6 +12,9 @@ export interface PresetFields {
 	name: string;
 	beginningFrom: string;
 	upThrough: string;
+	/** 1-5, both ends included */
+	difficultyMin: number;
+	difficultyMax: number;
 	filterTags: string[];
 	/** null = not pinned: the game's usual mode */
 	mistakeMode: MistakeMode | null;
@@ -74,10 +77,10 @@ export const reorderPresets = async (ids: string[]) =>
 export const listAllTags = () => request<TagOption[]>("GET", "/tags/all");
 
 /**
- * How many published events a preset offers at the usual difficulty: the same
+ * How many published events a preset offers: the same
  * question the New Game page asks before it lets a game start.
  */
-export async function countPresetEvents(preset: Pick<PresetFields, "beginningFrom" | "upThrough" | "filterTags">): Promise<number> {
+export async function countPresetEvents(preset: Pick<PresetFields, "beginningFrom" | "upThrough" | "difficultyMin" | "difficultyMax" | "filterTags">): Promise<number> {
 	const { beginningFrom, upThrough } = openDates(preset);
 	const response = await fetch(`${getApiUrl()}/stack`, {
 		method: "POST",
@@ -86,8 +89,8 @@ export async function countPresetEvents(preset: Pick<PresetFields, "beginningFro
 			from: beginningFrom,
 			to: upThrough,
 			filterTags: preset.filterTags,
-			difficultyMin: DEFAULT_DIFFICULTY_RANGE[0],
-			difficultyMax: DEFAULT_DIFFICULTY_RANGE[1],
+			difficultyMin: preset.difficultyMin,
+			difficultyMax: preset.difficultyMax,
 		}),
 	});
 	if (!response.ok) throw new Error(`Counting events failed (${response.status}).`);

@@ -20,7 +20,7 @@ import { getGamesCreatedCount, incrementGamesCreatedCount } from "../services/st
 import { ResumeGameButton } from "../components/ResumeGameButton";
 import { Preset, MistakeMode, DEFAULT_MISTAKE_MODE } from "../types";
 import { getApiUrl } from "../config";
-import { changedFromPreset, DEFAULT_DIFFICULTY_RANGE, MIN_EVENTS_TO_PLAY, openDates, settingsFromPreset } from "../game/presets";
+import { changedFromPreset, DEFAULT_DIFFICULTY_RANGE, difficultyRangeLabel, MIN_EVENTS_TO_PLAY, openDates, settingsFromPreset } from "../game/presets";
 import { CompositeDateInput } from "../components/CompositeDateInput";
 
 
@@ -50,7 +50,7 @@ interface FormData {
 
 /**
  * The form before any preset is applied. The settings that presets don't
- * touch (lives, target, difficulty) go back to these values whenever a
+ * touch (lives, target) go back to these values whenever a
  * preset is picked or the player resets to it.
  */
 const INITIAL_FORM_DATA: FormData = {
@@ -74,13 +74,12 @@ const INITIAL_FORM_DATA: FormData = {
 
 /**
  * The game settings a preset produces: the defaults, plus what the preset
- * fills in (dates, topics, and a mistake mode if it pins one).
+ * fills in (dates, difficulty, topics, and a mistake mode if it pins one).
  */
 function presetFormData(preset: Preset): Pick<FormData, "strikeLimit" | "targetScore" | "difficultyRange" | "beginningFromNumber" | "beginningFromSuffix" | "upThroughNumber" | "upThroughSuffix" | "filterTags" | "mistakeMode"> {
 	return {
 		strikeLimit: INITIAL_FORM_DATA.strikeLimit,
 		targetScore: INITIAL_FORM_DATA.targetScore,
-		difficultyRange: INITIAL_FORM_DATA.difficultyRange,
 		...settingsFromPreset(preset),
 	};
 }
@@ -437,7 +436,7 @@ export function NewGamePage() {
 				(formData.deviceMode === "multiple" ||
 					formData.playerNames.filter(name => name.trim()).length >= 2)));
 
-	const difficultyLabel = formData.difficultyRange[0] === formData.difficultyRange[1] ? DIFFICULTY_LABELS[formData.difficultyRange[0]] : `${DIFFICULTY_LABELS[formData.difficultyRange[0]]} to ${DIFFICULTY_LABELS[formData.difficultyRange[1]]}`
+	const difficultyLabel = difficultyRangeLabel(formData.difficultyRange);
 
 
 					// console.log('formDataformDataformDataformData', formData.filterTags)

@@ -224,7 +224,7 @@ The table is flat; only cards lift off it.
 
 Everything else (panels, header, inputs, end-screen stats) has no shadow. The end-screen stats panel uses translucency and blur (`bg-background/70 backdrop-blur-sm`) over the sunburst or the rain instead.
 
-**The Only Cards Lift Rule.** If it isn't a card, it doesn't get a shadow.
+**The Only Cards Lift Rule.** If it isn't a card, it doesn't get a shadow. (One exception: the homepage mini-game's result message.)
 
 ## Shapes
 
@@ -247,6 +247,9 @@ Three variants:
 - **Incorrect:** full width, the year chip shows the strikes (`X`, `XX`) in Miss Red; clickable to redraw until the game ends, with a light grey hover. The title is a real `<button>` so the card can be redrawn by keyboard; its click bubbles to the card's own handler.
 
 A newly placed card plays `card-glow` (gold) or `card-glow-incorrect` (red): six seconds of pulsing glow, a single shimmer sweep and a recoloured year chip, then it settles.
+
+### Homepage Mini-Game
+`MiniGame.tsx` has its own small card, not `EventCard`: the same corners, shadow, year chip and type styles, with no toggle, sources or feedback icons. Before the pick the year's last two digits are question marks ("19??") and the whole card is one button, which rises 4px on hover or focus with an Ink border and the in-hand shadow. The result message floats over the sorted cards for 10 seconds: Gold when right, Ink when wrong, with a heavy shadow. It is the one exception to the Only Cards Lift Rule.
 
 ### Year Chip
 The date, set as a small grey chip before the title (`.year`, `--year-chip` tokens). Grey at rest, gold with dark text or red with light text during a placement glow. The chip is `aria-hidden`; a screen-reader-only label after it says the year ("559 BCE: "), or "Year hidden" / "2 strikes, year hidden" on cards still in play. BCE years and "N years ago" come from `formatEventDateForDisplay`; never format dates inline.
