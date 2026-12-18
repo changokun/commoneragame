@@ -3,6 +3,7 @@ import path from 'path'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { aiGuides } from './vite/aiGuides'
+import { appVersion } from './vite/appVersion'
 
 export default defineConfig(({ mode }) => {
   // Fail the dev server / build immediately if the API URL is missing.
@@ -30,6 +31,12 @@ export default defineConfig(({ mode }) => {
       // /llms.txt and /contribute.md for AI assistants, naming this build's API
       aiGuides(env.VITE_API_URL ?? ''),
     ],
+    // define: Vite replaces this name with the value wherever the code uses
+    // it, so the version is fixed into the bundle (see vite/appVersion.ts and
+    // src/app/version.ts).
+    define: {
+      __APP_VERSION__: JSON.stringify(appVersion()),
+    },
     resolve: {
       alias: {
         // Alias @ to the src directory

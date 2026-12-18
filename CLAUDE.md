@@ -23,6 +23,7 @@ npm run test:coverage
 - Tests use jsdom, Vitest globals, and `@testing-library/jest-dom` (setup in `src/test/setup.ts`); test files sit next to source as `*.test.ts(x)`.
 - There is no `tsconfig.json` and no lint script, so type errors are not checked at build time.
 - CI: `.github/workflows/ci.yml` runs `npm ci`, `npx vitest run` and `npm run build` (with a placeholder `VITE_API_URL`) on every PR and on every push to `main`.
+- Version: the footer shows the built commit's date and short hash (`vite/appVersion.ts`, `src/app/version.ts`). A trailing `+` means uncommitted edits were in the build, so commit before building for deployment. No tags to maintain.
 - Deployment: `dist/` is served by nginx as an SPA (`commoneragame-nginx.config`, fallback to `index.html`).
 
 ## Code style (from AGENTS.md)
