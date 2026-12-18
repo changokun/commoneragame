@@ -30,6 +30,8 @@
   --guide-foreground: #030213;   /* ink on blue: 9.7:1 (white was 2.1:1) */
   --year-chip: #f4f4f5;
   --year-chip-foreground: #525252; /* 7.1:1 */
+  --gold: oklch(0.82 0.18 85);     /* "correct", as in the placement glow */
+  --gold-foreground: oklch(0.22 0.04 60);
   --miss-text: #b91c1c;            /* strike marks on the year chip: 5.9:1 */
   /* Defeat screen's overcast sky (GameEndScreen, .game-end-screen--defeat) */
   --sky-overcast-top: oklch(0.72 0.02 250);    /* heavy cloud at the top */
@@ -150,6 +152,8 @@
   --color-guide-foreground: var(--guide-foreground);
   --color-year-chip: var(--year-chip);
   --color-year-chip-foreground: var(--year-chip-foreground);
+  --color-gold: var(--gold);
+  --color-gold-foreground: var(--gold-foreground);
   --color-miss-text: var(--miss-text);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);

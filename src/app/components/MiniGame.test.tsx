@@ -1,7 +1,8 @@
 /** The homepage mini-game: "Which came first?" */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MiniGame } from "./MiniGame";
+import { maskYear } from "../utils";
 import type { EventPair } from "../content/miniGamePairs";
 
 const event = (_id: string, title: string, year: object, status = "published") => ({
@@ -33,7 +34,9 @@ describe("MiniGame", () => {
 	it("hides the years, and anything that could give them away, until a pick", async () => {
 		const { container } = start([["moon", "caesar"]]);
 		await screen.findByRole("button", { name: "Moon Landing" });
-		expect(container).not.toHaveTextContent(/1969|44 BCE|Sources/);
+		expect(container).not.toHaveTextContent(/1969|44 BCE|A book/);
+		expect(container).toHaveTextContent("19??");
+		expect(container).toHaveTextContent("?? BCE");
 		// The two cards are the only buttons.
 		expect(screen.getAllByRole("button")).toHaveLength(2);
 	});
@@ -41,13 +44,29 @@ describe("MiniGame", () => {
 	it("says Right for the earlier event, and stacks the cards oldest first", async () => {
 		const { container } = start([["moon", "caesar"]]);
 		await pick("Caesar Is Killed");
-		const message = screen.getByText("Right! You have what it takes to play this game!");
-		expect(message).toHaveFocus();
+		expect(screen.getByRole("status")).toHaveTextContent("Right! You have what it takes to play this game!");
 		expect(titles()[0]).toContain("44 BCE: Caesar Is Killed");
 		expect(titles()[1]).toContain("1969: Moon Landing");
 		expect(container.querySelectorAll(".card-glow")).toHaveLength(1);
 		fireEvent.click(screen.getByRole("button", { name: "Play now" }));
 		expect(onPlay).toHaveBeenCalledOnce();
+	});
+
+	it("takes the message away after 10 seconds, and leaves the buttons", async () => {
+		start([["moon", "caesar"]]);
+		await screen.findByRole("button", { name: "Moon Landing" });
+		vi.useFakeTimers();
+		try {
+			fireEvent.click(screen.getByRole("button", { name: "Moon Landing" }));
+			const layer = screen.getByRole("status").firstElementChild;
+			act(() => { vi.advanceTimersByTime(10_000); });
+			expect(layer).not.toHaveClass("invisible"); // still within its 10 seconds after the cards land
+			act(() => { vi.advanceTimersByTime(1_000); });
+			expect(layer).toHaveClass("invisible");
+			expect(screen.getByRole("button", { name: "Play now" })).toBeInTheDocument();
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it("says Almost for the later one, without a glow, and offers no other pair when there is none", async () => {
@@ -86,5 +105,11 @@ describe("MiniGame", () => {
 	it("skips a pair with an unpublished event, and shows nothing when none is left", async () => {
 		const { container } = start([["moon", "draft"]]);
 		await waitFor(() => expect(container).toBeEmptyDOMElement());
+	});
+});
+
+describe("maskYear", () => {
+	it.each([["1986", "19??"], ["490 BCE", "4?? BCE"], ["44 BCE", "?? BCE"], ["5 CE", "? CE"]])("%s -> %s", (year, masked) => {
+		expect(maskYear(year)).toBe(masked);
 	});
 });

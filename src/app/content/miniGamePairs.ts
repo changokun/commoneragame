@@ -6,8 +6,9 @@
  * Each environment has its own database, so each has its own ids. An event's
  * id is at the end of its edit page's address (/admin/events/edit/<id>).
  *
- * A good pair: two published events with different years, easy enough for
- * someone's first try. A pair with a missing or unpublished event is skipped.
+ * A good pair: two published events from the same century, in different
+ * years, easy enough for someone's first try. The same century matters: the
+ * cards show "18??" or "19??", so two centuries would give the answer away. A pair with a missing or unpublished event is skipped.
  */
 
 /** Two event ids. */

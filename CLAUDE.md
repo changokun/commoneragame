@@ -73,7 +73,7 @@ The user is an experienced backend developer learning React. **Comment heavily**
 
 **Presets** (`/admin/presets`, `pages/admin/presets/`, `services/adminPresets.ts`): admins add, edit, reorder, hide and delete the ready-made setups, which the API keeps in its database. An empty date means no limit; `openDates()` in `game/presets.ts` fills it in where a real date is needed. Each has its own difficulty range (`difficultyMin`/`difficultyMax`), which picking it applies. The preset with `isDefault` is chosen when the New Game page opens.
 
-**Homepage mini-game** (`components/MiniGame.tsx`): "Which came first?" with two hand-picked events, from `content/miniGamePairs.ts` (separate id lists for dev and production, one random pair per visit in random order). It uses `EventCard`'s `choice` variant (year hidden, whole card clickable), then `timeline` once picked. "Try another" shows after a wrong pick while pairs are left.
+**Homepage mini-game** (`components/MiniGame.tsx`): "Which came first?" with two hand-picked events, from `content/miniGamePairs.ts` (separate id lists for dev and production, one random pair per visit in random order). It has its own simple card, deliberately not `EventCard` (no toggle, sources or feedback). Years show as "19??" (`maskYear()` in `utils.ts`) until the pick, so a pair needs two years from the same century. "Try another" shows after a wrong pick while pairs are left.
 
 **Homepage news**: `content/whatsNew.ts` holds the "What's new" posts, newest first; the homepage shows the first one. A post can be a teaser linking to a longer one (`more`). Posts are for players, so they leave out admin features. The event count and year span above it come from `GET /overview` (`components/GameOverview.tsx`).
 
