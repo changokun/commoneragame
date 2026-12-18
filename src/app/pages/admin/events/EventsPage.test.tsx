@@ -37,14 +37,17 @@ vi.mock("../../../services/adminAuth", async (importOriginal) => {
 });
 
 import { EventsPage } from "./EventsPage";
+import { DEFAULT_EVENTS_VIEW, saveEventsView } from "./eventsView";
 
 beforeEach(() => {
 	requests.length = 0;
+	localStorage.clear(); // the page remembers its filters there
 });
 
-async function renderPage() {
-	render(<MemoryRouter><EventsPage /></MemoryRouter>);
-	await screen.findByText("Event A");
+async function renderPage(firstTitle = "Event A") {
+	const page = render(<MemoryRouter><EventsPage /></MemoryRouter>);
+	await screen.findByText(firstTitle);
+	return page;
 }
 
 describe("admin EventsPage", () => {
@@ -79,5 +82,32 @@ describe("admin EventsPage", () => {
 		expect(screen.getByText("3 selected")).toBeInTheDocument();
 		fireEvent.click(screen.getByLabelText("Select all events on this page"));
 		expect(screen.queryByText("3 selected")).not.toBeInTheDocument();
+	});
+
+	it("remembers the filters and sorting for the next visit", async () => {
+		const { unmount } = await renderPage();
+		fireEvent.change(screen.getByLabelText("Search:"), { target: { value: "event" } });
+		fireEvent.click(screen.getByLabelText("Pending"));
+		fireEvent.click(screen.getByText("Date"));
+		fireEvent.click(screen.getByText("Date")); // newest first
+		unmount();
+
+		await renderPage();
+		expect(screen.getByLabelText("Search:")).toHaveValue("event");
+		expect(screen.getByLabelText("Pending")).toBeChecked();
+		expect(screen.getByText("2 of 3 match the filters")).toBeInTheDocument();
+		expect(screen.getAllByText(/^Event [ABC]$/).map((cell) => cell.textContent)).toEqual(["Event B", "Event A"]);
+	});
+
+	it("goes to the last page when the remembered one no longer exists", async () => {
+		saveEventsView({ ...DEFAULT_EVENTS_VIEW, currentPage: 7 });
+		await renderPage();
+		expect(screen.getAllByText("Page 1 of 1").length).toBeGreaterThan(0);
+	});
+
+	it("starts with no filters when what's stored is unreadable", async () => {
+		localStorage.setItem("CE-adminEventsView", JSON.stringify({ searchQuery: 5 }));
+		await renderPage();
+		expect(screen.getByText("3 total")).toBeInTheDocument();
 	});
 });

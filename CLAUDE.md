@@ -42,6 +42,7 @@ The user is an experienced backend developer learning React. **Comment heavily**
 - Admin token: separate flow in `services/adminAuth.ts` (`/admin/login`, `/admin/check`); all admin API calls go through `adminFetch()`, which attaches the admin bearer token.
 - `CE-currentGameId`: last unfinished game, used to resume; cleared on game end and when the game can't be loaded.
 - `CE-game-event-cache-{gameId}`: per-game event cache shared by `PlayPage` and `Timeline`. Missing events are fetched with `GET /events?ids=...`. Loading a game drops every other game's cache.
+- `CE-adminEventsView`: the admin events list's filters, sorting and page (`pages/admin/events/eventsView.ts`), shared by all tabs because events open in a new one.
 - `ce-numberOfGamesCreated`: simplifies the UI for first-time users.
 
 **localStorage across deploys** (`services/storage.ts`): stored data outlives deploys, so:

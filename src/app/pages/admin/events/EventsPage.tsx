@@ -6,6 +6,7 @@ import { formatEventDateForDisplay } from "../../../utils";
 import { chronologicalSortKey } from "../../../game/placement";
 import { adminFetch, setEventsStatus } from "../../../services/adminAuth";
 import { DIFFICULTY_LABELS, STATUS_LABELS } from "../../../constants";
+import { readEventsView, saveEventsView } from "./eventsView";
 
 // Import Table components for structured data display
 import {
@@ -59,31 +60,36 @@ export function EventsPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   
+  // The filters, sorting and page as they were last left (eventsView.ts).
+  // useState with a function: storage is read once, on the first render. The
+  // states below start from it, and an effect further down saves changes.
+  const [savedView] = useState(readEventsView);
+
   // Pagination state
   // currentPage: which page the user is currently viewing (1-indexed)
   // itemsPerPage: how many events to show per page, with options for user selection
-  const [currentPage, setCurrentPage] = useState(1);
-  const [itemsPerPage, setItemsPerPage] = useState(50);
+  const [currentPage, setCurrentPage] = useState(savedView.currentPage);
+  const [itemsPerPage, setItemsPerPage] = useState(savedView.itemsPerPage);
 
   // Sorting state
   // sortBy: which column to sort by (date, difficulty, favorites, unresolved)
   // sortDirection: ascending or descending order
-  const [sortBy, setSortBy] = useState<string | null>(null);
-  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
+  const [sortBy, setSortBy] = useState<string | null>(savedView.sortBy);
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>(savedView.sortDirection);
 
   // Search state - regex pattern for filtering events
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState(savedView.searchQuery);
 
   // Difficulty filter state - array of selected difficulty numbers (1-5)
   // Empty array means all difficulties (no filtering)
-  const [selectedDifficulties, setSelectedDifficulties] = useState<number[]>([]);
+  const [selectedDifficulties, setSelectedDifficulties] = useState<number[]>(savedView.difficulties);
 
   // Status filter state - array of selected status strings
   // Empty array means all statuses (no filtering)
-  const [selectedStatuses, setSelectedStatuses] = useState<string[]>([]);
+  const [selectedStatuses, setSelectedStatuses] = useState<string[]>(savedView.statuses);
 
   // Only events players submitted (through /contribute or "My events").
-  const [onlyContributed, setOnlyContributed] = useState(false);
+  const [onlyContributed, setOnlyContributed] = useState(savedView.onlyContributed);
 
   // Bulk status change: the ticked events' ids (a Set, for quick lookups),
   // whether a change is being saved, and the result to announce.
@@ -274,6 +280,29 @@ export function EventsPage() {
   // Only recalculates when filteredEvents, currentPage, or itemsPerPage change
   const totalCount = filteredEvents.length;
   const totalPages = useMemo(() => Math.ceil(totalCount / itemsPerPage), [totalCount, itemsPerPage]);
+
+  // useEffect: remember the view whenever any part of it changes, so it's the
+  // same on the next visit, and in the tab an event was opened in.
+  useEffect(() => {
+    saveEventsView({
+      searchQuery,
+      difficulties: selectedDifficulties,
+      statuses: selectedStatuses,
+      onlyContributed,
+      sortBy,
+      sortDirection,
+      itemsPerPage,
+      currentPage,
+    });
+  }, [searchQuery, selectedDifficulties, selectedStatuses, onlyContributed, sortBy, sortDirection, itemsPerPage, currentPage]);
+
+  // useEffect: step back to the last page if the current one no longer exists,
+  // e.g. after publishing the last events on a page of pending ones. Only once
+  // the events have loaded: before that, or if loading failed, there are no
+  // pages at all, and the remembered one would be lost.
+  useEffect(() => {
+    if (!isLoading && !error && currentPage > Math.max(1, totalPages)) setCurrentPage(Math.max(1, totalPages));
+  }, [isLoading, error, currentPage, totalPages]);
 
   // ==========================================================================
   // SORTING LOGIC
@@ -711,7 +740,10 @@ export function EventsPage() {
     <div className="p-8">
       <div className="flex justify-between items-center mb-6">
         <h1 className="text-3xl font-bold">Events</h1>
-        <span className="text-muted-foreground">{totalCount} total</span>
+        {/* The filters are remembered, so say when some events are hidden */}
+        <span className="text-muted-foreground">
+          {totalCount === events.length ? `${totalCount} total` : `${totalCount} of ${events.length} match the filters`}
+        </span>
       </div>
 			{/* SEARCH INPUT - Filter by title or description */}
 			<div className="mb-4">
