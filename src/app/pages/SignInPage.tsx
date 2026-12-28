@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { Loader2 } from "lucide-react";
+import { Honeypot, readHoneypot } from "../components/Honeypot";
 import { Button } from "../components/ui/button";
 import { Card } from "../components/ui/card";
 import { Input } from "../components/ui/input";
@@ -40,6 +41,8 @@ export function SignInPage() {
 	const [username, setUsername] = useState("");
 	const [signupToken, setSignupToken] = useState("");
 	const [devCode, setDevCode] = useState<string | null>(null);
+	// The API is getting too many requests from new addresses (see requestCode).
+	const [apiBusy, setApiBusy] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const [busy, setBusy] = useState(false);
 	const [resendIn, setResendIn] = useState(0);
@@ -69,10 +72,14 @@ export function SignInPage() {
 	};
 
 	/** Step 1: email the code (also used by "Send a new code"). */
-	const sendCode = (e?: FormEvent) => {
+	const sendCode = (e?: FormEvent<HTMLFormElement>) => {
 		e?.preventDefault();
+		// Read it now: after the first `await`, e.currentTarget is null. "Send a
+		// new code" is on another form, without the hidden field.
+		const honeypot = e ? readHoneypot(e.currentTarget) : "";
 		return run(async () => {
-			const result = await requestCode(email);
+			const result = await requestCode(email, honeypot);
+			setApiBusy(Boolean(result.busy));
 			setDevCode(result.devCode ?? null);
 			setCode("");
 			setResendIn(RESEND_SECONDS);
@@ -127,6 +134,7 @@ export function SignInPage() {
 								onChange={(e) => setEmail(e.target.value)}
 							/>
 						</div>
+						<Honeypot id="signin-topic" />
 						<Button type="submit" className="w-full" disabled={busy || !email.trim()}>
 							{busy && <Loader2 className="animate-spin" aria-hidden="true" />}
 							Email me a code
@@ -141,9 +149,17 @@ export function SignInPage() {
 
 				{step === "code" && (
 					<form onSubmit={checkCode} className="space-y-4">
-						<p className="text-sm">
-							We sent a code to <strong>{email}</strong>. It works for 15 minutes.
-						</p>
+						{apiBusy ? (
+							<p className="text-sm">
+								We’re getting unusually many requests today. If <strong>{email}</strong> already has an account,
+								a code is on its way and works for 15 minutes. If you’re new, please try again tomorrow, or{" "}
+								<Link to="/contact" className="underline">write to us</Link>.
+							</p>
+						) : (
+							<p className="text-sm">
+								We sent a code to <strong>{email}</strong>. It works for 15 minutes.
+							</p>
+						)}
 						{/* Only the API's local test mode sends this; never on the live site. */}
 						{devCode && (
 							<p className="text-sm rounded-md bg-muted p-2">

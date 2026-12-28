@@ -3,6 +3,7 @@ import { Loader2 } from "lucide-react";
 import { getContactApiKey } from "../config";
 import { useAccount } from "../services/account";
 import { ContactError, sendContactMessage } from "../services/contact";
+import { Honeypot, readHoneypot } from "./Honeypot";
 import { Alert, AlertDescription } from "./ui/alert";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
@@ -34,9 +35,7 @@ export function ContactForm() {
 			setError("Please write a message first.");
 			return;
 		}
-		// Read the honeypot straight from the form: some programs change the page's
-		// fields without React noticing, so state could miss it.
-		const honeypot = String(new FormData(e.currentTarget).get("hp_topic") ?? "");
+		const honeypot = readHoneypot(e.currentTarget);
 		setStatus("sending");
 		setError(null);
 		try {
@@ -90,13 +89,7 @@ export function ContactForm() {
 					onChange={(e) => setMessage(e.target.value)}
 				/>
 			</div>
-			{/* Honeypot: a field for programs that fill in everything. It's moved off
-			    the screen, since some skip fields with display: none. aria-hidden and
-			    tabIndex keep it away from screen readers and the Tab key. */}
-			<div aria-hidden="true" className="absolute -left-[9999px]">
-				<label htmlFor="contact-topic">Leave this empty</label>
-				<input id="contact-topic" name="hp_topic" type="text" tabIndex={-1} autoComplete="off" />
-			</div>
+			<Honeypot id="contact-topic" />
 			{error && (
 				<Alert variant="destructive">
 					<AlertDescription>{error}</AlertDescription>
