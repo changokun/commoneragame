@@ -18,6 +18,7 @@
 
 import { useSyncExternalStore } from 'react';
 import { getApiUrl } from '../config';
+import { solveBotCheck } from './botCheck';
 import { getSavedGameId } from './storage';
 import { clearAuth, getToken, onTokenRejected, setAuth } from './auth';
 
@@ -148,11 +149,14 @@ async function signedIn(token: string, account: Account) {
 }
 
 /**
- * Step 1: ask the API to email a code.
+ * Step 1: ask the API to email a code. A bot check goes with it, so nobody can
+ * have our API send mail to strangers in bulk; it takes a moment.
  * @returns devCode only when the API runs in its local test mode
  */
 export async function requestCode(email: string): Promise<{ devCode?: string }> {
-	return post('/auth/code', { email });
+	// JSON.stringify leaves out `altcha` when it's undefined (no solution).
+	const altcha = await solveBotCheck('common-era:auth-code');
+	return post('/auth/code', { email, altcha });
 }
 
 /** Step 2: check the code from the email. */

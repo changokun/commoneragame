@@ -6,6 +6,9 @@
  */
 import { describe, it, expect, beforeEach, vi } from "vitest";
 
+// The bot check has its own tests; here it just returns something to send.
+vi.mock("./botCheck", () => ({ solveBotCheck: vi.fn(async () => "SOLUTION") }));
+
 const API = "http://api.test";
 
 /** A fake fetch that answers each path with the given status and body. */
@@ -32,6 +35,14 @@ describe("account service", () => {
 	beforeEach(() => {
 		localStorage.clear();
 		vi.stubEnv("VITE_API_URL", API);
+	});
+
+	it("sends a bot check's solution when asking for a code", async () => {
+		const fetchMock = fakeApi({ "/auth/code": { body: { sent: true } } });
+		const { requestCode } = await load();
+		await requestCode("ada@example.com");
+		const [, options] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+		expect(JSON.parse(options.body as string)).toEqual({ email: "ada@example.com", altcha: "SOLUTION" });
 	});
 
 	it("signs an existing account in: stores its token, id and details", async () => {
