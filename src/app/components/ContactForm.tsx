@@ -27,17 +27,20 @@ export function ContactForm() {
 	const [status, setStatus] = useState<"editing" | "sending" | "sent">("editing");
 	const [error, setError] = useState<string | null>(null);
 
-	const submit = async (e: FormEvent) => {
+	const submit = async (e: FormEvent<HTMLFormElement>) => {
 		// Without this, the browser would reload the page to submit the form.
 		e.preventDefault();
 		if (!message.trim()) {
 			setError("Please write a message first.");
 			return;
 		}
+		// Read the honeypot straight from the form: some programs change the page's
+		// fields without React noticing, so state could miss it.
+		const honeypot = String(new FormData(e.currentTarget).get("hp_topic") ?? "");
 		setStatus("sending");
 		setError(null);
 		try {
-			await sendContactMessage(email, message);
+			await sendContactMessage(email, message, honeypot);
 			setStatus("sent");
 		} catch (err) {
 			// The fields keep their text, so nothing has to be typed again.
@@ -86,6 +89,13 @@ export function ContactForm() {
 					value={message}
 					onChange={(e) => setMessage(e.target.value)}
 				/>
+			</div>
+			{/* Honeypot: a field for programs that fill in everything. It's moved off
+			    the screen, since some skip fields with display: none. aria-hidden and
+			    tabIndex keep it away from screen readers and the Tab key. */}
+			<div aria-hidden="true" className="absolute -left-[9999px]">
+				<label htmlFor="contact-topic">Leave this empty</label>
+				<input id="contact-topic" name="hp_topic" type="text" tabIndex={-1} autoComplete="off" />
 			</div>
 			{error && (
 				<Alert variant="destructive">
