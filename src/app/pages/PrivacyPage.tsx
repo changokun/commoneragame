@@ -29,7 +29,7 @@ export function PrivacyPage() {
         <div className="bg-muted/50 rounded-lg p-4 text-center text-sm text-muted-foreground">
           <div className="inline-flex items-center gap-2">
             <Calendar className="h-4 w-4" />
-            <span>Last updated: September 23, 2026</span>
+            <span>Last updated: December 28, 2026</span>
           </div>
         </div>
 
@@ -71,6 +71,12 @@ export function PrivacyPage() {
               <li>
                 <strong>Usage Data:</strong> Information about how you interact with our services, including 
                 the pages you visit, the time and duration of your visits, and other diagnostic data.
+              </li>
+              <li>
+                <strong>Spam Protection:</strong> When you ask for a sign-in code, your browser solves a small 
+                puzzle that shows you’re probably not a bot. We record the result, the time, your IP address and 
+                a scrambled form of your email address, and delete them after 30 days. This uses no cookies and 
+                no outside service.
               </li>
             </ul>
           </section>

@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { useNavigate, useSearchParams } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { Loader2 } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { Card } from "../components/ui/card";
@@ -131,6 +131,11 @@ export function SignInPage() {
 							{busy && <Loader2 className="animate-spin" aria-hidden="true" />}
 							Email me a code
 						</Button>
+						{/* The check itself is in services/botCheck.ts, called by requestCode(). */}
+						<p className="text-sm text-muted-foreground">
+							To stop spam, your browser does a quick automatic check. See our{" "}
+							<Link to="/privacy" className="underline">privacy policy</Link>.
+						</p>
 					</form>
 				)}
 
