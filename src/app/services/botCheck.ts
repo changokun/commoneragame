@@ -16,7 +16,7 @@
 import { getApiUrl } from "../config";
 
 /** What a solution is for. Must be listed in the API's config/botProtection.js. */
-export type BotCheckPurpose = "common-era:auth-code";
+export type BotCheckPurpose = "common-era:auth-code" | "contact:common-era";
 
 /** Give up after this long, so a very slow device doesn't wait forever. */
 const TIMEOUT_MS = 30_000;
@@ -40,7 +40,7 @@ export async function solveBotCheck(purpose: BotCheckPurpose): Promise<string | 
 	const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
 	try {
 		// import() loads code only when this line runs. Most visitors never sign
-		// in, so they never download the solver. `?worker` is Vite's: it makes the
+		// in or write to us, so they never download the solver. `?worker` is Vite's: it makes the
 		// import a Web Worker, code that runs beside the page without freezing it.
 		const [{ solveChallengeWorkers }, { default: PuzzleWorker }] = await Promise.all([
 			import("altcha/lib"),
