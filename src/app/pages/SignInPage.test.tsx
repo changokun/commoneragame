@@ -120,14 +120,12 @@ describe("SignInPage", () => {
 		expect(await screen.findByLabelText("Code")).toBeInTheDocument();
 	});
 
-	it("asks a new question after going back", async () => {
+	it("has no way back to the email step", async () => {
 		vi.mocked(requestCode).mockResolvedValue({});
 		renderPage();
 		await getToCodeStep();
-		vi.mocked(getSignInQuestion).mockResolvedValue({ text: "Another question?", token: "R" });
-		click("Use a different email");
-		expect(await screen.findByLabelText("Another question?")).toHaveValue("");
-		expect(screen.getByLabelText("Email")).toHaveValue("ada@example.com");
+		expect(screen.queryByRole("button", { name: /different email/ })).not.toBeInTheDocument();
+		expect(getSignInQuestion).toHaveBeenCalledTimes(1);
 	});
 
 	it("works without a question when the API has none", async () => {
