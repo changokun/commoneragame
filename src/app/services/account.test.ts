@@ -48,9 +48,30 @@ describe("account service", () => {
 	it("sends the hidden field only when something filled it in", async () => {
 		const fetchMock = fakeApi({ "/auth/code": { body: { sent: true } } });
 		const { requestCode } = await load();
-		await requestCode("ada@example.com", "spam");
+		await requestCode("ada@example.com", { honeypot: "spam" });
 		const [, options] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
 		expect(JSON.parse(options.body as string)).toMatchObject({ hp_topic: "spam" });
+	});
+
+	it("sends the answer with its question's token", async () => {
+		const fetchMock = fakeApi({
+			"/auth/question?lang=en": { body: { question: "What year came right after 1999?", questionToken: "Q" } },
+			"/auth/code": { body: { sent: true } },
+		});
+		const { getSignInQuestion, requestCode } = await load();
+		expect(await getSignInQuestion("en")).toEqual({ text: "What year came right after 1999?", token: "Q" });
+		await requestCode("ada@example.com", { answer: "2000", questionToken: "Q" });
+		const [, options] = fetchMock.mock.calls[1] as unknown as [string, RequestInit];
+		expect(JSON.parse(options.body as string)).toMatchObject({ answer: "2000", questionToken: "Q" });
+	});
+
+	it("goes on without a question when the API has none, or fails", async () => {
+		vi.spyOn(console, "warn").mockImplementation(() => {});
+		fakeApi({ "/auth/question?lang=en": { body: { question: null } } });
+		const { getSignInQuestion } = await load();
+		expect(await getSignInQuestion("en")).toBeNull();
+		fakeApi({ "/auth/question?lang=en": { status: 404, body: {} } });
+		expect(await getSignInQuestion("en")).toBeNull();
 	});
 
 	it("signs an existing account in: stores its token, id and details", async () => {
