@@ -93,6 +93,10 @@ export function AboutPage() {
 								<span className="mt-1">🎯</span>
 								<span>Geographic filters, so that you can focus only on European History, Ancient South American History, Greek History, or any combination</span>
 							</li>
+							<li className="flex items-start gap-3">
+								<span className="mt-1">📊</span>
+								<span>Your own results when you’re signed in: games won, how often you’re right on the first try, and your winning streaks</span>
+							</li>
 						</ul>
 					</section>
 					<section className="space-y-4">
@@ -117,10 +121,6 @@ export function AboutPage() {
 							<li className="flex items-start gap-3">
 								<span className="mt-1">👥</span>
 								<span>Multiplayer games, competitive or cooperative, with each player on their own device</span>
-							</li>
-							<li className="flex items-start gap-3">
-								<span className="mt-1">📊</span>
-								<span>Detailed scoring and statistics to track your progress</span>
 							</li>
 							<li className="flex items-start gap-3">
 								<span className="mt-1">🎨</span>
