@@ -5,17 +5,21 @@
  * A single-page app normally has one index.html for every address, so every
  * page would share one title. After a build, this plugin copies the finished
  * index.html once per public page (about.html, education.html, ...) with that
- * page's own tags. Each copy still loads the same app. nginx serves
- * /about from about.html (see commoneragame-nginx.config).
+ * page's own tags and its text. Each copy still loads the same app. nginx
+ * serves /about from about.html (see commoneragame-nginx.config).
+ *
+ * The text comes from src/prerender.tsx, which needs a second, small build:
+ * Node can't run the app's TypeScript and "@/..." imports as they are.
  *
  * It also writes:
  *   - app.html: served for every other address (games, accounts, admin, typos),
- *     and marked "noindex" so those stay out of search results.
+ *     and marked "noindex" so those stay out of search results. It has no text.
  *   - robots.txt and sitemap.xml.
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Plugin } from 'vite';
+import { pathToFileURL } from 'node:url';
+import type { Plugin, ResolvedConfig } from 'vite';
 import { PUBLIC_PAGES, SITE_URL, getPageMeta, type PublicPage } from '../src/app/seo';
 
 /**
@@ -107,6 +111,48 @@ export function fillShell(html: string, pathname: string): string {
 	return html.replace(SEO_BLOCK, () => `<!-- seo:start -->\n    ${renderSeoTags(pathname)}\n    <!-- seo:end -->`);
 }
 
+/** The element the app draws itself in, as index.html has it. */
+const EMPTY_ROOT = '<div id="root"></div>';
+
+/** Put a page's prerendered HTML where the app will later draw itself. */
+export function fillRoot(html: string, content: string): string {
+	if (!html.includes(EMPTY_ROOT)) throw new Error(`index.html has lost its ${EMPTY_ROOT}.`);
+	return html.replace(EMPTY_ROOT, () => `<div id="root">${content}</div>`);
+}
+
+/**
+ * Build src/prerender.tsx for Node and load it.
+ *
+ * It uses the same vite.config.ts, so settings, the version in the footer and
+ * image addresses are the same as in the app.
+ */
+async function loadPrerenderer(config: ResolvedConfig): Promise<(pathname: string) => Promise<string>> {
+	// Inside node_modules, so the built file finds React and the other packages,
+	// and git ignores it.
+	const outDir = path.join(config.root, 'node_modules/.cache/common-era-prerender');
+	// Loaded here, not at the top: the tests import this file too, and Vite
+	// itself can't run in their fake browser.
+	const { build } = await import('vite');
+	await build({
+		root: config.root,
+		configFile: config.configFile,
+		mode: config.mode,
+		logLevel: 'warn',
+		build: {
+			ssr: 'src/prerender.tsx',
+			outDir,
+			emptyOutDir: true,
+			copyPublicDir: false,
+			rollupOptions: { output: { entryFileNames: 'prerender.mjs' } },
+		},
+	});
+	const file = pathToFileURL(path.join(outDir, 'prerender.mjs')).href;
+	// Node keeps imported files in memory. The changing "?..." makes it load
+	// the new one when one process builds more than once.
+	const { renderPage } = await import(`${file}?${Date.now()}`);
+	return renderPage;
+}
+
 /** The file that serves an address: "/" is index.html, "/about" is about.html. */
 function fileFor(pathname: string): string {
 	return pathname === '/' ? 'index.html' : `${pathname.slice(1)}.html`;
@@ -126,8 +172,15 @@ const ROBOTS = `User-agent: *\nAllow: /\n\nSitemap: ${SITE_URL}/sitemap.xml\n`;
 
 /** The plugin. */
 export function seoFiles(): Plugin {
+	let config: ResolvedConfig;
 	return {
 		name: 'common-era-seo-files',
+		// Not in the second build (see loadPrerenderer), which would otherwise
+		// start a third one, and so on.
+		apply: (_config, { isSsrBuild }) => !isSsrBuild,
+		configResolved(resolved) {
+			config = resolved;
+		},
 		// Runs in dev too, so the homepage's tags can be checked locally.
 		transformIndexHtml: (html) => fillShell(html, '/'),
 		generateBundle() {
@@ -136,11 +189,13 @@ export function seoFiles(): Plugin {
 		},
 		// writeBundle: runs once the files are on disk, so index.html already
 		// names the built script and stylesheet, and the copies will too.
-		writeBundle(options) {
+		async writeBundle(options) {
 			const dir = options.dir!;
 			const shell = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
+			const renderPage = await loadPrerenderer(config);
 			for (const page of PUBLIC_PAGES) {
-				fs.writeFileSync(path.join(dir, fileFor(page.path)), fillShell(shell, page.path));
+				const html = fillRoot(fillShell(shell, page.path), await renderPage(page.path));
+				fs.writeFileSync(path.join(dir, fileFor(page.path)), html);
 			}
 			fs.writeFileSync(path.join(dir, 'app.html'), fillShell(shell, '/app.html'));
 		},
