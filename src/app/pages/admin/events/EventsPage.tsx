@@ -7,6 +7,9 @@ import { formatEventDateForDisplay } from "../../../utils";
 import { chronologicalSortKey } from "../../../game/placement";
 import { adminFetch, setEventsStatus } from "../../../services/adminAuth";
 import { DIFFICULTY_LABELS, STATUS_LABELS } from "../../../constants";
+import { listTags, type AdminTag } from "../../../services/adminTags";
+import { buildTagRows, tagMatcher } from "../tags/tagTree";
+import { TagFilter } from "./TagFilter";
 import { readEventsView, saveEventsView } from "./eventsView";
 import { rollingEditPath, startRollingEdit } from "./rollingEdit";
 
@@ -100,6 +103,10 @@ export function EventsPage() {
   // Status filter state - array of selected status strings
   // Empty array means all statuses (no filtering)
   const [selectedStatuses, setSelectedStatuses] = useState<string[]>(savedView.statuses);
+
+  // Tag filter: every tag there is, and the ids of the chosen ones.
+  const [tags, setTags] = useState<AdminTag[]>([]);
+  const [selectedTags, setSelectedTags] = useState<string[]>(savedView.tags);
 
   // Only events players submitted (through /contribute or "My events").
   const [onlyContributed, setOnlyContributed] = useState(savedView.onlyContributed);
@@ -233,7 +240,17 @@ export function EventsPage() {
         // Fetch all events with feedbacks included
         // Currently client-side pagination; could be changed to server-side
         // by adding &page=${currentPage}&limit=${itemsPerPage} if backend supports it
-        const response = await adminFetch('/admin/events/?includeFeedbacks=true');
+        // The tags load alongside, before anything shows: without them a
+        // remembered tag filter would first hide too many events. If only they
+        // fail, the list still works, so that isn't an error for the page.
+        const [response, allTags] = await Promise.all([
+          adminFetch('/admin/events/?includeFeedbacks=true'),
+          listTags().catch((err) => {
+            console.error('Failed to fetch tags:', err);
+            return [];
+          }),
+        ]);
+        setTags(allTags);
         if (!response.ok) throw new Error(`Failed to fetch: ${response.status}`);
         const data = await response.json();
         setEvents(data.events);
@@ -256,6 +273,9 @@ export function EventsPage() {
    * Uses regex for search if valid, falls back to simple string includes
    * Filters by selected difficulty levels and status values if any are selected
    */
+  // useMemo: the tag tree is worked out again only when the tags or the choice change
+  const matchesTags = useMemo(() => tagMatcher(buildTagRows(tags), selectedTags), [tags, selectedTags]);
+
   const filteredEvents = useMemo(() => {
     return events.filter(event => {
       // Search filter - if searchQuery is empty, always passes
@@ -285,9 +305,9 @@ export function EventsPage() {
       // Source filter - only events with a submitting player
       const matchesSource = !onlyContributed || Boolean(event.submitter);
 
-      return matchesSearch && matchesDifficulty && matchesStatus && matchesSource;
+      return matchesSearch && matchesDifficulty && matchesStatus && matchesSource && matchesTags((event.tags ?? []).map(String));
     });
-  }, [events, searchQuery, selectedDifficulties, selectedStatuses, onlyContributed]);
+  }, [events, searchQuery, selectedDifficulties, selectedStatuses, onlyContributed, matchesTags]);
 
   // Calculate pagination derived values using useMemo for performance
   // Only recalculates when filteredEvents, currentPage, or itemsPerPage change
@@ -301,13 +321,14 @@ export function EventsPage() {
       searchQuery,
       difficulties: selectedDifficulties,
       statuses: selectedStatuses,
+      tags: selectedTags,
       onlyContributed,
       sortBy,
       sortDirection,
       itemsPerPage,
       currentPage,
     });
-  }, [searchQuery, selectedDifficulties, selectedStatuses, onlyContributed, sortBy, sortDirection, itemsPerPage, currentPage]);
+  }, [searchQuery, selectedDifficulties, selectedStatuses, selectedTags, onlyContributed, sortBy, sortDirection, itemsPerPage, currentPage]);
 
   // useEffect: step back to the last page if the current one no longer exists,
   // e.g. after publishing the last events on a page of pending ones. Only once
@@ -873,6 +894,16 @@ export function EventsPage() {
 					)}
 				</div>
 			</div>
+
+			{/* TAG FILTER */}
+			<TagFilter
+				tags={tags}
+				selected={selectedTags}
+				onChange={(next) => {
+					setSelectedTags(next);
+					setCurrentPage(1);
+				}}
+			/>
 
 			{/* SOURCE FILTER - only events players submitted */}
 			<div className="mb-4 flex items-center gap-2">

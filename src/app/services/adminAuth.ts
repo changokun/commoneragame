@@ -216,6 +216,17 @@ export async function setEventsStatus(ids: string[], status: 'pending' | 'publis
   return data.updated;
 }
 
+/**
+ * Delete an event for good. The API allows it only for an event with an
+ * unresolved duplicate flag that no game has used, and says why otherwise.
+ */
+export async function deleteDuplicateEvent(id: string): Promise<void> {
+  const response = await adminFetch(`/admin/events/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  if (response.ok) return;
+  const data = await response.json().catch(() => ({}));
+  throw new Error(data.message || `Failed: ${response.status}`);
+}
+
 /** Block or unblock a contributor (admin event editor). */
 export async function setContributorBlocked(playerId: string, blocked: boolean): Promise<boolean> {
   const response = await adminFetch(`/admin/players/${encodeURIComponent(playerId)}/contributor`, {
