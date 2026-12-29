@@ -29,7 +29,7 @@ export function PrivacyPage() {
         <div className="bg-muted/50 rounded-lg p-4 text-center text-sm text-muted-foreground">
           <div className="inline-flex items-center gap-2">
             <Calendar className="h-4 w-4" />
-            <span>Last updated: December 28, 2026</span>
+            <span>Last updated: December 29, 2026</span>
           </div>
         </div>
 
@@ -69,12 +69,17 @@ export function PrivacyPage() {
                 <strong>Account Information:</strong> If you create an account, we collect your username and email address.
               </li>
               <li>
+                <strong>Sign-in Emails:</strong> When we email you a sign-in code, we record your email address, the time, and whether 
+                the email could be sent, so we can help if a code doesn’t arrive. We don’t keep the code in this record, and we delete 
+                the record after 30 days. This also applies if you don’t finish creating an account.
+              </li>
+              <li>
                 <strong>Usage Data:</strong> Information about how you interact with our services, including 
                 the pages you visit, the time and duration of your visits, and other diagnostic data.
               </li>
               <li>
                 <strong>Spam Protection:</strong> When you ask for a sign-in code or send us a message, your 
-                browser solves a small puzzle that shows you’re probably not a bot. We record the result, the time, your IP address and 
+                browser solves a small puzzle that shows you’re probably not a bot. For this check we record the result, the time, your IP address and 
                 a scrambled form of your email address, and delete them after 30 days. This uses no cookies and 
                 no outside service. Requests for a code are also checked automatically for signs of spam, such as a 
                 throwaway email address, and refused if they look automated. Contact messages are checked in the same way. Those that 
