@@ -6,6 +6,17 @@ export interface AdminTag {
 	_id: string;
 	name: string;
 	description?: string;
+	/** The parent tag's id. null = a tag at the top. */
+	parent?: string | null;
+	/** Other names for the same tag */
+	aliases?: string[];
+}
+
+/** Every tag, A to Z. */
+export async function listTags(): Promise<AdminTag[]> {
+	const response = await adminFetch("/tags/all");
+	if (!response.ok) throw new Error(`The tags didn't load (${response.status}).`);
+	return response.json();
 }
 
 /**

@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useParams, useNavigate } from "react-router";
+import { useParams, useNavigate, useLocation } from "react-router";
 import { Input } from "../../../components/ui/input";
 import { Label } from "../../../components/ui/label";
 import { Card } from "../../../components/ui/card";
@@ -24,6 +24,9 @@ export function EditTagPage() {
 	
 	const { id } = useParams<{ id: string }>();
 	const navigate = useNavigate();
+	// The tags list puts its filters and sorting (its address's "?...") in the
+	// link's state, so "Back to Tags" can show the list as it was.
+	const listSearch: string = useLocation().state?.tagsSearch ?? '';
 	
 	// Tag data state with parent field
 	const [tag, setTag] = useState<Tag | null>(null);
@@ -238,7 +241,7 @@ export function EditTagPage() {
 			)}
 			
 			{/* Back button */}
-			<Button variant="ghost" onClick={() => navigate('/admin/tags')} className="gap-2">
+			<Button variant="ghost" onClick={() => navigate(`/admin/tags${listSearch}`)} className="gap-2">
 				<ArrowLeft className="h-4 w-4" />
 				Back to Tags
 			</Button>

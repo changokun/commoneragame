@@ -39,7 +39,7 @@ export function AddTagForm({ onCancel }: AddTagFormProps) {
 	};
 
 	return (
-		<Card className="p-6 mb-6">
+		<Card className="p-6">
 			<form onSubmit={handleSubmit} className="space-y-4">
 				<div className="space-y-2">
 					<Label htmlFor="new-tag-name">Name</Label>
@@ -52,7 +52,7 @@ export function AddTagForm({ onCancel }: AddTagFormProps) {
 						autoFocus
 					/>
 					<p id="new-tag-hint" className="text-sm text-muted-foreground">
-						You can add a description and a parent next. Until it has a parent, players see it as a main topic on the New Game page.
+						You can add a description and a parent next. Until it has a parent, the New Game page shows it as an empty heading.
 					</p>
 				</div>
 				{error && (
