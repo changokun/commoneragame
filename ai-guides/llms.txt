@@ -1,9 +1,24 @@
 # Common Era
 
-> Common Era is a browser game: players place historical events, one card at a time, into a timeline in the right order. Players with an account can also suggest new events, and can let their AI assistant do the research and writing.
+> Common Era is a free history game played in a web browser. Players draw a card describing a historical event, with its date hidden, and place it in the right spot on their timeline. No account is needed to play.
 
-The game itself is played in the browser and has no API meant for AI agents. What an AI assistant can do for a player is suggest events, with a personal API key the player makes on their account page.
+- Made by Alex Brown, who is currently the only person adding and evaluating events.
+- The game has more than 400 events, from hundreds of millions of years ago to the 2020s.
+- Players can choose a time period, places, topics and a difficulty from elementary school to PhD.
+- One person plays, or a group plays together around one screen. Multiplayer games on several devices are planned, not available yet.
+- Players with an account can suggest new events, and can let their AI assistant do the research and writing. Every suggested event is reviewed before it goes into the game.
+- The game is not intended for children under 13 to use themselves. Younger classes can play with their teacher, who runs the game on one screen.
+
+## Pages
+
+- [Play](/new-game): start a game.
+- [About](/about): how to play, what's planned, who makes the game and how events are reviewed.
+- [For teachers](/education): how to use the game in a history lesson.
+- [What BCE and CE mean](/why-ce): where the terms come from, and why the game is named after them.
+- [Contact](/contact): a contact form and the Discord server.
 
 ## For AI assistants
+
+The game itself is played in the browser and has no API meant for AI agents. What an AI assistant can do for a player is suggest events, with a personal API key the player makes on their account page.
 
 - [Contributing events](/contribute.md): how to download the list of existing events, write new ones in the right format, and submit them with the player's API key.

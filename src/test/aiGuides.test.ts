@@ -7,6 +7,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { PUBLIC_PAGES } from "../app/seo";
 import { AI_GUIDES, renderGuide } from "../../vite/aiGuides";
 
 const read = (name: string) => fs.readFileSync(path.resolve(__dirname, "../../ai-guides", name), "utf8");
@@ -33,5 +34,10 @@ describe("AI guides", () => {
 
 	it("are linked: llms.txt points to the contributor guide", () => {
 		expect(read("llms.txt")).toContain("(/contribute.md)");
+	});
+
+	it("llms.txt links only to pages that exist", () => {
+		const known = [...PUBLIC_PAGES.map((page) => page.path), "/contribute.md"];
+		for (const [, link] of read("llms.txt").matchAll(/\]\(([^)]+)\)/g)) expect(known).toContain(link);
 	});
 });
