@@ -59,19 +59,17 @@ export function SignInPage() {
 		return () => clearTimeout(timer);
 	}, [resendIn]);
 
-	// Get a new question each time the email step appears, also after "Use a
-	// different email". `ignore` drops an answer that comes too late: after
-	// leaving the step, or from the extra run React does in development.
+	// Get the question once, when the page opens: [] means "no dependencies".
+	// There's no way back to the email step, so one is enough. `ignore` drops an
+	// answer that comes after the page closed, or from the extra run React does
+	// in development.
 	useEffect(() => {
-		if (step !== "email") return;
 		let ignore = false;
-		setQuestion(undefined);
-		setAnswer("");
 		// The site is in English for now. Pass the player's language here once
 		// there are others.
 		getSignInQuestion("en").then((q) => { if (!ignore) setQuestion(q); });
 		return () => { ignore = true; };
-	}, [step]);
+	}, []);
 
 	/**
 	 * Run an API call with the busy flag and error message handled.
@@ -165,7 +163,6 @@ export function SignInPage() {
 									autoComplete="off"
 									required
 									maxLength={40}
-									placeholder="A year, like 1850"
 									value={answer}
 									onChange={(e) => setAnswer(e.target.value)}
 								/>
@@ -227,10 +224,7 @@ export function SignInPage() {
 							{busy && <Loader2 className="animate-spin" aria-hidden="true" />}
 							Continue
 						</Button>
-						<div className="flex flex-wrap justify-between gap-2 text-sm">
-							<Button type="button" variant="link" className="px-0" onClick={() => { setStep("email"); setError(null); }}>
-								Use a different email
-							</Button>
+						<div className="text-sm">
 							<Button type="button" variant="link" className="px-0" disabled={busy || resendIn > 0} onClick={() => sendCode()}>
 								{resendIn > 0 ? `Send a new code (${resendIn}s)` : "Send a new code"}
 							</Button>
