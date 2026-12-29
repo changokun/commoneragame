@@ -39,6 +39,8 @@ prepareStorage();
 applyPageMeta(router.state.location.pathname);
 router.subscribe((state) => applyPageMeta(state.location.pathname));
 
+// On a public page, #root already holds the page's text, for crawlers that
+// don't run JavaScript (src/prerender.tsx). React replaces it here.
 createRoot(rootElement).render(
   <StrictMode>
     <App />

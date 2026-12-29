@@ -48,6 +48,14 @@ export function ContactForm() {
 		}
 	};
 
+	// No `window` means the build is prerendering this page (src/prerender.tsx).
+	// A form in that HTML would be on screen before the app is running: text
+	// typed into it would be lost, and sending it would put the visitor's email
+	// address in the page's address. So the form waits for the app.
+	if (typeof window === "undefined") {
+		return <p className="text-muted-foreground">Loading the form…</p>;
+	}
+
 	if (!getContactApiKey()) {
 		return <p className="text-muted-foreground">The contact form isn’t available right now. You can reach us on Discord.</p>;
 	}

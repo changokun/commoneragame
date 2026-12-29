@@ -131,7 +131,9 @@ function subscribe(listener: () => void): () => void {
  * when the player signs in, renames or signs out.
  */
 export function useAccount(): Account | null {
-	return useSyncExternalStore(subscribe, getStoredAccount);
+	// The third argument is the value where there's no browser: when the build
+	// prerenders the public pages (src/prerender.tsx), nobody is signed in.
+	return useSyncExternalStore(subscribe, getStoredAccount, () => null);
 }
 
 /**

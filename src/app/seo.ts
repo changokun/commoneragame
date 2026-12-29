@@ -26,8 +26,8 @@ export interface PublicPage {
 }
 
 /**
- * Every public page. ADD NEW PUBLIC PAGES HERE: any address not listed is
- * kept out of search results.
+ * Every public page. ADD NEW PUBLIC PAGES HERE, and their route in
+ * publicRoutes.tsx: any address not listed is kept out of search results.
  */
 export const PUBLIC_PAGES: PublicPage[] = [
 	{

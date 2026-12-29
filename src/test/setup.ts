@@ -22,13 +22,16 @@ globalThis.ResizeObserver ??= class {
 
 // jsdom has no matchMedia, which rsuite's date picker calls. This one answers
 // "no match" to every query, like a desktop browser with no special settings.
-window.matchMedia ??= ((query: string) => ({
-	matches: false,
-	media: query,
-	onchange: null,
-	addEventListener: () => {},
-	removeEventListener: () => {},
-	addListener: () => {},
-	removeListener: () => {},
-	dispatchEvent: () => false,
-})) as typeof window.matchMedia;
+// (prerender.test.tsx runs without jsdom, so there's no window to add it to.)
+if (typeof window !== 'undefined') {
+	window.matchMedia ??= ((query: string) => ({
+		matches: false,
+		media: query,
+		onchange: null,
+		addEventListener: () => {},
+		removeEventListener: () => {},
+		addListener: () => {},
+		removeListener: () => {},
+		dispatchEvent: () => false,
+	})) as typeof window.matchMedia;
+}
