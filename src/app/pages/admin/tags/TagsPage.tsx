@@ -2,8 +2,9 @@ import { useState, useEffect } from "react";
 import { Link } from "react-router";
 import { Button } from "../../../components/ui/button";
 import { Card } from "../../../components/ui/card";
-import { Loader2 } from "lucide-react";
+import { Loader2, Plus } from "lucide-react";
 import { adminFetch } from "../../../services/adminAuth";
+import { AddTagForm } from "./AddTagForm";
 
 interface Tag {
   _id: string;
@@ -16,6 +17,8 @@ export function TagsPage() {
   const [tags, setTags] = useState<Tag[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // Whether the "Add tag" form is open. It takes the button's place.
+  const [isAdding, setIsAdding] = useState(false);
 
   useEffect(() => {
     const fetchAllTags = async () => {
@@ -52,7 +55,14 @@ export function TagsPage() {
     <div className="max-w-4xl mx-auto p-8">
       <div className="flex justify-between items-center mb-6">
         <h1 className="text-3xl font-bold">Tags</h1>
+        {!isAdding && (
+          <Button onClick={() => setIsAdding(true)}>
+            <Plus aria-hidden="true" />
+            Add tag
+          </Button>
+        )}
       </div>
+      {isAdding && <AddTagForm onCancel={() => setIsAdding(false)} />}
       <Card className="p-6">
         {tags.length === 0 ? (
           <p className="text-muted-foreground text-center py-8">No tags found.</p>
