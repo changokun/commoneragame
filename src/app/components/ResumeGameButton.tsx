@@ -2,28 +2,36 @@ import { useState, useEffect } from "react";
 import { Link } from "react-router";
 import { Button } from "./ui/button";
 import { PlayCircle } from "lucide-react";
+import { useAccount } from "../services/account";
+import { getMyCurrentGameId } from "../services/myGames";
 import { getSavedGameId } from "../services/storage";
 
 /**
  * ResumeGameButton Component
- * 
- * This component checks for a saved current game ID (services/storage.ts).
- * If a game ID exists, it renders a button that links to the play page for that game.
- * This allows users to quickly resume their in-progress game.
- * 
+ *
+ * Links to the player's unfinished game, if there is one.
+ * - Anonymous: the game this browser saved (services/storage.ts).
+ * - Signed in: the account's latest unfinished game, which may have been
+ *   started on another device, so the API is asked.
+ *
  * @returns {JSX.Element | null} The Resume Game button if a game exists, otherwise null
  */
 export function ResumeGameButton() {
 	const [gameId, setGameId] = useState<string | null>(null);
+	const accountId = useAccount()?._id;
 
-	// useEffect: read the saved game ID once, on mount (storage is read after
-	// the first render, so the page never waits on it)
+	// useEffect: runs after the first render, and again when the player signs in
+	// or out. The saved game shows at once; the account's replaces it.
 	useEffect(() => {
-		const savedGameId = getSavedGameId();
-		if (savedGameId) {
-			setGameId(savedGameId);
-		}
-	}, []);
+		setGameId(getSavedGameId());
+		if (!accountId) return;
+		// `ignore` drops an answer for an account that has since signed out.
+		let ignore = false;
+		getMyCurrentGameId()
+			.then((id) => { if (!ignore) setGameId(id); })
+			.catch((err) => console.warn("Could not look up the account's game; using the saved one.", err));
+		return () => { ignore = true; };
+	}, [accountId]);
 
 	// If no game ID found, don't render anything
 	if (!gameId) {

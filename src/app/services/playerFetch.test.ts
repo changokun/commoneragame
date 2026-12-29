@@ -126,6 +126,18 @@ describe("ensureVerifiedAuth", () => {
 		expect(rejected).toHaveBeenCalledTimes(1);
 	});
 
+	it("follows a sign-in and a sign-out without a page load", async () => {
+		const auth = await freshAuth();
+		auth.setAuth("anon-token", "anon");
+		mockFetch.mockResolvedValueOnce(json(200, { account: null })); // /auth/me
+		expect(await auth.ensureVerifiedAuth()).toBe("anon");
+		auth.setAuth("account-token", "ada"); // signs in
+		expect(await auth.ensureVerifiedAuth()).toBe("ada");
+		auth.clearAuth(); // signs out
+		mockFetch.mockResolvedValueOnce(json(200, { token: "t", playerId: "anon" }));
+		expect(await auth.ensureVerifiedAuth()).toBe("anon");
+	});
+
 	it("trusts the stored token when the API can't be reached", async () => {
 		const auth = await freshAuth();
 		auth.setAuth("good", "p1");

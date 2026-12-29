@@ -1,4 +1,4 @@
-import { useParams, useNavigate, Link } from "react-router";
+import { useParams, useNavigate, useLocation, Link } from "react-router";
 import { useEffect, useState, useCallback, useMemo } from "react";
 import { Settings, PlusCircle, Users, Flag } from "lucide-react";
 import { Button } from "../components/ui/button";
@@ -26,7 +26,7 @@ import { EventCard } from "../components/EventCard";
 import { DrawPanelHorizontal } from "../components/DrawPanelHorizontal";
 import { DrawPanelVertical } from "../components/DrawPanelVertical";
 import { ensureVerifiedAuth, playerFetch } from "../services/auth";
-import { getStoredAccount } from "../services/account";
+import { getStoredAccount, useAccount } from "../services/account";
 import { getApiUrl } from "../config";
 import { countMistakes, mistakeModeOf, getGameEndResult } from "../game/gameEnd";
 import { HealthBar } from "../components/HealthBar";
@@ -66,6 +66,7 @@ function mistakeGuideText(mode: MistakeMode): string {
 export function PlayPage() {
 	const { gameId: urlGameId } = useParams();
 	const navigate = useNavigate();
+	const location = useLocation();
 
 	// ==========================================================================
 	// GAME ID
@@ -73,7 +74,10 @@ export function PlayPage() {
 	// gameId is derived from URL params or the saved game (services/storage.ts) and never changes
 	// It's required for the page to function, so if it doesn't exist we show an error
 	// We don't use useState because it's computed once and never modified
-	const gameId = urlGameId || getSavedGameId() || null;
+	// useMemo: read the saved game again only after a navigation (each has its own
+	// location.key). It's forgotten when the game ends or the player is signed
+	// out, and this page must keep showing its game then.
+	const gameId = useMemo(() => urlGameId || getSavedGameId() || null, [urlGameId, location.key]);
 
 
 	// ==========================================================================
@@ -85,6 +89,27 @@ export function PlayPage() {
 	// If there's a match, the user is a participant; otherwise, they're a spectator
 	const [userSession, setUserSession] = useState<UserSession | null>(null);
 	const [isLoadingSession, setIsLoadingSession] = useState(true);
+
+	// useAccount re-renders this page when the player is signed out, here (the
+	// API rejected an expired token) or in another tab.
+	const account = useAccount();
+	// Who was signed in when the page opened. useState keeps its first value, so
+	// this still says whose game it was after the account is gone.
+	const [accountAtStart] = useState(account);
+	// The API refused a call because the game is somebody's account game.
+	const [wasRefused, setWasRefused] = useState(false);
+	const [signInDismissed, setSignInDismissed] = useState(false);
+
+	/**
+	 * playerFetch() for this game's routes. The API lets only the owner change
+	 * an account's game, so each call needs the player's token. A 403 opens the
+	 * "Sign in to keep playing" dialog (unless somebody is signed in).
+	 */
+	const gameFetch = async (path: string, init: RequestInit = {}): Promise<Response> => {
+		const response = await playerFetch(`${getApiUrl()}/games/${gameId}${path}`, init);
+		if (response.status === 403) setWasRefused(true);
+		return response;
+	};
 
 	// Flag to indicate if the current user is a spectator (not a player in this game)
 	// This is computed based on whether userSession._id matches any player in gameState.players
@@ -181,13 +206,9 @@ export function PlayPage() {
 					data.state.incorrectCardStack = data.state.incorrectCardStack.filter(Boolean);
 				}
 				setGameState(data);
-				// Remember an unfinished game, so /play and "Resume" come back to it
-				// (todo: not for spectators). A finished game is forgotten instead.
-				if (data.state?.state === 'complete') {
-					forgetSavedGameId(id);
-				} else {
-					saveGameId(id);
-				}
+				// "Resume" shouldn't offer a finished game. An unfinished one is
+				// remembered below, once we know this isn't a spectator.
+				if (data.state?.state === 'complete') forgetSavedGameId(id);
 				// Only the game being looked at needs its events cached: dropping
 				// the other games' caches keeps storage from filling up over time.
 				clearEventCaches(id);
@@ -246,7 +267,8 @@ export function PlayPage() {
 			}
 		};
 		loadSession();
-	}, [])
+		// Again when the player signs in or out, since that changes their id.
+	}, [account?._id])
 
 
 	/**
@@ -261,7 +283,11 @@ export function PlayPage() {
 		}
 
 		// Check if user is a spectator (userSession._id doesn't match any player in the game)
-		setIsSpectator(!gameState.players.some(player => player._id === userSession._id));
+		const isPlayer = gameState.players.some(player => player._id === userSession._id);
+		setIsSpectator(!isPlayer);
+		// Remember the player's own unfinished game, so /play and "Resume" come
+		// back to it. Not one they only watch.
+		if (isPlayer && gameState.state.state !== 'complete') saveGameId(gameState._id);
 
 		// Check if it's the user's turn
 		// currentTurn is an index into the players array
@@ -337,10 +363,8 @@ export function PlayPage() {
 				// (fire-and-forget): the UI updates right away, without waiting.
 				(async () => {
 					try {
-						const apiUrl = getApiUrl();
 						console.log('updating EOGame state with API')
-						// playerFetch adds the player's token (replacing it once if rejected)
-						const response = await playerFetch(`${apiUrl}/games/${gameId}/state`, {
+						const response = await gameFetch('/state', {
 							method: 'POST',
 							headers: { 'Content-Type': 'application/json' },
 							body: JSON.stringify({
@@ -544,8 +568,12 @@ export function PlayPage() {
 
 		try {
 			console.log('DRAWING ONE EVENT FROM API')
-			const apiUrl = getApiUrl();
-			const response = await fetch(`${apiUrl}/games/${gameId}/draw`);
+			const response = await gameFetch('/draw');
+			// Not our game (any more): gameFetch opened the sign-in dialog.
+			if (response.status === 403) {
+				setIsPaused(false);
+				return;
+			}
 			let data = await response.json();
 			console.log('response', response, 'data', data, typeof data)
 
@@ -661,12 +689,10 @@ export function PlayPage() {
 		if (!gameState || !userSession) return null;
 
 		try {
-			const apiUrl = getApiUrl();
-
 			// Use the userSession._id to identify the user making the move
 			// This ensures the correct player is credited with the move
 			console.log('POSTING MOVE REPORT TO API')
-			const response = await fetch(`${apiUrl}/games/${gameId}/player/${userSession._id}`, {
+			const response = await gameFetch(`/player/${userSession._id}`, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({ eventId, success, a, b, aDisplay, bDisplay, earlierEventId, laterEventId, missGaps, missYears })
@@ -793,7 +819,8 @@ export function PlayPage() {
 	// Helper function to redraw a card from the incorrect stack
 	// Called when user clicks on an incorrect card instead of a random draw
 	const handleRedrawCard = async (card: any) => {
-		if (!gameState) return;
+		// Spectators can't draw
+		if (!gameState || isSpectator || !isUserTurn) return;
 
 		console.log('user wants this card again', card)
 		setIsPaused(true);
@@ -817,8 +844,7 @@ export function PlayPage() {
 			setDrawnCard(card);
 
 			// console.log('POSTING TO UDPATE RE_DRAWN CARD. NO DATA, JUST THE ID ON THE URL', card._id)
-			const apiUrl = getApiUrl();
-			const response = await fetch(`${apiUrl}/games/${gameId}/draw/${card._id}`, {
+			const response = await gameFetch(`/draw/${card._id}`, {
 				method: 'POST'
 			});
 			if (response.status === 201) {
@@ -858,6 +884,11 @@ export function PlayPage() {
 		})
 	}
 
+	// Signed out of a game that belongs to an account: the sign-in expired, or
+	// the player signed out in another tab. Offer the way back.
+	const wasMine = !isGameOver && gameState.players.some((player) => player._id === accountAtStart?._id);
+	const needsSignIn = !account && (wasRefused || wasMine) && !signInDismissed;
+
 	// console.log('errorModal before render', errorModal)
 	return (
 		<div className={`${isPaused ? "is-paused " : ""}h-full w-full flex flex-col overflow-hidden relative`}>
@@ -874,6 +905,23 @@ export function PlayPage() {
 				<ErrorModalDialog {...errorModal} />
 			</div>
 		)}
+
+		{/* onOpenChange(false) comes from "Just watch" and the Escape key. A move the
+		    API refused isn't lost: its card is still drawn when the game reloads. */}
+		<AlertDialog open={needsSignIn} onOpenChange={(open) => { if (!open) setSignInDismissed(true); }}>
+			<AlertDialogContent>
+				<AlertDialogHeader>
+					<AlertDialogTitle>Sign in to keep playing</AlertDialogTitle>
+					<AlertDialogDescription>
+						This game belongs to an account, and you’re signed out. Sign in to carry on where you left off.
+					</AlertDialogDescription>
+				</AlertDialogHeader>
+				<AlertDialogFooter>
+					<AlertDialogCancel>Just watch</AlertDialogCancel>
+					<AlertDialogAction onClick={() => navigate(`/sign-in?next=/play/${gameId}`)}>Sign in</AlertDialogAction>
+				</AlertDialogFooter>
+			</AlertDialogContent>
+		</AlertDialog>
 
 
 

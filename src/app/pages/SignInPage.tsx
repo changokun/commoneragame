@@ -249,7 +249,7 @@ export function SignInPage() {
 								onChange={(e) => setUsername(e.target.value)}
 							/>
 							<p id="signin-username-help" className="text-sm text-muted-foreground">
-								3 to 24 characters. Only the game’s admins see it for now.
+								3 to 24 characters. Anyone you share a game’s link with can see it.
 							</p>
 						</div>
 						<Button type="submit" className="w-full" disabled={busy || username.trim().length < 3}>
