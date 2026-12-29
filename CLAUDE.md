@@ -25,6 +25,7 @@ npm run test:coverage
 - CI: `.github/workflows/ci.yml` runs `npm ci`, `npx vitest run` and `npm run build` (with a placeholder `VITE_API_URL`) on every PR and on every push to `main`.
 - Version: the footer shows the built commit's date and short hash (`vite/appVersion.ts`, `src/app/version.ts`). A trailing `+` means uncommitted edits were in the build, so commit before building for deployment. No tags to maintain.
 - Deployment: `dist/` is served by nginx as an SPA (`commoneragame-nginx.config`): `/about` is served from `about.html`, and any address without a file from `app.html`.
+- To deploy, only when the user asks: `bash scripts/deploy.sh`, on an up-to-date `main`. It builds, uploads `dist/` with rsync as `deploy@commoneragame` (assets first, pages last) and compares every live file with the build. `--check` only compares. That user can't change nginx: the user installs config changes. Until the server accepts the key, the user uploads `dist/` by FTP.
 
 ## Code style (from AGENTS.md)
 
