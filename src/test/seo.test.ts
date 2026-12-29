@@ -1,6 +1,8 @@
 /** Titles, descriptions and the files search engines read. */
+import fs from 'node:fs';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { RouteObject } from 'react-router';
+import { lastChanged } from '../../vite/pageDates';
 import { fillShell, renderSitemap } from '../../vite/seoFiles';
 import { applyPageMeta } from '../app/applyPageMeta';
 import { PUBLIC_PAGES, getPageMeta } from '../app/seo';
@@ -22,6 +24,17 @@ describe('the list of public pages', () => {
 	});
 });
 
+describe('page dates', () => {
+	it.each(PUBLIC_PAGES)('$path names files that exist', (page) => {
+		// A renamed file would otherwise just lose its date, unnoticed.
+		for (const file of page.files) expect(fs.existsSync(file), file).toBe(true);
+	});
+
+	it('leaves the date out when git knows nothing about the files', () => {
+		expect(lastChanged({ ...PUBLIC_PAGES[0], files: ['no/such/file.tsx'] })).toBeNull();
+	});
+});
+
 describe('the built files', () => {
 	it('gives a public page its own tags and keeps the app', () => {
 		const html = fillShell(SHELL, '/education');
@@ -39,9 +52,10 @@ describe('the built files', () => {
 		expect(html).toContain('og:image');
 	});
 
-	it('writes valid game facts on the homepage only', () => {
-		const json = fillShell(SHELL, '/').match(/ld\+json">(.*?)<\/script>/)![1];
-		expect(JSON.parse(json).name).toBe('Common Era');
+	it('writes valid facts about the game and the article, both naming the maker', () => {
+		const factsOn = (path: string) => JSON.parse(fillShell(SHELL, path).match(/ld\+json">(.*?)<\/script>/)![1]);
+		expect(factsOn('/')).toMatchObject({ name: 'Common Era', author: { name: 'Alex Brown' } });
+		expect(factsOn('/why-ce')).toMatchObject({ '@type': 'Article', author: { name: 'Alex Brown' }, datePublished: '2026-12-18' });
 		expect(fillShell(SHELL, '/about')).not.toContain('ld+json');
 	});
 

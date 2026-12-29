@@ -111,7 +111,7 @@ export function EducationPage() {
 					Is an event missing? <Link to="/my-events/new" className="underline hover:text-foreground">Add it to the game</Link>. Once we’ve reviewed it, everyone can play it, including your students.
 				</p>
 				<p className="text-sm text-muted-foreground leading-relaxed">
-					Our services aren’t intended for children under 13 to use themselves. See our <Link to="/privacy" className="underline hover:text-foreground">privacy policy</Link>.
+					Teaching children under 13? Run the game yourself on the big screen and play as a class. It isn’t intended for them to use on their own devices, whatever the difficulty. See our <Link to="/privacy" className="underline hover:text-foreground">privacy policy</Link>.
 				</p>
 			</section>
 

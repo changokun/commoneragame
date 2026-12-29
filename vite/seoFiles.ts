@@ -20,6 +20,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Plugin, ResolvedConfig } from 'vite';
+import { lastChanged } from './pageDates';
 import { PUBLIC_PAGES, SITE_URL, getPageMeta, type PublicPage } from '../src/app/seo';
 
 /**
@@ -37,9 +38,15 @@ function escapeHtml(text: string): string {
 	return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-/** Facts about the game in the format search engines read (schema.org). Homepage only. */
-function gameFacts(page: PublicPage): string {
-	const facts = {
+/** Who makes the game, in schema.org's terms. The About page says the same. */
+const MAKER = { '@type': 'Person', name: 'Alex Brown', url: `${SITE_URL}/about` };
+
+/** The day the "Why CE?" page went live. */
+const WHY_CE_PUBLISHED = '2026-12-18';
+
+/** Facts about the game, for the homepage. */
+function gameFacts(page: PublicPage): object {
+	return {
 		'@context': 'https://schema.org',
 		'@type': ['VideoGame', 'WebApplication'],
 		name: 'Common Era',
@@ -53,9 +60,39 @@ function gameFacts(page: PublicPage): string {
 		inLanguage: 'en',
 		isAccessibleForFree: true,
 		offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' },
+		author: MAKER,
 	};
+}
+
+/** Facts about the "Why CE?" page, the site's one article. */
+function articleFacts(page: PublicPage): object {
+	return {
+		'@context': 'https://schema.org',
+		'@type': 'Article',
+		headline: 'What do BCE and CE mean?',
+		description: page.description,
+		image: PREVIEW_IMAGE,
+		mainEntityOfPage: SITE_URL + page.path,
+		inLanguage: 'en',
+		author: MAKER,
+		datePublished: WHY_CE_PUBLISHED,
+		// JSON.stringify leaves out undefined values.
+		dateModified: lastChanged(page) ?? undefined,
+	};
+}
+
+/** The pages with facts in the format search engines read (schema.org). */
+const PAGE_FACTS: Record<string, (page: PublicPage) => object> = {
+	'/': gameFacts,
+	'/why-ce': articleFacts,
+};
+
+/** A page's facts as a tag for its <head>; an empty list if it has none. */
+function factsTag(page: PublicPage): string[] {
+	const facts = PAGE_FACTS[page.path]?.(page);
+	if (!facts) return [];
 	// Escaping "<" means no text in here could ever close the <script> tag.
-	return `<script type="application/ld+json">${JSON.stringify(facts).replace(/</g, '\\u003c')}</script>`;
+	return [`<script type="application/ld+json">${JSON.stringify(facts).replace(/</g, '\\u003c')}</script>`];
 }
 
 /**
@@ -100,7 +137,7 @@ export function renderSeoTags(pathname: string): string {
 		`<link rel="canonical" href="${meta.canonicalUrl}" />`,
 		`<meta property="og:url" content="${meta.canonicalUrl}" />`,
 		...previewTags(title, description),
-		...(page.path === '/' ? [gameFacts(page)] : []),
+		...factsTag(page),
 	].join('\n    ');
 }
 
@@ -158,9 +195,12 @@ function fileFor(pathname: string): string {
 	return pathname === '/' ? 'index.html' : `${pathname.slice(1)}.html`;
 }
 
-/** List the public pages for search engines. */
+/** List the public pages for search engines, with the day each last changed. */
 export function renderSitemap(): string {
-	const urls = PUBLIC_PAGES.map((page) => `  <url><loc>${escapeHtml(SITE_URL + page.path)}</loc></url>`);
+	const urls = PUBLIC_PAGES.map((page) => {
+		const date = lastChanged(page);
+		return `  <url><loc>${escapeHtml(SITE_URL + page.path)}</loc>${date ? `<lastmod>${date}</lastmod>` : ''}</url>`;
+	});
 	return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`;
 }
 
