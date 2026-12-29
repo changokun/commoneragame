@@ -157,7 +157,8 @@ export function SignInPage() {
 							<div className="space-y-2">
 								<Label htmlFor="signin-answer" className="leading-normal">{question.text}</Label>
 								{/* inputMode: phones show their number keys. Any answer is accepted
-								    here; only the API knows whether it's right. */}
+								    here; only the API knows whether it's right. The page
+								    deliberately doesn't say why we ask. */}
 								<Input
 									id="signin-answer"
 									inputMode="numeric"
@@ -165,13 +166,9 @@ export function SignInPage() {
 									required
 									maxLength={40}
 									placeholder="A year, like 1850"
-									aria-describedby="signin-answer-help"
 									value={answer}
 									onChange={(e) => setAnswer(e.target.value)}
 								/>
-								<p id="signin-answer-help" className="text-sm text-muted-foreground">
-									An easy one, to keep bots out. You’ll only get the email if it’s right.
-								</p>
 							</div>
 						)}
 						<Honeypot id="signin-topic" />
@@ -204,11 +201,6 @@ export function SignInPage() {
 								We sent a code to <strong>{email}</strong>. It works for 15 minutes.
 							</p>
 						)}
-						{/* Everyone sees this, whatever they answered: the API doesn't tell us. */}
-						<p className="text-sm text-muted-foreground">
-							No email after a few minutes? Check your spam folder. If it isn’t there, choose “Use a different
-							email” to go back, and check your address and your answer to the question.
-						</p>
 						{/* Only the API's local test mode sends this; never on the live site. */}
 						{devCode && (
 							<p className="text-sm rounded-md bg-muted p-2">
