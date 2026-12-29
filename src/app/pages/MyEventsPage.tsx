@@ -20,7 +20,7 @@ const FILTERS: { value: ContributionStatus | "all"; label: string }[] = [
 
 /**
  * MyEventsPage (/my-events): every event the player (or their AI assistant)
- * has submitted, filterable by status, each linking to its edit page.
+ * has submitted, filterable by status, each linking to its own page.
  * Signed-out visitors are sent to sign in first.
  */
 export function MyEventsPage() {
@@ -83,7 +83,7 @@ export function MyEventsPage() {
 
 			{account.contributorBlocked && (
 				<Alert>
-					<AlertDescription>Your account can no longer add or change events. Contact the game’s admins if you think this is a mistake.</AlertDescription>
+					<AlertDescription>Your account can no longer add events. Contact the game’s admins if you think this is a mistake.</AlertDescription>
 				</Alert>
 			)}
 			{error && (

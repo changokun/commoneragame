@@ -7,6 +7,7 @@ import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { Alert, AlertDescription } from "../components/ui/alert";
 import { ApiKeysSection } from "../components/ApiKeysSection";
+import { EventsSummary } from "../components/contribute/EventsSummary";
 import { PlayerStatsSection } from "../components/PlayerStatsSection";
 import { AccountError, refreshAccount, renameAccount, signOut, useAccount } from "../services/account";
 
@@ -113,8 +114,8 @@ export function AccountPage() {
 			<Card className="p-6">
 				<section aria-labelledby="your-events-heading" className="space-y-4">
 					<div className="space-y-1">
-						<h2 id="your-events-heading" className="text-xl font-medium">Your events</h2>
-						<p className="text-sm text-muted-foreground">Suggest events for the game, and see and change the ones you’ve suggested.</p>
+						<h2 id="your-events-heading" className="text-xl font-medium">Events you added</h2>
+						<EventsSummary />
 					</div>
 					{/* Add one event by hand (the form at /my-events/new), or see them
 					    all. A blocked contributor can't add, so they get only the list. */}

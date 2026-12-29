@@ -1,10 +1,10 @@
 /**
  * The "My events" pages against a small fake API: the list and its
- * filters, adding (with flagged issues shown afterwards), editing and
- * deleting.
+ * filters, adding (with flagged issues shown afterwards), and the read-only page of
+ * one event.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 
 const account = { _id: "p1", username: "Ada", email: "ada@example.com", emailVerified: true, contributorBlocked: false };
@@ -37,8 +37,6 @@ beforeEach(() => {
 		if (method === "GET" && path === "/events") return json({ events: [caesar, published] });
 		if (method === "GET" && path === "/events/e1") return json({ event: caesar });
 		if (method === "POST") return json({ created: [{ index: 0, id: "e1", title: "x", issues: ["Possible duplicate of \"Caesar\"."] }], rejected: [] });
-		if (method === "PATCH") return json({ event: { ...caesar, ...JSON.parse(String(init?.body)) }, issues: [] });
-		if (method === "DELETE") return new Response(null, { status: 204 });
 		return json({ message: "not found" }, 404);
 	}));
 });
@@ -48,13 +46,13 @@ async function renderAt(url: string) {
 	vi.resetModules();
 	const { MyEventsPage } = await import("./MyEventsPage");
 	const { AddEventPage } = await import("./AddEventPage");
-	const { EditMyEventPage } = await import("./EditMyEventPage");
+	const { MyEventPage } = await import("./MyEventPage");
 	render(
 		<MemoryRouter initialEntries={[url]}>
 			<Routes>
 				<Route path="/my-events" element={<MyEventsPage />} />
 				<Route path="/my-events/new" element={<AddEventPage />} />
-				<Route path="/my-events/:id" element={<EditMyEventPage />} />
+				<Route path="/my-events/:id" element={<MyEventPage />} />
 				<Route path="/sign-in" element={<p>Sign-in page</p>} />
 			</Routes>
 		</MemoryRouter>,
@@ -74,7 +72,7 @@ describe("My events", () => {
 	it("notices a block an admin set after sign-in, and hides Add an event", async () => {
 		blockedOnServer = true;
 		await renderAt("/my-events");
-		expect(await screen.findByText(/can no longer add or change events/)).toBeInTheDocument();
+		expect(await screen.findByText(/can no longer add events/)).toBeInTheDocument();
 		expect(screen.queryByRole("link", { name: "Add an event" })).not.toBeInTheDocument();
 	});
 
@@ -100,22 +98,21 @@ describe("My events", () => {
 		expect(calls).toContain("POST /events");
 	});
 
-	it("edits an event, keeping its month and day", async () => {
+	it("shows everything about an event, with nothing to change it", async () => {
 		await renderAt("/my-events/e1");
-		expect(await screen.findByText(/An admin will look at it/)).toBeInTheDocument();
-		fireEvent.change(screen.getByLabelText("Difficulty"), { target: { value: "4" } });
-		fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
-		expect(await screen.findByText("Changes saved.")).toBeInTheDocument();
-		const patch = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === "PATCH")!;
-		expect(JSON.parse(String(patch[1]!.body))).toEqual(expect.objectContaining({ difficulty: 4, year: -44, month: 3, day: 15 }));
+		expect(await screen.findByRole("heading", { name: "Caesar is assassinated" })).toBeInTheDocument();
+		for (const text of ["Waiting for review", "Senators stab Caesar.", "March 15, 44 BCE", "To the day", "Elementary", "Europe"]) {
+			expect(screen.getByText(text)).toBeInTheDocument();
+		}
+		expect(screen.getByRole("link", { name: "https://example.org" })).toHaveAttribute("href", "https://example.org");
+		for (const role of ["button", "textbox", "combobox", "spinbutton"]) {
+			expect(screen.queryByRole(role)).not.toBeInTheDocument();
+		}
+		expect(screen.queryByText("Submitted for review.")).not.toBeInTheDocument();
 	});
 
-	it("deletes a pending event after confirming", async () => {
-		await renderAt("/my-events/e1");
-		fireEvent.click(await screen.findByRole("button", { name: "Delete this event" }));
-		fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete" }));
-		// Back on the list (its filter buttons exist only there).
-		expect(await screen.findByRole("button", { name: "All (2)" })).toBeInTheDocument();
-		expect(calls).toContain("DELETE /events/e1");
+	it("says so when the event isn't theirs", async () => {
+		await renderAt("/my-events/other");
+		expect(await screen.findByText(/isn’t among the ones you added/)).toBeInTheDocument();
 	});
 });

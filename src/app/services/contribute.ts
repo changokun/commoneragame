@@ -129,17 +129,3 @@ export async function submitEvent(event: EventSubmission): Promise<SaveResult> {
 	const { id, issues } = result.created[0];
 	return { id, issues };
 }
-
-/**
- * Save changes to one of my events. Send the whole event: a year without a
- * month or day clears them. Edits go live at once, even when published.
- */
-export async function updateMyEvent(id: string, event: EventSubmission): Promise<SaveResult & { event: ContributedEvent }> {
-	const result = await request<{ event: ContributedEvent; issues: string[] }>('PATCH', `/events/${encodeURIComponent(id)}`, event);
-	return { id, issues: result.issues, event: result.event };
-}
-
-/** Delete one of my events (only while pending). */
-export async function deleteMyEvent(id: string): Promise<void> {
-	await request<void>('DELETE', `/events/${encodeURIComponent(id)}`);
-}

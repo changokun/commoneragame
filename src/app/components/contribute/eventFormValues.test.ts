@@ -1,12 +1,11 @@
 /** The event form's conversions to and from the API's submission format. */
 import { describe, expect, it } from "vitest";
-import { EMPTY_VALUES, findTag, submissionFromValues, valuesFromEvent } from "./eventFormValues";
+import { EMPTY_VALUES, findTag, submissionFromValues } from "./eventFormValues";
 
 describe("event form values", () => {
-	it("turns a BCE year and era into a negative year, and back", () => {
+	it("turns a BCE year and era into a negative year", () => {
 		const event = submissionFromValues({ ...EMPTY_VALUES, title: " Caesar ", year: "44", era: "BCE", month: "3", day: "15", datePrecision: "day" });
 		expect(event).toEqual(expect.objectContaining({ title: "Caesar", year: -44, month: 3, day: 15 }));
-		expect(valuesFromEvent(event)).toEqual(expect.objectContaining({ year: "44", era: "BCE", month: "3", day: "15" }));
 	});
 
 	it("drops a day without a month, and empty source lines", () => {

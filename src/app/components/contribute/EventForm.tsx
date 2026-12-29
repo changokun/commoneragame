@@ -27,19 +27,19 @@ interface EventFormProps {
 	initialValues: EventFormValues;
 	/** The tags the API accepts (from getFormat()). */
 	format: ContributionFormat;
-	/** Text of the submit button, e.g. "Submit event" or "Save changes". */
+	/** Text of the submit button, e.g. "Submit for review". */
 	submitLabel: string;
 	/**
 	 * Save the event. Throw ContributionError to show the API's reasons;
 	 * the form stays filled in so the player can fix them.
 	 */
 	onSubmit: (event: EventSubmission) => Promise<void>;
-	/** True when the account may not submit or edit (blocked). */
+	/** True when the account may not submit (blocked). */
 	disabled?: boolean;
 }
 
 /**
- * EventForm: the fields of one event, for adding and for editing. It owns
+ * EventForm: the fields of one new event. It owns
  * the values while the player types (controlled inputs in useState) and
  * hands the parent a finished submission. The API checks the rules: when
  * it refuses, every reason it gives is listed above the button.
