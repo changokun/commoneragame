@@ -76,7 +76,8 @@ export function PrivacyPage() {
                 <strong>Spam Protection:</strong> When you ask for a sign-in code or send us a message, your 
                 browser solves a small puzzle that shows you’re probably not a bot. We record the result, the time, your IP address and 
                 a scrambled form of your email address, and delete them after 30 days. This uses no cookies and 
-                no outside service. Contact messages are also checked automatically for signs of spam. Those that 
+                no outside service. Requests for a code are also checked automatically for signs of spam, such as a 
+                throwaway email address, and refused if they look automated. Contact messages are checked in the same way. Those that 
                 look like spam are set aside for us to review, and deleted after 30 days.
               </li>
             </ul>

@@ -151,12 +151,19 @@ async function signedIn(token: string, account: Account) {
 /**
  * Step 1: ask the API to email a code. A bot check goes with it, so nobody can
  * have our API send mail to strangers in bulk; it takes a moment.
- * @returns devCode only when the API runs in its local test mode
+ *
+ * @param honeypot - what's in the form's hidden field (components/Honeypot.tsx).
+ *   Any text means a program filled it in, and the API sends no code.
+ * @returns `devCode` only when the API runs in its local test mode. `busy` when
+ *   too many new people asked for a code today: then only players who already
+ *   have an account get one. The API doesn't say which it is, so that nobody
+ *   can find out who plays.
  */
-export async function requestCode(email: string): Promise<{ devCode?: string }> {
-	// JSON.stringify leaves out `altcha` when it's undefined (no solution).
+export async function requestCode(email: string, honeypot = ""): Promise<{ devCode?: string; busy?: boolean }> {
+	// JSON.stringify leaves out fields that are undefined: `altcha` without a
+	// solution, `hp_topic` when it's empty.
 	const altcha = await solveBotCheck('common-era:auth-code');
-	return post('/auth/code', { email, altcha });
+	return post('/auth/code', { email, altcha, hp_topic: honeypot || undefined });
 }
 
 /** Step 2: check the code from the email. */

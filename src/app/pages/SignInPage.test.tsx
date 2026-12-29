@@ -85,6 +85,31 @@ describe("SignInPage", () => {
 		expect(await screen.findByRole("alert")).toHaveTextContent("That code isn’t right.");
 	});
 
+	it("passes on the hidden field, which only programs fill in", async () => {
+		vi.mocked(requestCode).mockResolvedValue({});
+		renderPage();
+		const field = document.querySelector<HTMLInputElement>('input[name="hp_topic"]')!;
+		// Changed without telling React, as some programs do.
+		field.value = "spam";
+		await getToCodeStep();
+		expect(requestCode).toHaveBeenCalledWith("ada@example.com", "spam");
+	});
+
+	it("sends nothing for the hidden field when a person signs in", async () => {
+		vi.mocked(requestCode).mockResolvedValue({});
+		renderPage();
+		await getToCodeStep();
+		expect(requestCode).toHaveBeenCalledWith("ada@example.com", "");
+	});
+
+	it("doesn’t promise a code when the API is too busy for new players", async () => {
+		vi.mocked(requestCode).mockResolvedValue({ busy: true });
+		renderPage();
+		await getToCodeStep();
+		expect(screen.getByText(/unusually many requests/)).toBeInTheDocument();
+		expect(screen.queryByText(/We sent a code to/)).not.toBeInTheDocument();
+	});
+
 	it("never follows a next= link to another site", async () => {
 		vi.mocked(requestCode).mockResolvedValue({});
 		vi.mocked(verifyCode).mockResolvedValue({ kind: "signedIn", account: {} as never });

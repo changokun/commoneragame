@@ -45,6 +45,14 @@ describe("account service", () => {
 		expect(JSON.parse(options.body as string)).toEqual({ email: "ada@example.com", altcha: "SOLUTION" });
 	});
 
+	it("sends the hidden field only when something filled it in", async () => {
+		const fetchMock = fakeApi({ "/auth/code": { body: { sent: true } } });
+		const { requestCode } = await load();
+		await requestCode("ada@example.com", "spam");
+		const [, options] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+		expect(JSON.parse(options.body as string)).toMatchObject({ hp_topic: "spam" });
+	});
+
 	it("signs an existing account in: stores its token, id and details", async () => {
 		fakeApi({ "/auth/verify": { body: { token: "T", account } } });
 		const { verifyCode, getStoredAccount } = await load();
