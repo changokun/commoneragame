@@ -1,11 +1,14 @@
 import { Link } from "react-router";
 import { Button } from "../components/ui/button";
-import { ArrowLeft, BookOpen, Lightbulb, Users, Globe } from "lucide-react";
+import { BookOpen, Lightbulb, PenLine, Users, Globe } from "lucide-react";
 
 /**
  * AboutPage Component
  * 
- * This page provides information about the Common Era game.
+ * What the game is, how to play, who makes it, and an invitation to add
+ * events. Search engines and AI assistants quote this page (its text is in the
+ * HTML, see src/prerender.tsx), so keep it to what the game does today, and
+ * move things out of "Planned Features" when they're built.
  * It uses React Router's Link for client-side navigation.
  * 
  * @returns {JSX.Element} The rendered About page
@@ -35,10 +38,10 @@ export function AboutPage() {
 							<h2 className="text-2xl font-bold">What is Common Era?</h2>
 						</div>
 						<p className="text-muted-foreground leading-relaxed">
-							Common Era is an engaging multiplayer game where players compete to correctly order historical events. Each game presents a set of events from various categories and time periods, and players must arrange them in chronological order.
+							Common Era is a free history game you play in a web browser. You draw a card describing a historical event, with its date hidden, and place it in the right spot on your timeline. The game has more than 400 events, and you don’t need an account to play.
 						</p>
 						<p className="text-muted-foreground leading-relaxed">
-							The game is perfect for history enthusiasts, students, and anyone looking to test or expand their knowledge of world events. Whether you're a casual player or a history buff, Common Era offers a fun and educational experience.
+							You play on your own, or as a group around one screen. Nobody needs to know every date: you can often work out where a card goes from what you know about the events around it.
 						</p>
 					</section>
 
@@ -50,7 +53,7 @@ export function AboutPage() {
 						</div>
 						<ol className="space-y-4 text-muted-foreground leading-relaxed list-decimal list-inside">
 							<li>
-								<strong>Create or Join a Game:</strong> Start a new game session or join an existing one if you have an invite.
+								<strong>Create a game:</strong> Pick a ready-made game, or choose your own time period, places, topics and difficulty.
 							</li>
 							<li>
 								<strong>Your timeline starts with two events:</strong> Two random events are shown in order with older events at the top of the screen, and more recent events at the bottom.
@@ -59,10 +62,10 @@ export function AboutPage() {
 								<strong>Draw a random event:</strong> Click/Tap the Draw New Event Button.
 							</li>
 							<li>
-								<strong>Read and Choose:</strong> Figure out where this new event belongs on your timeline. Click/Tap the buttons between the events in your timeline to choose its location. If you are right, it is added to your timeline and you draw a new event. If you are wrong, the event goes to the side, and you have one strike. You can draw a new event or try the missed event again.
+								<strong>Read and Choose:</strong> Figure out where this new event belongs on your timeline. Click/Tap the buttons between the events in your timeline to choose its location. If you are right, it is added to your timeline and you draw a new event. If you are wrong, the event goes to the side, and you lose a heart. You can draw a new event or try the missed event again.
 							</li>
 							<li>
-								<strong>Win, or maybe lose:</strong> Play until you’ve got ten events in your timeline or until you get three strikes.
+								<strong>Win, or maybe lose:</strong> A standard game ends when you’ve got ten events in your timeline, or when you’ve lost all three hearts. You can change both numbers when you set up a game.
 							</li>
 						</ol>
 					</section>
@@ -76,7 +79,7 @@ export function AboutPage() {
 						<ul className="space-y-3 text-muted-foreground leading-relaxed">
 							<li className="flex items-start gap-3">
 								<span className="mt-1">🌍</span>
-								<span>Comprehensive historical database spanning ancient to modern times</span>
+								<span>More than 400 events, from hundreds of millions of years ago to the 2020s</span>
 							</li>
 							<li className="flex items-start gap-3">
 								<span className="mt-1">🎯</span>
@@ -109,11 +112,11 @@ export function AboutPage() {
 							</li>
 							<li className="flex items-start gap-3">
 								<span className="mt-1">🌍</span>
-								<span>Add and Manage your own set of historical events. Get nerdy with it!</span>
+								<span>Your own sets of events, for example for a class</span>
 							</li>
 							<li className="flex items-start gap-3">
 								<span className="mt-1">👥</span>
-								<span>Multiplayer support for competitive or cooperative play</span>
+								<span>Multiplayer games, competitive or cooperative, with each player on their own device</span>
 							</li>
 							<li className="flex items-start gap-3">
 								<span className="mt-1">📊</span>
@@ -126,18 +129,37 @@ export function AboutPage() {
 						</ul>
 					</section>
 
-					{/* Our Mission section */}
+					{/* Who makes it, and how events are checked */}
 					<section className="space-y-4">
 						<div className="inline-flex items-center gap-2 text-primary">
 							<Users className="h-6 w-6" />
-							<h2 className="text-2xl font-bold">Our Mission</h2>
+							<h2 className="text-2xl font-bold">Who Makes Common Era?</h2>
 						</div>
 						<p className="text-muted-foreground leading-relaxed">
-							We created Common Era to make learning history fun and accessible. Our goal is to help people of all ages develop a better understanding of historical timelines and the connections between events that shaped our world.
+							Common Era was made by Alex Brown, to make learning history fun and to show how events connect. Alex is currently the only person adding and evaluating events.
 						</p>
 						<p className="text-muted-foreground leading-relaxed">
-							By turning education into an engaging game, we hope to inspire curiosity and a lifelong love of learning about the past.
+							Every event players send in is reviewed before it goes into the game, to check the date and make sure the card doesn’t give away the year. Many events list their sources, so you can read more or check them yourself.
 						</p>
+					</section>
+
+					{/* The invitation to add events. The button goes to the form, which
+					    sends signed-out visitors to sign in first and then back. */}
+					<section className="space-y-4 border rounded-lg p-6">
+						<div className="inline-flex items-center gap-2 text-primary">
+							<PenLine className="h-6 w-6" />
+							<h2 className="text-2xl font-bold">Add Your Own History</h2>
+						</div>
+						<p className="text-muted-foreground leading-relaxed">
+							One person can’t know everyone’s history, so the game needs yours. What did everyone learn at school in your country that the rest of the world has never heard of? What happened in your town, your sport or your line of work?
+						</p>
+						<p className="text-muted-foreground leading-relaxed">
+							Sign up with your email address, with no password to remember, and send in your first event. Once it’s published, anyone who plays might draw it.
+						</p>
+						{/* asChild: the link itself gets the button's looks */}
+						<Button asChild size="lg" className="w-full sm:w-auto">
+							<Link to="/my-events/new">Sign up and add an event</Link>
+						</Button>
 					</section>
 
 					{/* Call to action */}
