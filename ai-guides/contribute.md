@@ -9,6 +9,7 @@ Common Era is a timeline game. A player draws a card showing an event's title an
 - **You need the player's API key.** It starts with `ce_`. The player makes one on the game’s account page, under “Keys for your AI assistant”. Never ask for their email sign-in code; a key is all you need. Keep the key out of anything you publish or share.
 - **Submit only what the player asked for.** Every event you send is shown to the game's admins under the player's name.
 - **Everything you send waits for review.** New events are `pending` until an admin publishes them, so take care rather than send many.
+- **You can't change or delete an event once it's sent.** Only the game's admins can change it. Check the wording, date and sources before you submit.
 
 ## The API
 
@@ -25,8 +26,6 @@ Common Era is a timeline game. A player draws a card showing an event's title an
 | POST | `/contribute/events` | Submits up to 50 new events |
 | GET | `/contribute/events` | The player's own submitted events (`?status=pending`, `published` or `rejected`) |
 | GET | `/contribute/events/{id}` | One of the player's events |
-| PATCH | `/contribute/events/{id}` | Changes one of the player's events |
-| DELETE | `/contribute/events/{id}` | Deletes one of the player's events, only while it is pending |
 
 ## Step by step
 
@@ -93,8 +92,8 @@ Send at most 50 events per request. The answer says what happened to each, by it
 
 - **created**: saved, waiting for review.
 - **issues**: the event was saved but flagged for the admins. Two checks flag events:
-  - **a possible duplicate** of an event already in the game. If it really is one, delete yours (`DELETE /contribute/events/{id}`). If not, leave it; an admin will decide.
-  - **a year given away** in the title or description: any year, even another event's ("the 1953 armistice"), "44 BCE", "the 1400s" or "5th century". Fix the wording with `PATCH /contribute/events/{id}`. If it isn't really a date ("the 300 Spartans"), leave it.
+  - **a possible duplicate** of an event already in the game. An admin will decide. Don't send it again.
+  - **a year given away** in the title or description: any year, even another event's ("the 1953 armistice"), "44 BCE", "the 1400s" or "5th century". An admin will fix the wording or turn the event down. Don't send a corrected copy: that would make a duplicate. Look for years before you submit, so this doesn't happen.
 - **rejected**: not saved. Fix the errors and send **only those events** again. Never resend the created ones: that would make duplicates.
 
 A player may have at most 200 events waiting for review. Beyond that, events are rejected until some are reviewed.
@@ -211,8 +210,7 @@ Don't rate how famous the event is worldwide, or how well you or the player know
 
 Any other field is rejected.
 
-## Looking after the player's events
+## Following the player's events
 
 - `GET /contribute/events` lists them, newest first, in the same format, with `id` and `status` (`pending`, `published` or `rejected`).
-- `PATCH /contribute/events/{id}` changes them. Send only the fields to change. Changes go live at once, even on published events, so be careful. To change the date, send `year` with `month` and `day` (sending `year` alone clears them). Editing a rejected event sends it back for review. A change that breaks a rule is refused: `400 { "errors": [...] }`.
-- `DELETE /contribute/events/{id}` deletes an event, only while it is pending.
+- They can't be deleted, and only the game's admins can change them. If something is wrong with one, tell the player, who can write to the admins through the site's contact page.

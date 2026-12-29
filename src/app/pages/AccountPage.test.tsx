@@ -28,7 +28,11 @@ async function renderPage() {
 describe("AccountPage", () => {
 	beforeEach(() => {
 		localStorage.clear();
-		vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ account }), { status: 200 })));
+		vi.stubGlobal("fetch", vi.fn(async () => {
+			// One answer for every route: each caller reads only its own field.
+			const events = [{ status: "published" }, { status: "pending" }, { status: "published" }];
+			return new Response(JSON.stringify({ account, events, keys: [] }), { status: 200 });
+		}));
 	});
 
 	it("sends signed-out visitors to sign in", async () => {
@@ -46,6 +50,15 @@ describe("AccountPage", () => {
 		fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
 		expect(await screen.findByText("Home page")).toBeInTheDocument();
 		expect(localStorage.getItem("CE-account")).toBeNull();
+	});
+
+	it("sums up the events the player added", async () => {
+		localStorage.setItem("CE-JWT", "T");
+		localStorage.setItem("CE-PlayerId", "p1");
+		localStorage.setItem("CE-account", JSON.stringify(account));
+		await renderPage();
+		expect(screen.getByRole("heading", { name: "Events you added" })).toBeInTheDocument();
+		expect(await screen.findByText("You have 1 event under review and 2 events published.")).toBeInTheDocument();
 	});
 
 	it("links to the page for adding one event by hand", async () => {

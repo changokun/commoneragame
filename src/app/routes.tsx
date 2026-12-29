@@ -17,7 +17,7 @@ import { SignInPage } from "./pages/SignInPage";
 import { AccountPage } from "./pages/AccountPage";
 import { MyEventsPage } from "./pages/MyEventsPage";
 import { AddEventPage } from "./pages/AddEventPage";
-import { EditMyEventPage } from "./pages/EditMyEventPage";
+import { MyEventPage } from "./pages/MyEventPage";
 
 
 export const router = createBrowserRouter([
@@ -33,7 +33,7 @@ export const router = createBrowserRouter([
 			{ path: "account", Component: AccountPage },
 			{ path: "my-events", Component: MyEventsPage },
 			{ path: "my-events/new", Component: AddEventPage },
-			{ path: "my-events/:id", Component: EditMyEventPage },
+			{ path: "my-events/:id", Component: MyEventPage },
 			{ path: "*", Component: () => <div>404 - Page not found</div> },
 		],
 	},

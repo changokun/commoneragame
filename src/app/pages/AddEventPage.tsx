@@ -8,9 +8,8 @@ import { EMPTY_VALUES } from "../components/contribute/eventFormValues";
 import { refreshAccount, useAccount } from "../services/account";
 import { getFormat, submitEvent, type ContributionFormat } from "../services/contribute";
 
-/** What the edit page is told after a save (router state, see EditMyEventPage). */
+/** What the event's page is told after adding it (router state, see MyEventPage). */
 export interface SavedState {
-	saved: "created" | "updated";
 	issues: string[];
 }
 
@@ -64,7 +63,7 @@ export function AddEventPage() {
 						disabled={account.contributorBlocked}
 						onSubmit={async (event) => {
 							const { id, issues } = await submitEvent(event);
-							const state: SavedState = { saved: "created", issues };
+							const state: SavedState = { issues };
 							navigate(`/my-events/${id}`, { state });
 						}}
 					/>

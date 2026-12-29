@@ -55,22 +55,6 @@ export const EMPTY_VALUES: EventFormValues = {
 	sources: '',
 };
 
-/** Fill the form from a saved event. */
-export function valuesFromEvent(event: EventSubmission): EventFormValues {
-	return {
-		title: event.title,
-		description: event.description,
-		year: String(Math.abs(event.year)),
-		era: event.year < 0 ? 'BCE' : 'CE',
-		month: event.month ? String(event.month) : '',
-		day: event.day ? String(event.day) : '',
-		datePrecision: event.datePrecision,
-		difficulty: String(event.difficulty),
-		tags: [...event.tags],
-		sources: event.sources.join('\n'),
-	};
-}
-
 /**
  * Turn the form into what the API takes. Only the shape is handled here:
  * the API checks the rules and explains any that are broken. A year that
