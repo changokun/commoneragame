@@ -7,11 +7,12 @@ import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { Alert, AlertDescription } from "../components/ui/alert";
 import { ApiKeysSection } from "../components/ApiKeysSection";
+import { PlayerStatsSection } from "../components/PlayerStatsSection";
 import { AccountError, refreshAccount, renameAccount, signOut, useAccount } from "../services/account";
 
 /**
- * AccountPage: the signed-in player's details, a username change, and
- * signing out, and keys for the player's AI assistant (ApiKeysSection).
+ * AccountPage: the signed-in player's details, a username change, signing
+ * out, their results (PlayerStatsSection), and keys for the player's AI assistant (ApiKeysSection).
  * Signed-out visitors are sent to /sign-in.
  */
 export function AccountPage() {
@@ -106,6 +107,8 @@ export function AccountPage() {
 					<Button variant="outline" onClick={leave}>Sign out</Button>
 				</div>
 			</Card>
+
+			<PlayerStatsSection />
 
 			<Card className="p-6">
 				<section aria-labelledby="your-events-heading" className="space-y-4">

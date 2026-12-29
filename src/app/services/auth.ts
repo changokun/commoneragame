@@ -124,9 +124,24 @@ const discardRejectedToken = () => {
   tokenRejectedListeners.forEach((listener) => listener());
 };
 
+/** Ask the API whether the stored token still works, and discard it if not. */
+const checkStoredToken = async (): Promise<void> => {
+  const token = getToken();
+  if (!token || !getPlayerId()) return;
+  try {
+    const response = await fetch(`${getApiUrl()}/auth/me`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    // Same guard as playerFetch: only discard the token that was checked
+    if (response.status === 401 && getToken() === token) discardRejectedToken();
+  } catch (error) {
+    console.warn('Could not check the stored player token; using it as is.', error);
+  }
+};
+
 // The one check per page load (see ensureVerifiedAuth). A module-level
 // promise, so every caller during a page load shares the same request.
-let verification: Promise<string> | null = null;
+let tokenCheck: Promise<void> | null = null;
 
 /**
  * Like ensureAuth(), but the first call in each page load also asks the API
@@ -136,37 +151,21 @@ let verification: Promise<string> | null = null;
  * Why: the player id decides whether the player is a player or a spectator
  * in their own game. A token or player id left in localStorage from before
  * a database reset or token expiry would make every game "Spectating" with
- * no way to draw, because most game routes never look at the token.
+ * no way to draw.
+ *
+ * Only the CHECK is remembered, never the player id: signing in or out
+ * changes the id without reloading the page, and an old id would again make
+ * the player a spectator. A token from signing in is new, so it needs no check.
  *
  * If the API can't be reached, the stored credentials are trusted (the
  * check runs again on the next page load).
  *
  * @returns Promise resolving to the (possibly new) playerId
  */
-export const ensureVerifiedAuth = (): Promise<string> => {
-  if (!verification) {
-    verification = (async () => {
-      const token = getToken();
-      if (token && getPlayerId()) {
-        try {
-          const response = await fetch(`${getApiUrl()}/auth/me`, {
-            headers: { Authorization: `Bearer ${token}` },
-          });
-          // Same guard as playerFetch: only discard the token that was checked
-          if (response.status === 401 && getToken() === token) discardRejectedToken();
-        } catch (error) {
-          console.warn('Could not check the stored player token; using it as is.', error);
-        }
-      }
-      return ensureAuth();
-    })();
-    // A failure (e.g. no anonymous token could be made) must not stick for
-    // the whole page load: forget it so the next call tries again.
-    verification.catch(() => {
-      verification = null;
-    });
-  }
-  return verification;
+export const ensureVerifiedAuth = async (): Promise<string> => {
+  tokenCheck ??= checkStoredToken(); // ??= assigns only when it's still null
+  await tokenCheck;
+  return ensureAuth();
 };
 
 /**

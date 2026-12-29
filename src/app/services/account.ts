@@ -19,7 +19,7 @@
 import { useSyncExternalStore } from 'react';
 import { getApiUrl } from '../config';
 import { solveBotCheck } from './botCheck';
-import { getSavedGameId } from './storage';
+import { forgetSavedGameId, getSavedGameId } from './storage';
 import { clearAuth, getToken, onTokenRejected, setAuth } from './auth';
 
 const ACCOUNT_KEY = 'CE-account';
@@ -95,6 +95,12 @@ export function getStoredAccount(): Account | null {
 
 /** Save (or forget, with null) the account and tell listening components. */
 function storeAccount(account: Account | null) {
+	// Signed out: the unfinished game stays the account's, so "Resume" would
+	// only let the player watch it. Signing in brings it back
+	// (ResumeGameButton asks the API).
+	const savedGameId = getSavedGameId();
+	if (!account && getStoredAccount() && savedGameId) forgetSavedGameId(savedGameId);
+
 	if (account) localStorage.setItem(ACCOUNT_KEY, JSON.stringify(account));
 	else localStorage.removeItem(ACCOUNT_KEY);
 	cache = account;
