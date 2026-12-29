@@ -148,22 +148,65 @@ async function signedIn(token: string, account: Account) {
 	}
 }
 
+/** A simple history question for the sign-in form. */
+export interface SignInQuestion {
+	text: string;
+	/** Goes back to the API with the answer: it says which question this was. */
+	token: string;
+}
+
+/** Give up on the question after this long, so nobody is stuck waiting for it. */
+const QUESTION_TIMEOUT_MS = 8_000;
+
+/**
+ * Get a random question for the sign-in form. Bots rarely answer it right.
+ *
+ * The API also uses it to see how long the form was open, so call this when the
+ * form appears, not when it's sent.
+ *
+ * @param language - like "en"; the API falls back to English
+ * @returns null when there's no question. Sign in without one then: the API
+ *   decides, and answers with a message for the player if it needs one.
+ */
+export async function getSignInQuestion(language: string): Promise<SignInQuestion | null> {
+	try {
+		const response = await fetch(`${getApiUrl()}/auth/question?lang=${encodeURIComponent(language)}`, {
+			signal: AbortSignal.timeout(QUESTION_TIMEOUT_MS),
+		});
+		const data = await readResponse<{ question: string | null; questionToken?: string }>(response);
+		return data.question && data.questionToken ? { text: data.question, token: data.questionToken } : null;
+	} catch (err) {
+		console.warn('Could not get a sign-in question:', err);
+		return null;
+	}
+}
+
+/** What the sign-in form sends besides the email address. */
+export interface CodeRequest {
+	/** The answer to the question, as typed, and the question's token. */
+	answer?: string;
+	questionToken?: string;
+	/** What's in the hidden field (components/Honeypot.tsx); "" for people. */
+	honeypot?: string;
+}
+
 /**
  * Step 1: ask the API to email a code. A bot check goes with it, so nobody can
  * have our API send mail to strangers in bulk; it takes a moment.
  *
- * @param honeypot - what's in the form's hidden field (components/Honeypot.tsx).
- *   Any text means a program filled it in, and the API sends no code.
+ * A wrong answer to the question looks like success here, but no email is sent:
+ * the API doesn't tell bots that they were caught.
+ *
  * @returns `devCode` only when the API runs in its local test mode. `busy` when
  *   too many new people asked for a code today: then only players who already
  *   have an account get one. The API doesn't say which it is, so that nobody
  *   can find out who plays.
  */
-export async function requestCode(email: string, honeypot = ""): Promise<{ devCode?: string; busy?: boolean }> {
+export async function requestCode(email: string, { answer, questionToken, honeypot }: CodeRequest = {}): Promise<{ devCode?: string; busy?: boolean }> {
 	// JSON.stringify leaves out fields that are undefined: `altcha` without a
 	// solution, `hp_topic` when it's empty.
 	const altcha = await solveBotCheck('common-era:auth-code');
-	return post('/auth/code', { email, altcha, hp_topic: honeypot || undefined });
+	return post('/auth/code', { email, answer, questionToken, altcha, hp_topic: honeypot || undefined });
 }
 
 /** Step 2: check the code from the email. */

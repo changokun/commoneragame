@@ -82,7 +82,7 @@ export function PrivacyPage() {
                 browser solves a small puzzle that shows you’re probably not a bot. For this check we record the result, the time, your IP address and 
                 a scrambled form of your email address, and delete them after 30 days. This uses no cookies and 
                 no outside service. Requests for a code are also checked automatically for signs of spam, such as a 
-                throwaway email address, and refused if they look automated. Contact messages are checked in the same way. Those that 
+                throwaway email address or a form that is sent unusually fast, and refused if they look automated. We also ask a simple question, and record which one it was and whether the answer was right, for the same 30 days. Contact messages are also checked for signs of spam. Those that 
                 look like spam are set aside for us to review, and deleted after 30 days.
               </li>
             </ul>

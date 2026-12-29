@@ -7,7 +7,7 @@ import { Card } from "../components/ui/card";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { Alert, AlertDescription } from "../components/ui/alert";
-import { AccountError, completeSignup, requestCode, verifyCode } from "../services/account";
+import { AccountError, completeSignup, getSignInQuestion, requestCode, verifyCode, type SignInQuestion } from "../services/account";
 
 /** Which part of the sign-in the player is on. */
 type Step = "email" | "code" | "username";
@@ -19,7 +19,8 @@ const RESEND_SECONDS = 60;
  * SignInPage: sign up or sign in with an emailed code, no password.
  *
  * One page, three steps, kept in `step` state:
- *   1. email:    the player types an address; we ask the API to email a code
+ *   1. email:    the player types an address and answers a simple history
+ *                question, which keeps bots out; we ask the API to email a code
  *   2. code:     they paste the code from the email
  *   3. username: only for a new email, they pick a username
  * Then they go to `?next=` (or /account).
@@ -37,6 +38,9 @@ export function SignInPage() {
 
 	const [step, setStep] = useState<Step>("email");
 	const [email, setEmail] = useState("");
+	// undefined = still loading, null = there is none (see getSignInQuestion)
+	const [question, setQuestion] = useState<SignInQuestion | null | undefined>(undefined);
+	const [answer, setAnswer] = useState("");
 	const [code, setCode] = useState("");
 	const [username, setUsername] = useState("");
 	const [signupToken, setSignupToken] = useState("");
@@ -54,6 +58,20 @@ export function SignInPage() {
 		const timer = setTimeout(() => setResendIn((s) => s - 1), 1000);
 		return () => clearTimeout(timer);
 	}, [resendIn]);
+
+	// Get a new question each time the email step appears, also after "Use a
+	// different email". `ignore` drops an answer that comes too late: after
+	// leaving the step, or from the extra run React does in development.
+	useEffect(() => {
+		if (step !== "email") return;
+		let ignore = false;
+		setQuestion(undefined);
+		setAnswer("");
+		// The site is in English for now. Pass the player's language here once
+		// there are others.
+		getSignInQuestion("en").then((q) => { if (!ignore) setQuestion(q); });
+		return () => { ignore = true; };
+	}, [step]);
 
 	/**
 	 * Run an API call with the busy flag and error message handled.
@@ -75,10 +93,11 @@ export function SignInPage() {
 	const sendCode = (e?: FormEvent<HTMLFormElement>) => {
 		e?.preventDefault();
 		// Read it now: after the first `await`, e.currentTarget is null. "Send a
-		// new code" is on another form, without the hidden field.
+		// new code" is on another form, without the hidden field; it sends the
+		// same answer again.
 		const honeypot = e ? readHoneypot(e.currentTarget) : "";
 		return run(async () => {
-			const result = await requestCode(email, honeypot);
+			const result = await requestCode(email, { answer: question ? answer : undefined, questionToken: question?.token, honeypot });
 			setApiBusy(Boolean(result.busy));
 			setDevCode(result.devCode ?? null);
 			setCode("");
@@ -134,8 +153,30 @@ export function SignInPage() {
 								onChange={(e) => setEmail(e.target.value)}
 							/>
 						</div>
+						{question && (
+							<div className="space-y-2">
+								<Label htmlFor="signin-answer" className="leading-normal">{question.text}</Label>
+								{/* inputMode: phones show their number keys. Any answer is accepted
+								    here; only the API knows whether it's right. The page
+								    deliberately doesn't say why we ask. */}
+								<Input
+									id="signin-answer"
+									inputMode="numeric"
+									autoComplete="off"
+									required
+									maxLength={40}
+									placeholder="A year, like 1850"
+									value={answer}
+									onChange={(e) => setAnswer(e.target.value)}
+								/>
+							</div>
+						)}
 						<Honeypot id="signin-topic" />
-						<Button type="submit" className="w-full" disabled={busy || !email.trim()}>
+						<Button
+							type="submit"
+							className="w-full"
+							disabled={busy || !email.trim() || question === undefined || (question !== null && !answer.trim())}
+						>
 							{busy && <Loader2 className="animate-spin" aria-hidden="true" />}
 							Email me a code
 						</Button>

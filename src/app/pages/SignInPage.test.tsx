@@ -8,9 +8,9 @@ import { MemoryRouter, Route, Routes } from "react-router";
 
 vi.mock("../services/account", async (importOriginal) => {
 	const real = await importOriginal<typeof import("../services/account")>();
-	return { ...real, requestCode: vi.fn(), verifyCode: vi.fn(), completeSignup: vi.fn() };
+	return { ...real, getSignInQuestion: vi.fn(), requestCode: vi.fn(), verifyCode: vi.fn(), completeSignup: vi.fn() };
 });
-import { requestCode, verifyCode, completeSignup, AccountError } from "../services/account";
+import { getSignInQuestion, requestCode, verifyCode, completeSignup, AccountError } from "../services/account";
 import { SignInPage } from "./SignInPage";
 
 /** The page at /sign-in, with a stand-in page to land on afterwards. */
@@ -29,15 +29,22 @@ function renderPage(url = "/sign-in") {
 const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 
-/** Type an email, ask for the code, and wait for the code step. */
+const QUESTION = "What year came right after 1999?";
+
+/** Type an email, answer the question, ask for the code, and wait for the code step. */
 async function getToCodeStep() {
+	await screen.findByLabelText(QUESTION);
 	type("Email", "ada@example.com");
+	type(QUESTION, "2000");
 	click("Email me a code");
 	await screen.findByLabelText("Code");
 }
 
 describe("SignInPage", () => {
-	beforeEach(() => vi.clearAllMocks());
+	beforeEach(() => {
+		vi.clearAllMocks();
+		vi.mocked(getSignInQuestion).mockResolvedValue({ text: QUESTION, token: "Q" });
+	});
 
 	it("signs an existing player in and goes to the next page", async () => {
 		vi.mocked(requestCode).mockResolvedValue({});
@@ -92,14 +99,46 @@ describe("SignInPage", () => {
 		// Changed without telling React, as some programs do.
 		field.value = "spam";
 		await getToCodeStep();
-		expect(requestCode).toHaveBeenCalledWith("ada@example.com", "spam");
+		expect(requestCode).toHaveBeenCalledWith("ada@example.com", { answer: "2000", questionToken: "Q", honeypot: "spam" });
 	});
 
 	it("sends nothing for the hidden field when a person signs in", async () => {
 		vi.mocked(requestCode).mockResolvedValue({});
 		renderPage();
 		await getToCodeStep();
-		expect(requestCode).toHaveBeenCalledWith("ada@example.com", "");
+		expect(requestCode).toHaveBeenCalledWith("ada@example.com", { answer: "2000", questionToken: "Q", honeypot: "" });
+	});
+
+	it("needs an answer, but doesn't judge it", async () => {
+		vi.mocked(requestCode).mockResolvedValue({});
+		renderPage();
+		await screen.findByLabelText(QUESTION);
+		type("Email", "ada@example.com");
+		expect(screen.getByRole("button", { name: "Email me a code" })).toBeDisabled();
+		type(QUESTION, "no idea");
+		click("Email me a code");
+		expect(await screen.findByLabelText("Code")).toBeInTheDocument();
+	});
+
+	it("asks a new question after going back", async () => {
+		vi.mocked(requestCode).mockResolvedValue({});
+		renderPage();
+		await getToCodeStep();
+		vi.mocked(getSignInQuestion).mockResolvedValue({ text: "Another question?", token: "R" });
+		click("Use a different email");
+		expect(await screen.findByLabelText("Another question?")).toHaveValue("");
+		expect(screen.getByLabelText("Email")).toHaveValue("ada@example.com");
+	});
+
+	it("works without a question when the API has none", async () => {
+		vi.mocked(getSignInQuestion).mockResolvedValue(null);
+		vi.mocked(requestCode).mockResolvedValue({});
+		renderPage();
+		type("Email", "ada@example.com");
+		await vi.waitFor(() => expect(screen.getByRole("button", { name: "Email me a code" })).toBeEnabled());
+		click("Email me a code");
+		expect(await screen.findByLabelText("Code")).toBeInTheDocument();
+		expect(requestCode).toHaveBeenCalledWith("ada@example.com", { answer: undefined, questionToken: undefined, honeypot: "" });
 	});
 
 	it("doesn’t promise a code when the API is too busy for new players", async () => {
