@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { useLocation, useNavigate } from "react-router";
+import { AdminNav } from "../../../components/AdminNav";
 import { Button } from "../../../components/ui/button";
 import { Loader2, Heart, Flag, MessageSquare, ChevronUp, ChevronDown, Download, Upload } from "lucide-react";
 import { Event, Feedback } from "../../../types";
@@ -760,19 +761,27 @@ export function EventsPage() {
   // ==========================================================================
 
   // Show loading spinner while events are being fetched
+  // The navigation is in all three returns, so it's there while loading and
+  // after an error too.
   if (isLoading) return (
-    <div className="flex items-center justify-center p-8">
-      <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-      <span className="ml-3">Loading events...</span>
+    <div className="p-8">
+      <AdminNav />
+      <div className="flex items-center justify-center p-8">
+        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+        <span className="ml-3">Loading events...</span>
+      </div>
     </div>
   );
 
   // Show error message if fetching failed
   if (error) return (
-    <div className="text-center p-8">
-      <h2 className="text-2xl font-bold text-destructive mb-4">Error Loading Events</h2>
-      <p className="text-muted-foreground mb-4">{error}</p>
-      <Button onClick={() => window.location.reload()}>Retry</Button>
+    <div className="p-8">
+      <AdminNav />
+      <div className="text-center p-8">
+        <h2 className="text-2xl font-bold text-destructive mb-4">Error Loading Events</h2>
+        <p className="text-muted-foreground mb-4">{error}</p>
+        <Button onClick={() => window.location.reload()}>Retry</Button>
+      </div>
     </div>
   );
 
@@ -782,6 +791,7 @@ export function EventsPage() {
 
   return (
     <div className="p-8">
+      <AdminNav />
       <div className="flex justify-between items-center mb-6">
         <h1 className="text-3xl font-bold">Events</h1>
         {/* The filters are remembered, so say when some events are hidden */}

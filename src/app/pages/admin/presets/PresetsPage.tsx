@@ -5,6 +5,7 @@
  */
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
+import { AdminNav } from "../../../components/AdminNav";
 import { ArrowDown, ArrowUp, Loader2, Plus } from "lucide-react";
 import { Alert, AlertDescription } from "../../../components/ui/alert";
 import { Badge } from "../../../components/ui/badge";
@@ -79,9 +80,9 @@ export function PresetsPage() {
 
 	return (
 		<div className="max-w-4xl mx-auto p-8 space-y-6">
+			<AdminNav />
 			<div>
-				<Link to="/admin" className="text-sm text-muted-foreground hover:underline">← Admin</Link>
-				<div className="flex flex-wrap items-center justify-between gap-4 mt-2">
+				<div className="flex flex-wrap items-center justify-between gap-4">
 					<h1 className="text-3xl font-bold">Presets</h1>
 					<Button asChild>
 						<Link to="/admin/presets/new">

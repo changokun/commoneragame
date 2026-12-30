@@ -70,6 +70,8 @@ The user is an experienced backend developer learning React. **Comment heavily**
 - Single-value date sorting (e.g. the admin events list) uses `chronologicalSortKey` in `src/app/game/placement.ts`.
 - `datePrecision` is the range historians agree on. It isn't used yet, and is the start of future overlap/leeway rules.
 
+**Admin navigation** (`components/AdminNav.tsx`): the links at the top of the dashboard and the admin list pages, with the main page in a new tab. A new admin section goes in `ADMIN_PAGES` (`pages/admin/adminPages.ts`), which the dashboard uses too. Edit pages have their own back link instead.
+
 **Usage stats** (`/admin/stats`, `pages/admin/stats/`): charts from `GET /admin/stats`. The game sends what they need: new games carry the timezone, an `internal` flag (any browser an admin has logged in from, `services/tracking.ts`) and the preset name; misses carry `missGaps`/`missYears` (`missDistance()` in `game/placement.ts`); the end of a game carries `endReason` (`getGameEndResult()`). The API logs each placement with its attempt number. Only games created after tracking shipped are counted. Contributed events are charted per UTC day by their current status, with no tracking of their own (`submittedBy` and `createdAt` on the event).
 
 **Event editor** (`EditEventPage.tsx`): every field saves on its own, sources included (`SourcesEditor`, the whole list each time). Events are rejected, not deleted, except duplicates: `DuplicateNotice` shows a delete button while an event has an unresolved `duplicate` flag. The API refuses if a game has already used the event. The events list filters by tag with `tagMatcher()` in `pages/admin/tags/tagTree.ts`, by the same rule as presets.

@@ -1,5 +1,7 @@
 import { Link } from "react-router";
+import { AdminNav } from "../../components/AdminNav";
 import { Card } from "../../components/ui/card";
+import { ADMIN_PAGES } from "./adminPages";
 
 /**
  * AdminPage - Main admin dashboard that provides navigation to all admin sub-pages
@@ -11,17 +13,9 @@ import { Card } from "../../components/ui/card";
  * @returns A React component with navigation links to admin pages
  */
 export function AdminPage() {
-	// Define all admin routes with their display names
-	// This makes it easy to add new admin pages in the future
-	const adminPages = [
-		{ name: "Tags", path: "/admin/tags" },
-		{ name: "Events", path: "/admin/events" },
-		{ name: "Presets", path: "/admin/presets" },
-		{ name: "Usage stats", path: "/admin/stats" },
-	];
-
 	return (
 		<div className="max-w-4xl mx-auto p-8">
+			<AdminNav />
 			{/* Header section */}
 			<div className="mb-8">
 				<h1 className="text-3xl font-bold">Admin Dashboard</h1>
@@ -36,7 +30,7 @@ export function AdminPage() {
 				
 				{/* List of admin page links */}
 				<div className="space-y-4">
-					{adminPages.map((page) => (
+					{ADMIN_PAGES.map((page) => (
 						<div key={page.path} className="p-4 border rounded-lg hover:bg-muted/50 transition-colors">
 							<Link to={page.path} className="block">
 								<div className="flex justify-between items-center">
