@@ -11,7 +11,7 @@
  * the card table. Each chart has a "Show data" table under it.
  */
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router";
+import { AdminNav } from "../../../components/AdminNav";
 import { Loader2 } from "lucide-react";
 import { Button } from "../../../components/ui/button";
 import { Card } from "../../../components/ui/card";
@@ -94,9 +94,9 @@ export function StatsPage() {
 
 	return (
 		<div className="max-w-6xl mx-auto p-8 space-y-6">
+			<AdminNav />
 			<div>
-				<Link to="/admin" className="text-sm text-muted-foreground hover:underline">← Admin</Link>
-				<h1 className="text-3xl font-bold mt-2">Usage stats</h1>
+				<h1 className="text-3xl font-bold">Usage stats</h1>
 				<p className="text-muted-foreground mt-1">
 					How the game is actually played. Counts games started since usage tracking began; times are each player's local time.
 				</p>

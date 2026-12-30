@@ -9,6 +9,7 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigationType, useSearchParams } from "react-router";
+import { AdminNav } from "../../../components/AdminNav";
 import { ArrowDown, ArrowUp, ArrowUpDown, Loader2, Plus } from "lucide-react";
 import { Alert, AlertDescription } from "../../../components/ui/alert";
 import { Badge } from "../../../components/ui/badge";
@@ -128,6 +129,7 @@ export function TagsPage() {
 
 	if (error) return (
 		<div className="max-w-5xl mx-auto p-8 space-y-4">
+			<AdminNav />
 			<h1 className="text-3xl font-bold">Tags</h1>
 			<Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>
 			<Button onClick={() => window.location.reload()}>Retry</Button>
@@ -143,9 +145,9 @@ export function TagsPage() {
 
 	return (
 		<div className="max-w-5xl mx-auto p-8 space-y-6">
+			<AdminNav />
 			<div>
-				<Link to="/admin" className="text-sm text-muted-foreground hover:underline">← Admin</Link>
-				<div className="flex flex-wrap items-center justify-between gap-4 mt-2">
+				<div className="flex flex-wrap items-center justify-between gap-4">
 					<h1 className="text-3xl font-bold">Tags</h1>
 					{!isAdding && (
 						<Button onClick={() => setIsAdding(true)}>

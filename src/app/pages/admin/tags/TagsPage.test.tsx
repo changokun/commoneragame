@@ -47,8 +47,8 @@ function renderList(url = "/admin/tags") {
 	);
 }
 
-/** The names in the list, top to bottom. */
-const names = () => screen.getAllByRole("link").map((link) => link.textContent).filter((name) => name !== "← Admin");
+/** The names in the list, top to bottom, without the links in the admin navigation. */
+const names = () => screen.getAllByRole("link").filter((link) => !link.closest("nav")).map((link) => link.textContent);
 
 async function openForm() {
 	renderList();
