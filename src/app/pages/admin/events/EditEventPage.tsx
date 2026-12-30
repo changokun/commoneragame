@@ -11,6 +11,8 @@ import { TagPicker, DatePicker, TimePicker } from 'rsuite';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../../components/ui/select";
 import { adminFetch, setContributorBlocked } from "../../../services/adminAuth";
 import { DIFFICULTY_LABELS, STATUS_LABELS } from "../../../constants";
+import { DuplicateNotice } from "./DuplicateNotice";
+import { SourcesEditor } from "./SourcesEditor";
 import { finishRollingEdit, readRollingEdit, recordRollingResult, rollingEditPath, type RollingResult } from "./rollingEdit";
 import { wallClockToPickerDate, pickerDateToWallClock, formatEventDateLabel } from "../../../eventDates";
 
@@ -47,7 +49,7 @@ export function EditEventPage() {
 }
 
 /** Elements that use letter keys themselves, where shortcuts must not act. */
-const TYPING_IN = 'input, textarea, select, [contenteditable="true"], [role="combobox"], [role="listbox"], [role="dialog"], .rs-picker, .rs-picker-popup';
+const TYPING_IN = 'input, textarea, select, [contenteditable="true"], [role="combobox"], [role="listbox"], [role="dialog"], [role="alertdialog"], .rs-picker, .rs-picker-popup';
 
 interface EventEditorProps {
 	/** The event to edit */
@@ -64,6 +66,8 @@ interface EventEditorProps {
  * - date precision
  * - date (CE)
  * - dateBCE
+ * - sources (SourcesEditor)
+ * An event flagged as a duplicate can also be deleted (DuplicateNotice).
  * 
  * Features:
  * - Fetches event data from API on mount
@@ -114,6 +118,7 @@ function EventEditor({ id }: EventEditorProps) {
 		dateBCE: 'idle' | 'saving' | 'success' | 'error';
 		difficulty: 'idle' | 'saving' | 'success' | 'error';
 		status: 'idle' | 'saving' | 'success' | 'error';
+		sources: 'idle' | 'saving' | 'success' | 'error';
 	}>({
 		title: 'idle',
 		description: 'idle',
@@ -123,6 +128,7 @@ function EventEditor({ id }: EventEditorProps) {
 		dateBCE: 'idle',
 		difficulty: 'idle',
 		status: 'idle',
+		sources: 'idle',
 	});
 	
 	// Original values for change detection
@@ -138,6 +144,7 @@ function EventEditor({ id }: EventEditorProps) {
 		dateBCE: number;
 		difficulty: number;
 		status: string;
+		sources: string[];
 	}>({
 		title: '',
 		description: '',
@@ -146,7 +153,8 @@ function EventEditor({ id }: EventEditorProps) {
 		date: null,
 		dateBCE: 0,
 		difficulty: 3,
-		status: ''
+		status: '',
+		sources: []
 	});
 
 	// State for rsuite TagPicker
@@ -197,6 +205,7 @@ function EventEditor({ id }: EventEditorProps) {
 					dateBCE: data.event.dateBCE || 0,
 					difficulty: data.event.difficulty || 3,
 					status: data.event.status || '',
+					sources: data.event.sources ?? [],
 				});
 				
 				// Pre-populate tagOptions with proper label/value pairs
@@ -232,7 +241,7 @@ function EventEditor({ id }: EventEditorProps) {
 	};
 
 	/** The request behind saveField, which also keeps track of it. */
-	const patchField = async (field: 'title' | 'description' | 'tags' | 'datePrecision' | 'date' | 'dateBCE' | 'difficulty' | 'status', value: string | string[] | number | Date): Promise<boolean> => {
+	const patchField = async (field: 'title' | 'description' | 'tags' | 'datePrecision' | 'date' | 'dateBCE' | 'difficulty' | 'status' | 'sources', value: string | string[] | number | Date): Promise<boolean> => {
 		// Check if value actually changed (use JSON.stringify for array comparison)
 		const originalValue = originalValues[field];
 		const stringifiedValue = JSON.stringify(value);
@@ -352,7 +361,20 @@ function EventEditor({ id }: EventEditorProps) {
 
 	const nothing = async () => true;
 	const skip = () => moveOn(nothing, 'skipped');
-	const goToPrevious = () => moveOn(nothing, null, () => openRolling(rollingIndex - 1));
+	// Previous passes over events deleted along the way: they can't be opened.
+	// -1 = there's none to go back to.
+	const previousIndex = rolling ? rolling.ids.findLastIndex((other, index) => index < rollingIndex && rolling.results[other] !== 'deleted') : -1;
+	const goToPrevious = () => moveOn(nothing, null, () => openRolling(previousIndex));
+
+	/** After deleting this event as a duplicate: on to the next one, or back to the list. */
+	const handleDeleted = () => {
+		if (rolling) {
+			recordRollingResult(id, 'deleted');
+			openRolling(rollingIndex + 1);
+		} else {
+			navigate('/admin/events', { state: { message: `“${originalValues.title}” was deleted.` } });
+		}
+	};
 
 	// useEffect: shortcut keys, during a rolling edit only. There's no
 	// dependency list, so this runs after every render and the listener always
@@ -647,6 +669,8 @@ function EventEditor({ id }: EventEditorProps) {
 		return <div className="p-8">Event not found</div>;
 	}
 
+	const duplicateFlags = (event.feedbacks ?? []).filter((f) => f.type === 'flag' && f.reason === 'duplicate' && !f.isResolved);
+
 	// The status buttons, shown above and below the form. Every class is
 	// written out in full, because Tailwind only finds whole class names.
 	const isUndecided = !event.status || event.status === 'pending';
@@ -679,7 +703,7 @@ function EventEditor({ id }: EventEditorProps) {
 			{rolling && (
 				// ml-auto pushes these two to the right, away from the status buttons
 				<div className="ml-auto flex gap-2">
-					<Button variant="outline" onClick={goToPrevious} disabled={isMoving || rollingIndex === 0}>
+					<Button variant="outline" onClick={goToPrevious} disabled={isMoving || previousIndex === -1}>
 						<ArrowLeft aria-hidden="true" />
 						Previous
 					</Button>
@@ -749,6 +773,11 @@ function EventEditor({ id }: EventEditorProps) {
 			)}
 			
 			{statusButtons}
+
+			{/* Only duplicates can be deleted; everything else is rejected */}
+			{duplicateFlags.length > 0 && (
+				<DuplicateNotice eventId={id} title={originalValues.title} flags={duplicateFlags} disabled={isMoving} onDeleted={handleDeleted} />
+			)}
 
 			{/* Form Card */}
 			<Card className="p-6 space-y-4">
@@ -893,33 +922,8 @@ function EventEditor({ id }: EventEditorProps) {
 				</div>
 
 
-				{/* Event Sources */}
-				{event.sources && event.sources.length > 0 && (
-					<div className="space-y-2 pt-4 border-t border-border">
-						<Label>Sources</Label>
-						<div className="flex flex-wrap gap-2">
-							{event.sources.map((source, index) => {
-								const isUrl = typeof source === 'string' && /^https?:\/\//i.test(source);
-
-								return isUrl ? (
-									<a
-										key={index}
-										href={source}
-										target="_blank"
-										rel="noopener noreferrer"
-										className="text-primary underline hover:text-primary/80"
-									>
-										{source}
-									</a>
-								) : (
-									<span key={index} className="text-muted-foreground">
-										{source}
-									</span>
-								);
-							})}
-						</div>
-					</div>
-				)}
+				{/* Its rows start from event.sources and are its own from then on */}
+				<SourcesEditor sources={event.sources ?? []} onSave={(sources) => saveField('sources', sources)} status={saveStatus.sources} />
 
 			</Card>
 

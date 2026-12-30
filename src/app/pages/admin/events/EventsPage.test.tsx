@@ -8,9 +8,15 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 
 const events = [
-	{ _id: "a", title: "Event A", status: "pending", date: "1900-01-01T00:00:00Z", difficulty: 3, feedbacks: [], submitter: { _id: "p1", username: "Ada", contributorBlocked: false } },
+	{ _id: "a", title: "Event A", status: "pending", date: "1900-01-01T00:00:00Z", difficulty: 3, feedbacks: [], tags: ["fr"], submitter: { _id: "p1", username: "Ada", contributorBlocked: false } },
 	{ _id: "b", title: "Event B", status: "pending", date: "1901-01-01T00:00:00Z", difficulty: 3, feedbacks: [], submitter: null },
 	{ _id: "c", title: "Event C", status: "published", date: "1902-01-01T00:00:00Z", difficulty: 3, feedbacks: [], submitter: { _id: "p2", username: "Grace", contributorBlocked: true } },
+];
+
+const tags = [
+	{ _id: "geo", name: "Geographic", parent: null },
+	{ _id: "eu", name: "Europe", parent: "geo" },
+	{ _id: "fr", name: "France", parent: "eu" },
 ];
 
 const requests: { url: string; body?: unknown }[] = [];
@@ -20,6 +26,7 @@ vi.mock("../../../services/adminAuth", async (importOriginal) => {
 	const adminFetch = vi.fn(async (url: string, init?: RequestInit) => {
 		const body = init?.body ? JSON.parse(String(init.body)) : undefined;
 		requests.push({ url, body });
+		if (url === "/tags/all") return new Response(JSON.stringify(tags), { status: 200 });
 		if (url.startsWith("/admin/events/status")) {
 			return new Response(JSON.stringify({ updated: body.ids.length }), { status: 200 });
 		}
@@ -82,6 +89,25 @@ describe("admin EventsPage", () => {
 		expect(screen.getByText("3 selected")).toBeInTheDocument();
 		fireEvent.click(screen.getByLabelText("Select all events on this page"));
 		expect(screen.queryByText("3 selected")).not.toBeInTheDocument();
+	});
+
+	it("filters by a tag and the ones under it, and remembers it", async () => {
+		const { unmount } = await renderPage();
+		fireEvent.change(screen.getByLabelText("Tags:"), { target: { value: "Europe" } }); // as picking it from the list does
+		expect(screen.getByText("1 of 3 match the filters")).toBeInTheDocument();
+		unmount();
+
+		await renderPage();
+		expect(screen.getByText("1 of 3 match the filters")).toBeInTheDocument();
+		fireEvent.click(screen.getByRole("button", { name: "Remove Europe" }));
+		expect(screen.getByText("3 total")).toBeInTheDocument();
+	});
+
+	it("says when there's no such tag", async () => {
+		await renderPage();
+		fireEvent.change(screen.getByLabelText("Tags:"), { target: { value: "Atlantis" } });
+		fireEvent.keyDown(screen.getByLabelText("Tags:"), { key: "Enter" });
+		expect(screen.getByText(/no tag called “Atlantis”/)).toBeInTheDocument();
 	});
 
 	it("remembers the filters and sorting for the next visit", async () => {

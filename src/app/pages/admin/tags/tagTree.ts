@@ -92,6 +92,26 @@ export function filterTagRows(rows: TagRow[], { under, directOnly, search }: Tag
 	});
 }
 
+/**
+ * A test for "does an event with these tags match the chosen ones?", by the
+ * same rule as games and presets: a chosen tag covers every tag under it, two
+ * places (or two topics) mean either one, and a place and a topic mean both.
+ */
+export function tagMatcher(rows: TagRow[], chosen: string[]): (eventTags: string[]) => boolean {
+	// For each type (Geographic, Topic), the ids that satisfy it.
+	const wantedByType = new Map<string, Set<string>>();
+	for (const id of chosen) {
+		const row = rows.find((r) => r.tag._id === id);
+		const type = row?.ancestors[0]?._id ?? id; // a tag at the top is its own type
+		const wanted = wantedByType.get(type) ?? new Set<string>();
+		wanted.add(id);
+		rows.filter((r) => r.ancestors.some((tag) => tag._id === id)).forEach((r) => wanted.add(r.tag._id));
+		wantedByType.set(type, wanted);
+	}
+	const groups = [...wantedByType.values()];
+	return (eventTags) => groups.every((wanted) => eventTags.some((id) => wanted.has(id)));
+}
+
 const byName = (a: TagRow, b: TagRow) => a.tag.name.localeCompare(b.tag.name);
 
 /** One comparison per column, lowest first. */

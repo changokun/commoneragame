@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildTagRows, filterTagRows, groupTagRows, NO_PARENT, sortTagRows, type TagRow } from "./tagTree";
+import { buildTagRows, filterTagRows, groupTagRows, NO_PARENT, sortTagRows, tagMatcher, type TagRow } from "./tagTree";
 
 const tags = [
 	{ _id: "geo", name: "Geographic", parent: null },
@@ -40,6 +40,26 @@ describe("filterTagRows", () => {
 
 	it("searches names and aliases, ignoring case and accents", () => {
 		expect(names(filterTagRows(rows, { ...all, search: "gáUL " }))).toEqual(["France"]);
+	});
+});
+
+describe("tagMatcher", () => {
+	const matches = (chosen: string[], eventTags: string[]) => tagMatcher(rows, chosen)(eventTags);
+
+	it("covers the tags under a chosen one", () => {
+		expect(matches(["eu"], ["fr"])).toBe(true);
+		expect(matches(["fr"], ["eu"])).toBe(false);
+		expect(matches(["geo"], ["fr"])).toBe(true);
+	});
+
+	it("takes either of two places, but both a place and a topic", () => {
+		expect(matches(["fr", "we"], ["we"])).toBe(true);
+		expect(matches(["eu", "sci"], ["fr"])).toBe(false);
+		expect(matches(["eu", "sci"], ["fr", "sci"])).toBe(true);
+	});
+
+	it("matches everything when nothing is chosen", () => {
+		expect(matches([], [])).toBe(true);
 	});
 });
 

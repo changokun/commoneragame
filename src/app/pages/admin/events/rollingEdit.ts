@@ -14,8 +14,8 @@ import { isRecord } from "../../../services/storage";
 
 const ROLLING_EDIT_KEY = "CE-rollingEdit";
 
-/** What was done with an event: the status it was given, or nothing. */
-export type RollingResult = "published" | "pending" | "rejected" | "skipped";
+/** What was done with an event: the status it was given, deleted as a duplicate, or nothing. */
+export type RollingResult = "published" | "pending" | "rejected" | "skipped" | "deleted";
 
 export interface RollingEdit {
 	/** The events to go through, in the list's order */
@@ -73,6 +73,7 @@ export function rollingSummary({ ids, results }: RollingEdit): string {
 		[count("published"), "published"],
 		[count("rejected"), "rejected"],
 		[count("pending"), "set to pending"],
+		[count("deleted"), "deleted"],
 		[count("skipped"), "skipped"],
 	].filter(([n]) => n !== 0).map(([n, label]) => `${n} ${label}`);
 	const heading = done.length === ids.length ? "Rolling edit done" : `Rolling edit stopped after ${done.length} of ${ids.length}`;

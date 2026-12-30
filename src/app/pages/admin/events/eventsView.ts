@@ -16,6 +16,8 @@ export interface EventsView {
 	difficulties: number[];
 	/** Statuses to show. Empty = all. */
 	statuses: string[];
+	/** Tag ids to show, tags under them included (tagMatcher). Empty = all. */
+	tags: string[];
 	/** Only events submitted by players */
 	onlyContributed: boolean;
 	/** Column to sort by. null = the API's order. */
@@ -30,6 +32,7 @@ export const DEFAULT_EVENTS_VIEW: EventsView = {
 	searchQuery: "",
 	difficulties: [],
 	statuses: [],
+	tags: [],
 	onlyContributed: false,
 	sortBy: null,
 	sortDirection: "asc",
@@ -46,6 +49,7 @@ function isEventsView(value: unknown): value is EventsView {
 		typeof value.searchQuery === "string" &&
 		Array.isArray(value.difficulties) && value.difficulties.every((d) => typeof d === "number") &&
 		Array.isArray(value.statuses) && value.statuses.every((s) => typeof s === "string") &&
+		Array.isArray(value.tags) && value.tags.every((t) => typeof t === "string") &&
 		typeof value.onlyContributed === "boolean" &&
 		(value.sortBy === null || typeof value.sortBy === "string") &&
 		(value.sortDirection === "asc" || value.sortDirection === "desc") &&
