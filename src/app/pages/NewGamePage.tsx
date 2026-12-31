@@ -3,8 +3,7 @@ import { useNavigate } from "react-router";
 import { Button } from "../components/ui/button";
 import { Card } from "../components/ui/card";
 import { Alert, AlertDescription } from "../components/ui/alert";
-import { ArrowLeft, ChevronUp, HelpCircle, Loader2, RotateCcw, X } from "lucide-react";
-import { Input } from "../components/ui/input";
+import { ArrowLeft, ChevronUp, HelpCircle, Loader2, RotateCcw } from "lucide-react";
 import { Label } from "../components/ui/label";
 import { Slider } from "../components/ui/slider";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
@@ -23,6 +22,9 @@ import { Preset, MistakeMode, DEFAULT_MISTAKE_MODE } from "../types";
 import { getApiUrl } from "../config";
 import { changedFromPreset, DEFAULT_DIFFICULTY_RANGE, difficultyRangeLabel, MIN_EVENTS_TO_PLAY, openDates, settingsFromPreset } from "../game/presets";
 import { CompositeDateInput } from "../components/CompositeDateInput";
+import { PlayersSetup } from "../components/PlayersSetup";
+import { filledSeats, newSeat, seatProblem, seatsForApi, withHost, type SeatDraft, type SeatProblem } from "../game/seats";
+import { useAccount } from "../services/account";
 
 
 type GameMode = "competitive" | "collaborative" | null;
@@ -33,7 +35,6 @@ interface FormData {
 	gameMode: GameMode;
 	playerType: PlayerType;
 	deviceMode: DeviceMode;
-	playerNames: string[];
 	// maxEvents: number;
 	strikeLimit: number;
 	mistakeMode: MistakeMode;
@@ -58,7 +59,6 @@ const INITIAL_FORM_DATA: FormData = {
 		gameMode: 'collaborative',
 		playerType: 'justMe',
 		deviceMode: 'single',
-		playerNames: [""],
 		// maxEvents: 30,
 		strikeLimit: 3,
 		mistakeMode: DEFAULT_MISTAKE_MODE,
@@ -85,9 +85,26 @@ function presetFormData(preset: Preset): Pick<FormData, "strikeLimit" | "targetS
 	};
 }
 
+/**
+ * The players of the last shared game, offered again for the next one, so a
+ * group can play several games without new codes. A module variable, not
+ * localStorage: it holds other players' sign-in tokens, which mustn't stay
+ * behind on this device. Reloading or closing the page forgets them.
+ */
+let lastSeats: SeatDraft[] | null = null;
+
 export function NewGamePage() {
 	const navigate = useNavigate();
-	const [formData, setFormData] = useState<FormData>(INITIAL_FORM_DATA);
+	const [formData, setFormData] = useState<FormData>(
+		lastSeats ? { ...INITIAL_FORM_DATA, playerType: "multiple" } : INITIAL_FORM_DATA,
+	);
+
+	// The players of a shared game. `seats` is derived from what's in state, so
+	// the signed-in player's row follows their account (rename, sign-out).
+	const account = useAccount();
+	const [seatDrafts, setSeatDrafts] = useState<SeatDraft[]>(lastSeats ?? []);
+	const seats = withHost(seatDrafts, account);
+	const [playersProblem, setPlayersProblem] = useState<SeatProblem | null>(null);
 
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const [selectedPreset, setSelectedPreset] = useState<string>();
@@ -179,37 +196,26 @@ export function NewGamePage() {
 		setError(null);
 	};
 
-	const handlePlayerTypeSelect = (playerType: PlayerType) => {
-		if (playerType === 'justMe') {
-			setFormData({ ...formData, playerType, deviceMode: 'single', playerNames: [""] });
-		} else {
-			setFormData({ ...formData, playerType, deviceMode: null, playerNames: [""] });
+	/** "Just me" or several players on this device. */
+	const handleSharedChange = (isShared: boolean) => {
+		setFormData({ ...formData, playerType: isShared ? "multiple" : "justMe", deviceMode: "single" });
+		// The first time: the signed-in player, if any, and room for a friend.
+		// Switching to "Just me" and back keeps the names.
+		if (isShared && seats.length === 0) {
+			setSeatDrafts([newSeat(account ? { isHost: true, name: account.username } : {}), newSeat()]);
 		}
+		setPlayersProblem(null);
 		setError(null);
+	};
+
+	const handleSeatsChange = (newSeats: SeatDraft[]) => {
+		setSeatDrafts(newSeats);
+		setPlayersProblem(null); // it was about the list as it was
 	};
 
 	const handleDeviceModeSelect = (mode: DeviceMode) => {
 		setFormData({ ...formData, deviceMode: mode });
 		setError(null);
-	};
-
-	const handlePlayerNameChange = (index: number, value: string) => {
-		const newPlayerNames = [...formData.playerNames];
-		newPlayerNames[index] = value;
-
-		if (index === newPlayerNames.length - 1 && value.trim() && newPlayerNames.length < 20) {
-			newPlayerNames.push("");
-		}
-
-		setFormData({ ...formData, playerNames: newPlayerNames });
-	};
-
-	const handleRemovePlayer = (index: number) => {
-		const newPlayerNames = formData.playerNames.filter((_, i) => i !== index);
-		if (newPlayerNames.length === 0) {
-			newPlayerNames.push("");
-		}
-		setFormData({ ...formData, playerNames: newPlayerNames });
 	};
 
 	const handlePresetSelect = (presetName: string) => {
@@ -341,24 +347,16 @@ export function NewGamePage() {
 			return;
 		}
 
-		// Validate player names for single device with multiple players
-		if (formData.playerType === "multiple" && formData.deviceMode === "single") {
-			const filledNames = formData.playerNames.filter(name => name.trim());
-			if (filledNames.length < 2) {
-				setError("Please enter at least 2 player names");
-				return;
-			}
-		}
+		const isShared = formData.playerType === "multiple" && formData.deviceMode === "single";
+		const problem = isShared ? seatProblem(seats) : null;
+		setPlayersProblem(problem);
+		if (problem) return;
 
 		setIsSubmitting(true);
 		setError(null);
 
 		try {
 			const apiUrl = getApiUrl();
-
-			const playerNames = formData.playerType === "justMe"
-				? []
-				: formData.playerNames.filter(name => name.trim());
 
 			// playerFetch gets (or creates) the player's token and adds it. The
 			// body is built from the player id, so a retry after a rejected token
@@ -370,7 +368,8 @@ export function NewGamePage() {
 					playerId,
 					gameMode: formData.gameMode,
 					deviceMode: formData.deviceMode,
-					playerNames,
+					// undefined (one player) is left out of the JSON
+					seats: isShared ? seatsForApi(seats) : undefined,
 					// maxEvents: formData.maxEvents,
 					strikeLimit: formData.strikeLimit,
 					mistakeMode: formData.mistakeMode,
@@ -389,13 +388,15 @@ export function NewGamePage() {
 			const data = await response.json();
 
 			if (!response.ok) {
-				setError(data.error || "Failed to create game. Please try again.");
+				const message = data.message || data.error || "Failed to create game. Please try again.";
+				// `seat` says which player it's about, counted in the list we sent.
+				if (data.seat !== undefined) setPlayersProblem({ message, seatId: filledSeats(seats)[data.seat]?.id });
+				else setError(message);
 				setIsSubmitting(false);
 				return;
 			}
 
-			// Store game ID in localStorage
-			// UNNEC localStorage.setItem(CURRENT_GAME_KEY, data._id);
+			lastSeats = isShared ? filledSeats(seats) : null;
 
 			// Increment games created counter after successful game creation
 			// This tracks user experience to simplify UI for new users
@@ -411,11 +412,7 @@ export function NewGamePage() {
 	const allQuestionsAnswered =
 		formData.gameMode &&
 		formData.playerType &&
-		// (availableEvents && availableEvents >= 9) &&
-		(formData.playerType === "justMe" ||
-			(formData.deviceMode &&
-				(formData.deviceMode === "multiple" ||
-					formData.playerNames.filter(name => name.trim()).length >= 2)));
+		formData.deviceMode;
 
 	const difficultyLabel = difficultyRangeLabel(formData.difficultyRange);
 
@@ -450,11 +447,21 @@ export function NewGamePage() {
 				{/* Quick start section with preset selector */}
 				<Card className="p-6 space-y-4">
 
+					<PlayersSetup
+						isShared={formData.playerType === "multiple"}
+						onSharedChange={handleSharedChange}
+						seats={seats}
+						onSeatsChange={handleSeatsChange}
+						account={account}
+						problem={playersProblem}
+					/>
+
 					<div className="space-y-2">
 						<Label className="text-lg font-semibold">Quick Start</Label>
-						<div className="flex gap-2">
+						{/* flex-wrap: on a phone, a long button goes below the list instead of off the card */}
+						<div className="flex flex-wrap gap-2">
 							<Select value={selectedPreset} onValueChange={handlePresetSelect}>
-								<SelectTrigger className="flex-1">
+								<SelectTrigger className="flex-1 min-w-48">
 									<SelectValue placeholder={isLoadingPresets ? "Loading Topics…" : "Select a topic"} />
 								</SelectTrigger>
 								<SelectContent>
@@ -483,6 +490,13 @@ export function NewGamePage() {
 							)}
 						</div>
 					</div>
+
+					{/* With the details open, it's shown next to the start button there. */}
+					{!showFullForm && error && (
+						<Alert variant="destructive">
+							<AlertDescription>{error}</AlertDescription>
+						</Alert>
+					)}
 
 					<div className="space-y-2">
 						<div className="flex items-center justify-between gap-2">
@@ -544,40 +558,6 @@ export function NewGamePage() {
 								</Card>
 							)}
 
-							{false && formData.gameMode && (
-								<Card className="p-6 space-y-4">
-									<h2 className="text-xl font-semibold">Who’s Playing?</h2>
-
-									<div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-										<button
-											onClick={() => handlePlayerTypeSelect("justMe")}
-											className={`p-6 border-2 rounded-lg text-left transition-all hover:border-primary ${formData.playerType === "justMe"
-													? "border-primary bg-primary/5"
-													: "border-border"
-												}`}
-										>
-											<h3 className="font-semibold text-lg mb-2">Just Me</h3>
-											<p className="text-sm text-muted-foreground">
-												Play by yourself
-											</p>
-										</button>
-
-										<button
-											onClick={() => handlePlayerTypeSelect("multiple")}
-											className={`p-6 border-2 rounded-lg text-left transition-all hover:border-primary ${formData.playerType === "multiple"
-													? "border-primary bg-primary/5"
-													: "border-border"
-												}`}
-										>
-											<h3 className="font-semibold text-lg mb-2">Multiple Players</h3>
-											<p className="text-sm text-muted-foreground">
-												Playing with others
-											</p>
-										</button>
-									</div>
-								</Card>
-							)}
-
 							{false && formData.gameMode && formData.playerType === "multiple" && (
 								<Card className="p-6 space-y-4">
 									<h2 className="text-xl font-semibold">
@@ -614,46 +594,6 @@ export function NewGamePage() {
 								</Card>
 							)}
 
-							{false && formData.gameMode && formData.playerType === "multiple" && formData.deviceMode === "single" && (
-								<Card className="p-6 space-y-4">
-									<h2 className="text-xl font-semibold">Player Names</h2>
-									<p className="text-sm text-muted-foreground">
-										Enter player or team names (2-20&nbsp;players)
-									</p>
-
-									<div className="space-y-2">
-										{formData.playerNames.map((name, index) => (
-											<div key={index} className="flex gap-2">
-												<Input
-													type="text"
-													placeholder={`Player ${index + 1}`}
-													value={name}
-													onChange={(e) => handlePlayerNameChange(index, e.target.value)}
-													className="flex-1"
-													maxLength={50}
-												/>
-												{formData.playerNames.length > 1 && (
-													<Button
-														type="button"
-														variant="ghost"
-														size="icon"
-														onClick={() => handleRemovePlayer(index)}
-														className="shrink-0"
-													>
-														<X className="h-4 w-4" />
-													</Button>
-												)}
-											</div>
-										))}
-										{formData.playerNames.length >= 20 && (
-											<p className="text-sm text-muted-foreground">
-												Maximum 20 players reached
-											</p>
-										)}
-									</div>
-								</Card>
-							)}
-
 								<div className="grid grid-cols-1 md:grid-cols-2 gap-6">
 									{/* Target Score Slider - Play until score is reached */}
 									<div className="space-y-2">
@@ -666,7 +606,7 @@ export function NewGamePage() {
 													</button>
 												</TooltipTrigger>
 												<TooltipContent>
-													The winner will be the first player to reach a timeline with {formData.targetScore} events.
+													The game is won when the timeline has {formData.targetScore} events.
 												</TooltipContent>
 											</Tooltip>
 										</Label>

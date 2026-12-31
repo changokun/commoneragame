@@ -44,7 +44,7 @@ const USE_TODAY: { title: string; description: string }[] = [
 	},
 	{
 		title: "Play as a class",
-		description: "Put one game on the big screen. Draw a card, let the class argue about where it goes, then place it together.",
+		description: "Put one game on the big screen. Draw a card, let the class argue about where it goes, then place it together. Or split the class into named teams that take turns.",
 	},
 	{
 		title: "Make mistakes useful",

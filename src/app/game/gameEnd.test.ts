@@ -132,6 +132,17 @@ describe('getGameEndResult', () => {
 		});
 	});
 
+	it('blames and praises the team, not one player, when several share the device', () => {
+		const team = (over = {}) => {
+			const gameState = makeGameState({ timelineLength: 10, targetScore: 10 });
+			gameState.seats = [{ name: 'Sam', player: null }, { name: 'Ada', player: 'p1' }];
+			return getGameEndResult(makeInput({ gameState, ...over }))?.description;
+		};
+		expect(team()).toBe('Together you arranged 10 events in your timeline!');
+		expect(team({ playerSurrendered: true })).toBe('The team gave up!');
+		expect(team({ strikeCount: 3 })).toBe('The team made too many mistakes');
+	});
+
 	describe('strike limit', () => {
 		it('keeps playing below the limit', () => {
 			expect(getGameEndResult(makeInput({ strikeCount: 2 }))).toBeNull();

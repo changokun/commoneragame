@@ -117,4 +117,19 @@ describe("PlayPage", () => {
 		await waitFor(() => expect(screen.queryByText(DIALOG)).not.toBeInTheDocument());
 		expect(await screen.findByText("Ada’s turn (Spectating)")).toBeInTheDocument();
 	});
+
+	it("shows a shared game's players by name on its device", async () => {
+		const seats = [{ name: "Sam", player: null }, { name: "Ada", player: "p1" }, { name: "Bo", player: "p2" }];
+		Object.assign(game, { seats, players: [{ _id: "p1", username: "Ada" }, { _id: "p2", username: "Bo" }] });
+		try {
+			signIn();
+			await open();
+			// It's Sam's turn, on Ada's device: Ada's token draws the card.
+			expect(await screen.findByText("Sam’s turn")).toBeInTheDocument();
+			expect(screen.getByText("Sam, it’s your turn")).toBeInTheDocument();
+			expect(screen.queryByText("Spectating")).not.toBeInTheDocument();
+		} finally {
+			Object.assign(game, { seats: undefined, players: [{ _id: "p1", username: "Ada" }] });
+		}
+	});
 });

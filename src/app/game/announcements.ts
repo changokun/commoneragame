@@ -57,3 +57,13 @@ export function describeIncorrectMove(event: Event, livesLost: number, limit: nu
 	const left = Math.max(0, limit - livesLost);
 	return `Not there. ${event.title} moved to your missed cards.${hint} ${left} of ${limit} ${limit === 1 ? "heart" : "hearts"} left.`;
 }
+
+/**
+ * Sentence for passing the turn in a game shared by several players, added to
+ * the result of the move before it.
+ *
+ * @param name - the player whose turn it is now
+ */
+export function describeTurn(name: string): string {
+	return ` ${name}, it’s your turn.`;
+}

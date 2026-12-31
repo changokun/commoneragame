@@ -2,17 +2,14 @@ import { Link } from "react-router";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { Button } from "./ui/button";
 import { PlusCircle, ScrollText } from "lucide-react";
-
-interface Player {
-  _id: string;
-  name: string;
-  score?: number;
-}
+import type { Player } from "../types";
 
 interface GameEndScreenProps {
   isVictory: boolean;
   gameMode: "collaborative" | "competitive";
   players: Player[];
+	/** Hot-seat games: everybody who played, in turn order */
+	seatNames?: string[];
 	gameEndDescription: string;
   timelineLenth: number;
   incorrectCount: number;
@@ -34,6 +31,7 @@ export function GameEndScreen({
   isVictory,
   gameMode,
   players,
+	seatNames = [],
 	gameEndDescription,
   timelineLenth,
   incorrectCount,
@@ -86,9 +84,13 @@ export function GameEndScreen({
 						:isVictory
               ? gameMode === "collaborative"
                 ? "The team placed every event in its proper place."
-                : `${winner?.name} takes the win.`
+                : `${winner?.username} takes the win.`
               : "The timeline could not be completed."}
           </DialogPrimitive.Description>
+          {/* Intl.ListFormat is built into browsers: "Ada, Sam, and Jo" */}
+          {seatNames.length > 0 && (
+            <p className="text-sm">Played by {new Intl.ListFormat("en").format(seatNames)}</p>
+          )}
         </div>
 
         {/* Stats */}
@@ -121,7 +123,7 @@ export function GameEndScreen({
                 <div className="flex items-center gap-3">
                   <span className="text-xs text-muted-foreground w-4">{index + 1}</span>
                   <span className={`font-medium ${index === 0 ? "text-amber-700 dark:text-amber-400" : ""}`}>
-                    {player.name}
+                    {player.username}
                   </span>
                 </div>
                 <span className="font-semibold tabular-nums">{player.score ?? 0}</span>

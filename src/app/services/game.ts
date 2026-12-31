@@ -15,7 +15,6 @@ import { gameTrackingFields } from "./tracking";
 export const SIMPLE_GAME_SETTINGS = {
 	gameMode: "collaborative" as const,
 	deviceMode: "single" as const,
-	playerNames: [] as string[],
 	strikeLimit: 3,
 	mistakeMode: DEFAULT_MISTAKE_MODE,
 	targetScore: 10,

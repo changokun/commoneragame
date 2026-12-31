@@ -5,7 +5,7 @@
 - Made by Alex Brown, who is currently the only person adding and evaluating events.
 - The game has more than 400 events, from hundreds of millions of years ago to the 2020s.
 - Players can choose a time period, places, topics and a difficulty from elementary school to PhD.
-- One person plays, or a group plays together around one screen. Multiplayer games on several devices are planned, not available yet.
+- One person plays, or 2 to 20 named players or teams take turns on one device and build a single timeline together. Multiplayer games on several devices are planned, not available yet.
 - Players with an account can see their own results: games won, first-try accuracy and winning streaks.
 - Players with an account can suggest new events, and can let their AI assistant do the research and writing. Every suggested event is reviewed before it goes into the game.
 - The game is not intended for children under 13 to use themselves. Younger classes can play with their teacher, who runs the game on one screen.
