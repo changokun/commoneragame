@@ -1,18 +1,16 @@
-import { Link, Outlet, ScrollRestoration, useLocation } from "react-router";
-import { CircleUser } from "lucide-react";
-import { useAccount } from "../services/account";
+import { Outlet, ScrollRestoration, useLocation } from "react-router";
+import { AccountLink } from "./AccountLink";
 import { ThemeProvider } from "./ThemeProvider";
 import { Footer } from "./Footer";
 import { ErrorBoundary } from "./ErrorBoundary";
 
 /**
  * The page frame: header (site name and account link), the page, the footer.
- * The play screen hides the header and footer to give the game all the room.
+ * The play screen hides the header and footer to give the game all the room; it
+ * has its own compact header, with the same account link.
  */
 export function RootLayout() {
   const location = useLocation();
-  // useAccount: re-renders the header when the player signs in or out.
-  const account = useAccount();
   const isPlayPage = location.pathname.startsWith("/play");
 
   return (
@@ -21,12 +19,8 @@ export function RootLayout() {
         {!isPlayPage && (
           <header className="w-full px-6 py-4 flex-shrink-0 flex items-center justify-between gap-4">
             {/* Not an <h1>: each page has its own, which says what the page is about */}
-            <p className="text-3xl font-bold text-muted-foreground"><a href="/">Common Era</a></p>
-            {/* Signed in: the username, linking to the account page. Otherwise: Sign in. */}
-            <Link to={account ? "/account" : "/sign-in"} className="inline-flex items-center gap-1.5 text-sm font-medium hover:underline">
-              <CircleUser aria-hidden="true" className="size-4" />
-              {account ? account.username : "Sign in"}
-            </Link>
+            <p className="text-3xl font-bold text-muted-foreground whitespace-nowrap"><a href="/">Common Era</a></p>
+            <AccountLink />
           </header>
         )}
 

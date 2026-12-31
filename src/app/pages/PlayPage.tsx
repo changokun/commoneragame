@@ -22,6 +22,7 @@ import { readEventCache, cacheEvents, getSavedGameId, saveGameId, forgetGame, fo
 import { Player, GameState, UserSession, Event, Strike, MistakeMode } from "../types";
 import { createNetworkErrorModal, ApiError, NetworkError, ErrorModalConfig, DevelopmentError, InvalidMoveError } from "../errors";
 import { ErrorModalDialog } from "../errors/ErrorModalDialog";
+import { AccountLink } from "../components/AccountLink";
 import { EventCard } from "../components/EventCard";
 import { DrawPanelHorizontal } from "../components/DrawPanelHorizontal";
 import { DrawPanelVertical } from "../components/DrawPanelVertical";
@@ -928,12 +929,14 @@ export function PlayPage() {
 
 			{/* Compact header: two rows on mobile, single row on desktop */}
 			<header className="flex-shrink-0 flex flex-col lg:flex-row lg:items-center lg:gap-3 px-4 py-2 border-b border-border">
-				{/* Row 1: title + settings */}
-				<div className="flex items-center">
-					<h1 className="text-lg font-bold text-muted-foreground mr-2">
+				{/* Row 1: title + settings + account link. "lg:contents" makes this row's
+				    box disappear on desktop, so its children sit directly in the header's
+				    single row and lg:order-last can put the account link at the far right. */}
+				<div className="flex items-center gap-3 lg:contents">
+					<h1 className="text-lg font-bold text-muted-foreground whitespace-nowrap">
 						Common Era
 					</h1>
-					<div className="ml-auto lg:ml-0 flex items-center gap-1">
+					<div className="flex items-center gap-1 empty:hidden">
 						{isGameOver && !showEndScreen && (
 							<Button variant="outline" size="sm" onClick={() => setShowEndScreen(true)}>
 								Results
@@ -943,6 +946,8 @@ export function PlayPage() {
 							<Settings className="h-4 w-4" />
 						</Button> */}
 					</div>
+					{/* Signing in mid-game keeps the game (the account claims it) and comes back here. */}
+					<AccountLink returnTo={`/play/${gameId}`} className="ml-auto lg:order-last" />
 				</div>
 
 				{/* Row 2 (mobile) / inline (desktop): status pill + spectator + stats */}

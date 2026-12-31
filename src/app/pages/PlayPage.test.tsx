@@ -4,7 +4,7 @@
  * fetch is a small fake API with one game that belongs to the account p1.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 
 const account = { _id: "p1", username: "Ada", email: "ada@example.com", emailVerified: true, contributorBlocked: false };
@@ -87,6 +87,15 @@ describe("PlayPage", () => {
 		expect(await screen.findByText("Ada’s turn (Spectating)")).toBeInTheDocument();
 		expect(screen.queryByText(DIALOG)).not.toBeInTheDocument();
 		expect(localStorage.getItem("CE-currentGameId")).toBeNull();
+	});
+
+	it("has the account link in its header: the way to sign in and come back, or the username", async () => {
+		await open();
+		expect(await screen.findByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in?next=%2Fplay%2Fg1");
+		cleanup();
+		signIn();
+		await open();
+		expect(await screen.findByRole("link", { name: "Ada" })).toHaveAttribute("href", "/account");
 	});
 
 	it("asks the owner to sign in again when the token expired before the page opened", async () => {
