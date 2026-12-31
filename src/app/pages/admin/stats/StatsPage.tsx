@@ -11,7 +11,6 @@
  * the card table. Each chart has a "Show data" table under it.
  */
 import { useEffect, useMemo, useState } from "react";
-import { AdminNav } from "../../../components/AdminNav";
 import { Loader2 } from "lucide-react";
 import { Button } from "../../../components/ui/button";
 import { Card } from "../../../components/ui/card";
@@ -94,7 +93,6 @@ export function StatsPage() {
 
 	return (
 		<div className="max-w-6xl mx-auto p-8 space-y-6">
-			<AdminNav />
 			<div>
 				<h1 className="text-3xl font-bold">Usage stats</h1>
 				<p className="text-muted-foreground mt-1">

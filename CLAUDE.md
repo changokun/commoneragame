@@ -33,7 +33,7 @@ The user is an experienced backend developer learning React. **Comment heavily**
 
 ## Architecture
 
-**Routing** (`src/app/routes.tsx`): player pages are children of `RootLayout`; `/play/:gameId?` is the game screen. Admin routes (`/admin`, `/admin/events`, `/admin/tags`, edit pages) are top-level and each wrapped in `AdminAuthWrapper`.
+**Routing** (`src/app/routes.tsx`): player pages are children of `RootLayout`; `/play/:gameId?` is the game screen. Admin routes (`/admin`, `/admin/events`, `/admin/tags`, edit pages) are children of `AdminLayout`, which checks the login (`AdminAuthWrapper`) and shows the admin navigation; `/admin/login` is outside it.
 
 **Backend is the source of truth; localStorage is a cache/bridge.** Keys (see `src/app/constants.ts` and `services/`):
 - `CE-JWT` / `CE-PlayerId`: the player's identity, created on demand by `ensureAuth()` (`services/auth.ts`) via `POST /auth/anonymous`. Every anonymous visitor shares ONE API player record. Anonymous tokens expire after 7 days, so stored credentials can go bad: `PlayPage` gets the player id from `ensureVerifiedAuth()` (checks the token once per page load with `GET /auth/me`, but never remembers the id, because signing in changes it without a page load), and player calls that send the token go through `playerFetch()`, which replaces a token the API answers 401 to and retries once. A replaced token signs out the account (`onTokenRejected`).
@@ -70,7 +70,7 @@ The user is an experienced backend developer learning React. **Comment heavily**
 - Single-value date sorting (e.g. the admin events list) uses `chronologicalSortKey` in `src/app/game/placement.ts`.
 - `datePrecision` is the range historians agree on. It isn't used yet, and is the start of future overlap/leeway rules.
 
-**Admin navigation** (`components/AdminNav.tsx`): the links at the top of the dashboard and the admin list pages, with the main page in a new tab. A new admin section goes in `ADMIN_PAGES` (`pages/admin/adminPages.ts`), which the dashboard uses too. Edit pages have their own back link instead.
+**Admin navigation** (`components/AdminNav.tsx`): the links at the top of every signed-in admin page, with the main page in a new tab. `AdminLayout` shows it, so pages don't add it themselves. A new admin section goes in `ADMIN_PAGES` (`pages/admin/adminPages.ts`), which the dashboard uses too.
 
 **Usage stats** (`/admin/stats`, `pages/admin/stats/`): charts from `GET /admin/stats`. The game sends what they need: new games carry the timezone, an `internal` flag (any browser an admin has logged in from, `services/tracking.ts`) and the preset name; misses carry `missGaps`/`missYears` (`missDistance()` in `game/placement.ts`); the end of a game carries `endReason` (`getGameEndResult()`). The API logs each placement with its attempt number. Only games created after tracking shipped are counted. Contributed events are charted per UTC day by their current status, with no tracking of their own (`submittedBy` and `createdAt` on the event).
 

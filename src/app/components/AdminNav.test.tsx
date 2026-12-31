@@ -13,6 +13,11 @@ describe("AdminNav", () => {
 		expect(screen.getByRole("link", { current: "page" })).toHaveTextContent("Events");
 	});
 
+	it("marks the section while editing something in it", () => {
+		render(<MemoryRouter initialEntries={["/admin/events/edit/e1"]}><AdminNav /></MemoryRouter>);
+		expect(screen.getByRole("link", { current: "page" })).toHaveTextContent("Events");
+	});
+
 	it("opens the main page in a new tab", () => {
 		render(<MemoryRouter><AdminNav /></MemoryRouter>);
 		const link = screen.getByRole("link", { name: "Main page (opens in a new tab)" });

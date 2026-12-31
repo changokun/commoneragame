@@ -1,7 +1,7 @@
 import { createBrowserRouter } from "react-router";
 import { RootLayout } from "./components/RootLayout";
 import { PUBLIC_ROUTES } from "./publicRoutes";
-import { AdminAuthWrapper } from "./components/AdminAuthWrapper";
+import { AdminLayout } from "./components/AdminLayout";
 import { JoinGamePage } from "./pages/JoinGamePage";
 import { AdminPage } from "./pages/admin/AdminPage";
 import { AdminLoginPage } from "./pages/admin/AdminLoginPage";
@@ -42,75 +42,20 @@ export const router = createBrowserRouter([
 		element: <AdminLoginPage />,
 	},
 	{
+		// Every signed-in admin page goes in here: AdminLayout checks the login
+		// and shows the admin navigation above the page.
 		path: "/admin",
-		element: (
-			<AdminAuthWrapper>
-				<AdminPage />
-			</AdminAuthWrapper>
-		),
+		Component: AdminLayout,
+		children: [
+			{ index: true, Component: AdminPage },
+			{ path: "tags", Component: TagsPage },
+			{ path: "tags/edit/:id", Component: EditTagPage },
+			{ path: "events", Component: EventsPage },
+			{ path: "events/edit/:id", Component: EditEventPage },
+			{ path: "presets", Component: PresetsPage },
+			{ path: "presets/new", Component: EditPresetPage },
+			{ path: "presets/edit/:id", Component: EditPresetPage },
+			{ path: "stats", Component: StatsPage },
+		],
 	},
-	{
-		path: "/admin/tags/edit/:id",
-		element: (
-			<AdminAuthWrapper>
-				<EditTagPage />
-			</AdminAuthWrapper>
-		),
-	},
-	{
-		path: "/admin/tags",
-		element: (
-			<AdminAuthWrapper>
-				<TagsPage />
-			</AdminAuthWrapper>
-		),
-	},
-	{
-		path: "/admin/events",
-		element: (
-			<AdminAuthWrapper>
-				<EventsPage />
-			</AdminAuthWrapper>
-		),
-	},
-	{
-		path: "/admin/presets",
-		element: (
-			<AdminAuthWrapper>
-				<PresetsPage />
-			</AdminAuthWrapper>
-		),
-	},
-	{
-		path: "/admin/presets/new",
-		element: (
-			<AdminAuthWrapper>
-				<EditPresetPage />
-			</AdminAuthWrapper>
-		),
-	},
-	{
-		path: "/admin/presets/edit/:id",
-		element: (
-			<AdminAuthWrapper>
-				<EditPresetPage />
-			</AdminAuthWrapper>
-		),
-	},
-	{
-		path: "/admin/stats",
-		element: (
-			<AdminAuthWrapper>
-				<StatsPage />
-			</AdminAuthWrapper>
-		),
-	},
-	{
-		path: "/admin/events/edit/:id",
-		element: (
-			<AdminAuthWrapper>
-				<EditEventPage />
-			</AdminAuthWrapper>
-		),
-	}
 ]);
