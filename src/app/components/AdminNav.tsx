@@ -53,11 +53,12 @@ export function AdminNav() {
 				<span className="sr-only">(opens in a new tab)</span>
 			</a>
 			{/* Looks like the links, but it's a button because it does something:
-			    a link could be opened in a new tab without logging out. */}
+			    a link could be opened in a new tab without logging out. The theme gives
+			    buttons a larger, bolder text, hence text-sm and font-normal. */}
 			<button
 				type="button"
 				onClick={handleLogout}
-				className="cursor-pointer py-1 text-muted-foreground hover:underline"
+				className="cursor-pointer py-1 text-sm font-normal text-muted-foreground hover:underline"
 			>
 				Log out
 			</button>
