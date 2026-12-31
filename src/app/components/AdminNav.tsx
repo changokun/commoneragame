@@ -1,6 +1,7 @@
-import { NavLink } from "react-router";
+import { NavLink, useNavigate } from "react-router";
 import { ExternalLink } from "lucide-react";
 import { ADMIN_PAGES } from "../pages/admin/adminPages";
+import { logoutAdmin } from "../services/adminAuth";
 
 /**
  * AdminNav - the row of links at the top of the admin pages.
@@ -9,9 +10,18 @@ import { ADMIN_PAGES } from "../pages/admin/adminPages";
  * It takes no props: the links come from ADMIN_PAGES, and NavLink works out
  * from the address which one is the current page.
  *
- * @returns A nav with the admin pages, and the main page in a new tab
+ * @returns A nav with the admin pages, the main page in a new tab, and a logout button
  */
 export function AdminNav() {
+	// useNavigate: go to another page from code, here after logging out
+	const navigate = useNavigate();
+
+	/** Forget the token, then show the login page. The API keeps no session to end. */
+	const handleLogout = () => {
+		logoutAdmin();
+		navigate("/admin/login");
+	};
+
 	return (
 		// aria-label: names this nav for screen readers, which list a page's navs.
 		<nav aria-label="Admin" className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b pb-3 text-sm">
@@ -42,6 +52,15 @@ export function AdminNav() {
 				<ExternalLink className="size-3.5" aria-hidden="true" />
 				<span className="sr-only">(opens in a new tab)</span>
 			</a>
+			{/* Looks like the links, but it's a button because it does something:
+			    a link could be opened in a new tab without logging out. */}
+			<button
+				type="button"
+				onClick={handleLogout}
+				className="cursor-pointer py-1 text-muted-foreground hover:underline"
+			>
+				Log out
+			</button>
 		</nav>
 	);
 }

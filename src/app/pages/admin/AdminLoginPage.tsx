@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useNavigate, useLocation } from "react-router";
+import { useNavigate, useLocation, createPath, type Path } from "react-router";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Card } from "../../components/ui/card";
@@ -37,7 +37,11 @@ export function AdminLoginPage() {
   
   // Get the redirect path from location state or default to /admin
   // This preserves where the user was trying to go before being redirected to login
-  const from = (location.state as { from?: { pathname: string } })?.from?.pathname || "/admin";
+  // createPath() joins the path with its query string, which holds things like the
+  // tags list's filters. It gives a string, so the effect below, which depends on
+  // it, doesn't rerun on every render as it would with a new object.
+  const requested = (location.state as { from?: Partial<Path> } | null)?.from;
+  const from = requested ? createPath(requested) : "/admin";
   
   // Check if user is already authenticated as admin on component mount
   // If so, redirect to the requested page

@@ -29,6 +29,7 @@ vi.mock('react-router', () => ({
 // Mock the hasAdminToken function from adminAuth service
 vi.mock('../services/adminAuth', () => ({
   hasAdminToken: vi.fn(),
+  onAdminSessionEnd: vi.fn(),
 }));
 
 // Import the mocked hasAdminToken
