@@ -66,7 +66,8 @@ The user is an experienced backend developer learning React. **Comment heavily**
 - A BCE event recent enough to have a known month or day *also* has `date`, but **the year inside it is meaningless and must be ignored**. Never compare a BCE event's `date` with a CE event's `date`.
 - The API sends `date` as an ISO string ending in `Z` that holds the event's own wall-clock time, so read it with UTC getters (`getUTCFullYear()`). Local getters shift the year by the player's timezone.
 - Years go through `formatEventDateForComparison` / `formatEventDateForDisplay` in `src/app/utils.ts` (years below -9999 display as "N years ago"). Ordering goes through `src/app/game/placement.ts`.
-- Admin date pickers (rsuite) work in the browser's timezone. Convert at the picker with `wallClockToPickerDate` / `pickerDateToWallClock`, and label dates with `formatEventDateLabel`, all in `src/app/eventDates.ts`. Keep `date` as the API string everywhere else. Feedback `createdAt` timestamps are real moments in time and can be shown in local time.
+- The event editor's date is a text field (`EventDateField`): `YYYY`, `YYYY-MM` or `YYYY-MM-DD`, with a minus in front for BCE (`-44-03-15`). Its rules are in `src/app/eventDates.ts`; it saves `date`, `dateBCE` and `datePrecision` in one request, and typing less than the precision says makes the precision coarser.
+- The admin time picker (rsuite) works in the browser's timezone. Convert at the picker with `wallClockToPickerDate` / `pickerDateToWallClock`, and label dates with `formatEventDateLabel`, all in `src/app/eventDates.ts`. Keep `date` as the API string everywhere else. Feedback `createdAt` timestamps are real moments in time and can be shown in local time.
 - Single-value date sorting (e.g. the admin events list) uses `chronologicalSortKey` in `src/app/game/placement.ts`.
 - `datePrecision` is the range historians agree on. It isn't used yet, and is the start of future overlap/leeway rules.
 

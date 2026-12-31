@@ -254,3 +254,37 @@ describe("sources", () => {
 		await waitFor(() => expect(saved()).toEqual([["https://a.example/1", "A book", "https://c.example"]]));
 	});
 });
+
+describe("the date field", () => {
+	const field = () => screen.getByRole("textbox", { name: "Date" });
+	const type = (text: string) => {
+		fireEvent.change(field(), { target: { value: text } });
+		fireEvent.blur(field());
+	};
+
+	it("saves the whole date in one request, with a coarser precision if needed", async () => {
+		Object.assign(api.events[0], { date: "1900-05-06T00:00:00.000Z", datePrecision: "day" });
+		open("/admin/events/edit/A");
+		await showing("Event A");
+		expect(field()).toHaveValue("1900-05-06");
+		fireEvent.blur(field());
+		expect(api.patches).toEqual([]); // nothing changed
+		type("-44");
+		await waitFor(() => expect(api.patches).toEqual([{ id: "A", body: { date: null, dateBCE: -44, datePrecision: "year" } }]));
+		expect(field()).toHaveValue("-44");
+	});
+
+	it("doesn't save another format, and keeps the event open until it's corrected", async () => {
+		await startRolling();
+		type("6/8/1945");
+		expect(screen.getByRole("alert")).toHaveTextContent("Use YYYY, YYYY-MM or YYYY-MM-DD");
+		expect(field()).toBeInvalid();
+		click("Publish");
+		expect(api.patches).toEqual([]);
+		expect(field()).toHaveFocus();
+		type("1945-08-06");
+		click("Publish");
+		await showing("Event B");
+		expect(api.events[0]).toMatchObject({ date: "1945-08-06T00:00:00.000Z", dateBCE: null, status: "published" });
+	});
+});
