@@ -1,4 +1,4 @@
-import { useParams, useNavigate, useLocation, Link } from "react-router";
+import { useParams, useNavigate, useLocation, Link, Navigate } from "react-router";
 import { useEffect, useState, useCallback, useMemo } from "react";
 import { Settings, PlusCircle, Users, Flag } from "lucide-react";
 import { Button } from "../components/ui/button";
@@ -64,22 +64,41 @@ function mistakeGuideText(mode: MistakeMode): string {
 		: "That mistake cost a heart. Place the missed card correctly later and you'll win its hearts back.";
 }
 
+interface GameScreenProps {
+	/** The game to show */
+	gameId: string;
+}
+
+/**
+ * The page at /play/:gameId?: works out which game to show, and sends players
+ * without one to the home page.
+ *
+ * It's separate from GameScreen because React needs a component to call the
+ * same hooks on every render, so GameScreen can't stop halfway when there's no
+ * game. Here the choice comes after the last hook.
+ */
 export function PlayPage() {
 	const { gameId: urlGameId } = useParams();
-	const navigate = useNavigate();
 	const location = useLocation();
 
-	// ==========================================================================
-	// GAME ID
-	// ==========================================================================
-	// gameId is derived from URL params or the saved game (services/storage.ts) and never changes
-	// It's required for the page to function, so if it doesn't exist we show an error
-	// We don't use useState because it's computed once and never modified
+	// gameId comes from the address or the saved game (services/storage.ts).
+	// We don't use useState because it's computed, never set.
 	// useMemo: read the saved game again only after a navigation (each has its own
 	// location.key). It's forgotten when the game ends or the player is signed
 	// out, and this page must keep showing its game then.
 	const gameId = useMemo(() => urlGameId || getSavedGameId() || null, [urlGameId, location.key]);
 
+	// <Navigate> redirects when it renders. Calling navigate() during a render
+	// doesn't work: React Router ignores it on the first one. `replace` keeps
+	// this address out of the history, so Back doesn't lead here again.
+	if (!gameId) return <Navigate to="/" replace />;
+
+	return <GameScreen gameId={gameId} />;
+}
+
+/** The game itself: owns the game's state and every move the player makes. */
+function GameScreen({ gameId }: GameScreenProps) {
+	const navigate = useNavigate();
 
 	// ==========================================================================
 	// USER SESSION
@@ -149,19 +168,6 @@ export function PlayPage() {
 	const announce = useCallback((text: string) => {
 		setAnnouncement((previous) => ({ id: previous.id + 1, text }));
 	}, []);
-
-
-
-
-
-
-	if (!gameId) {
-		// no game? go to home page, where lots of options should exist.
-		navigate(`/`, { replace: true });
-		// it is unclear to me if processing continues, so ...
-		console.log('post navigate() processing.')
-		return (<h1>yay</h1>)
-	}
 
 
 

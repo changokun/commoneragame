@@ -45,11 +45,11 @@ function Address() {
 }
 
 /** Render with fresh modules (auth and account remember things per page load). */
-async function open() {
+async function open(address = "/play/g1") {
 	vi.resetModules();
 	const { PlayPage } = await import("./PlayPage");
 	render(
-		<MemoryRouter initialEntries={["/play/g1"]}>
+		<MemoryRouter initialEntries={[address]}>
 			<Routes>
 				<Route path="/play/:gameId?" element={<PlayPage />} />
 				<Route path="*" element={<Address />} />
@@ -125,5 +125,23 @@ describe("PlayPage", () => {
 		fireEvent.click(await screen.findByRole("button", { name: "Just watch" }));
 		await waitFor(() => expect(screen.queryByText(DIALOG)).not.toBeInTheDocument());
 		expect(await screen.findByText("Ada’s turn (Spectating)")).toBeInTheDocument();
+	});
+
+	it("sends a player without a game to the home page", async () => {
+		await open("/play");
+		expect(await screen.findByText("at /")).toBeInTheDocument();
+	});
+
+	it("opens the saved game when the address has none", async () => {
+		signIn();
+		localStorage.setItem("CE-currentGameId", "g1");
+		await open("/play");
+		expect(await screen.findByText("Your turn")).toBeInTheDocument();
+	});
+
+	it("leads from a game that's gone to the home page", async () => {
+		await open("/play/gone");
+		fireEvent.click(await screen.findByRole("button", { name: "Carry on…" }));
+		expect(await screen.findByText("at /")).toBeInTheDocument();
 	});
 });
