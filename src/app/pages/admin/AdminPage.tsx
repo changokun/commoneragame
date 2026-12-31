@@ -1,5 +1,4 @@
 import { Link } from "react-router";
-import { AdminNav } from "../../components/AdminNav";
 import { Card } from "../../components/ui/card";
 import { ADMIN_PAGES } from "./adminPages";
 
@@ -15,7 +14,6 @@ import { ADMIN_PAGES } from "./adminPages";
 export function AdminPage() {
 	return (
 		<div className="max-w-4xl mx-auto p-8">
-			<AdminNav />
 			{/* Header section */}
 			<div className="mb-8">
 				<h1 className="text-3xl font-bold">Admin Dashboard</h1>
