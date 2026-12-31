@@ -128,6 +128,10 @@ describe("PlayPage", () => {
 			expect(await screen.findByText("Sam’s turn")).toBeInTheDocument();
 			expect(screen.getByText("Sam, it’s your turn")).toBeInTheDocument();
 			expect(screen.queryByText("Spectating")).not.toBeInTheDocument();
+			// The drawn card says who has to place it.
+			expect(screen.queryByText("Waiting for Sam")).not.toBeInTheDocument();
+			fireEvent.click(screen.getAllByRole("button", { name: "Draw New Event…" })[0]);
+			expect(await screen.findByText("Waiting for Sam")).toBeInTheDocument();
 		} finally {
 			Object.assign(game, { seats: undefined, players: [{ _id: "p1", username: "Ada" }] });
 		}

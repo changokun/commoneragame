@@ -1,3 +1,4 @@
+import { Badge } from "./ui/badge";
 import { Card } from "./ui/card";
 // Import feedback icons from lucide-react
 // Heart = favorite, Flag = flag/report, MessageSquare = comment
@@ -37,6 +38,8 @@ interface EventCardProps {
 	 */
 	gameState?: GameState;
 	isGameOver: boolean;
+	/** Games with several players: who has to place this card (drawn card only) */
+	waitingFor?: string;
 }
 
 /**
@@ -50,6 +53,7 @@ interface EventCardProps {
  * @param onClick - Optional click handler (used for incorrect cards to redraw)
  * @param isNewlyPlaced - Whether this card was just placed (adds glow effect)
  * @param badRangeTexts - Array of text showing known bad ranges (drawn card only)
+ * @param waitingFor - Name of the player whose turn it is, shown as a badge (drawn card only)
  * @param strikeCount - Number of strikes on this card (incorrect card only)
  */
 export function EventCard({
@@ -64,7 +68,8 @@ export function EventCard({
 	className,
 	guideClass = 'guide-0',
 	gameState,
-	isGameOver
+	isGameOver,
+	waitingFor
 }: EventCardProps) {
 
 	// Local expanded state for this card
@@ -588,6 +593,11 @@ export function EventCard({
 				)}
 
 			</div>
+			{/* Whose turn it is, on the card's bottom edge: the tutorial's question
+			    sits on the top edge, and the feedback icons are bottom right. */}
+			{variant === 'drawn' && waitingFor && !isGameOver && (
+				<Badge className="absolute -bottom-3 left-4 rounded-full px-3">Waiting for {waitingFor}</Badge>
+			)}
 		</Card>
 	);
 }

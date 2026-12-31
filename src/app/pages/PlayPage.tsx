@@ -1137,6 +1137,8 @@ export function PlayPage() {
 								isNewlyPlaced={false}
 								guideClass={guideClass}
 								gameState={gameState}
+								isGameOver={isGameOver}
+								waitingFor={isShared ? turnName : undefined}
 							/>
 						)}
 					</section>
