@@ -14,6 +14,7 @@ import { RadioGroup, RadioGroupItem } from "../components/ui/radio-group";
 import { playerFetch } from "../services/auth";
 import { createSimpleGame } from "../services/game";
 import { gameTrackingFields } from "../services/tracking";
+import { loadTopicGroups, type TopicGroup } from "../services/topics";
 import { CURRENT_GAME_KEY, DIFFICULTY_LABELS } from "../constants";
 // The games-created counter lives with the rest of local storage (services/storage.ts)
 import { getGamesCreatedCount, incrementGamesCreatedCount } from "../services/storage";
@@ -93,7 +94,7 @@ export function NewGamePage() {
 	const [error, setError] = useState<string | null>(null);
 	const [availableEvents, setAvailableEvents] = useState<number | null>(null);
 	const [isFetchingEvents, setIsFetchingEvents] = useState(false);
-	const [tags, setTags] = useState<object | null>(null);
+	const [tags, setTags] = useState<TopicGroup[] | null>(null);
 
 	const [presets, setPresets] = useState<Preset[]>([]);
 	const [isLoadingPresets, setIsLoadingPresets] = useState(true);
@@ -165,32 +166,12 @@ export function NewGamePage() {
 		formData.upThrough,
 	]);
 
+	// useEffect: load the topic buttons once, on mount. Topics without any
+	// published events are already left out (see services/topics.ts).
 	useEffect(() => {
-		const fetchTags = async () => {
-			try {
-				const apiUrl = getApiUrl();
-
-				// Fetch top-level tags
-				const response = await fetch(`${apiUrl}/tags`);
-				const data = await response.json();
-				// console.log('API tags data:', data);
-
-				// Fetch children for each tag in parallel
-				const tagsWithChildren = await Promise.all(
-					data.map(async (tag) => {
-						const childrenResponse = await fetch(`${apiUrl}/tags/${tag._id}/children`);
-						const children = await childrenResponse.json();
-						return { ...tag, children };
-					})
-				);
-
-				// console.log('Tags with children:', tagsWithChildren);
-				setTags(tagsWithChildren);
-			} catch (err) {
-				console.error('Failed to fetch tags:', err);
-			}
-		};
-		fetchTags();
+		loadTopicGroups()
+			.then(setTags)
+			.catch((err) => console.error('Failed to fetch tags:', err));
 	}, []);
 
 	const handleGameModeSelect = (mode: GameMode) => {
@@ -859,7 +840,7 @@ export function NewGamePage() {
 
 								</div>
 
-								{/* Tag Filters - Dynamic rendering from API */}
+								{/* Tag Filters - Dynamic rendering from API, only topics that have events */}
 								{tags && tags.map((tag) => (
 									<div key={tag._id} className="space-y-2">
 										<Label>{tag.name}</Label>

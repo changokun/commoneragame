@@ -100,7 +100,7 @@ The user is an experienced backend developer learning React. **Comment heavily**
 
 **Homepage news**: `content/whatsNew.ts` holds the "What's new" posts, newest first; the homepage shows the first one. A post can be a teaser linking to a longer one (`more`). Posts are for players, so they leave out admin features. The event count and year span above it come from `GET /overview` (`components/GameOverview.tsx`).
 
-**Game creation**: `NewGamePage` loads presets and tags from the API and keeps a live count of matching events; `services/game.ts` `createSimpleGame()` is the quick-start path ("Show me how to play") using `SIMPLE_GAME_SETTINGS`.
+**Game creation**: `NewGamePage` loads presets and tags from the API and keeps a live count of matching events. `services/topics.ts` leaves out topics with no published events at any date or difficulty (tags below a topic count); `services/game.ts` `createSimpleGame()` is the quick-start path ("Show me how to play") using `SIMPLE_GAME_SETTINGS`.
 
 **Errors**: `src/app/errors/index.ts` defines `AppError` subclasses and `ErrorModalConfig`, whose `userMust` / `userMay` action lists are rendered by `ErrorModalDialog`. `ErrorBoundary` wraps rendering failures.
 
