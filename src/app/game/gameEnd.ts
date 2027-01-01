@@ -12,6 +12,7 @@
  */
 
 import { Event, GameState, MistakeMode, DEFAULT_MISTAKE_MODE } from "../types";
+import { isHotSeat } from "./turns";
 
 /**
  * Count every strike currently in play.
@@ -122,19 +123,25 @@ export function getGameEndResult(input: GameEndInput): GameEndResult | null {
 		return null;
 	}
 
+	// Players sharing a device win and lose together, so no one gets the blame.
+	const isTeam = isHotSeat(gameState);
+	const who = isTeam ? "The team" : player.username;
+
 	if (playerSurrendered) {
-		return { state: "complete", victor: "", description: `${player.username} gave up!`, endReason: "surrender" };
+		return { state: "complete", victor: "", description: `${who} gave up!`, endReason: "surrender" };
 	}
 
 	if (strikeCount >= gameState.settings.strikeLimit) {
-		return { state: "complete", victor: "", description: `${player.username} made too many mistakes`, endReason: "outOfHearts" };
+		return { state: "complete", victor: "", description: `${who} made too many mistakes`, endReason: "outOfHearts" };
 	}
 
 	if (gameState.state.timelineCollaborative.length >= gameState.settings.targetScore) {
 		return {
 			state: "complete",
 			victor: player._id,
-			description: `${player.username} successfully arranged ${gameState.settings.targetScore} events in their timeline!`,
+			description: isTeam
+				? `Together you arranged ${gameState.settings.targetScore} events in your timeline!`
+				: `${player.username} successfully arranged ${gameState.settings.targetScore} events in their timeline!`,
 			endReason: "target",
 		};
 	}

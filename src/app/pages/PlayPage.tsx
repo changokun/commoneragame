@@ -32,7 +32,8 @@ import { getApiUrl } from "../config";
 import { countMistakes, mistakeModeOf, getGameEndResult } from "../game/gameEnd";
 import { HealthBar } from "../components/HealthBar";
 import { Popover, PopoverAnchor, PopoverContent } from "../components/ui/popover";
-import { describeDraw, describeCorrectMove, describeIncorrectMove } from "../game/announcements";
+import { describeDraw, describeCorrectMove, describeIncorrectMove, describeTurn } from "../game/announcements";
+import { currentPlayerName, isHotSeat, mayPlay, nextTurn } from "../game/turns";
 import { gapStatuses, sortEventsByDate } from "../game/placement";
 
 /**
@@ -289,16 +290,18 @@ function GameScreen({ gameId }: GameScreenProps) {
 			return;
 		}
 
-		// Check if user is a spectator (userSession._id doesn't match any player in the game)
-		const isPlayer = gameState.players.some(player => player._id === userSession._id);
+		// Check if user is a spectator (not a player who may move, see ../game/turns.ts)
+		const isPlayer = mayPlay(gameState, userSession._id);
 		setIsSpectator(!isPlayer);
 		// Remember the player's own unfinished game, so /play and "Resume" come
 		// back to it. Not one they only watch.
 		if (isPlayer && gameState.state.state !== 'complete') saveGameId(gameState._id);
 
 		// Check if it's the user's turn
-		// currentTurn is an index into the players array
-		setIsUserTurn(gameState.players[gameState.state.currentTurn]?._id === userSession._id);
+		// In a hot-seat game it's always "this device's" turn: somebody here plays.
+		setIsUserTurn(isHotSeat(gameState)
+			? isPlayer
+			: gameState.players[gameState.state.currentTurn]?._id === userSession._id);
 
 	}, [gameState, userSession]);
 
@@ -424,7 +427,11 @@ function GameScreen({ gameId }: GameScreenProps) {
 	
 
 	const isGameOver = gameState && gameState.state.state === 'complete'
-	const isVictory = gameState && userSession && gameState.state.victor === userSession._id
+	// A collaborative game with a victor was won by everybody in it. (Comparing
+	// ids would show a defeat to the other players, watching on their devices.)
+	const isVictory = gameState && userSession && (gameState.gameMode === "collaborative"
+		? Boolean(gameState.state.victor)
+		: gameState.state.victor === userSession._id)
 	const gameEndDescription = gameState?.viewData?.gameEndDescription || "Game Over, Man!"
 
 
@@ -553,19 +560,35 @@ function GameScreen({ gameId }: GameScreenProps) {
 
 	const isCollaborative = gameState.gameMode === "collaborative";
 
-	// Get the current player's name from the players array
-	// currentTurn is an index into the players array
-	const currentPlayerName = gameState.players[gameState.state.currentTurn]?.username || "Player " + (gameState.state.currentTurn + 1);
+	const isShared = isHotSeat(gameState);
+	const turnName = currentPlayerName(gameState);
 
 	// Determine what to show in the status pill
 	// If user is a participant and it's their turn, show "Your turn"
 	// If user is a participant but not their turn, show "{currentPlayerName}'s turn (Watching)"
 	// If user is a spectator, show "{currentPlayerName}'s turn (Spectating)"
-	const statusText = isSpectator
-		? `${currentPlayerName}’s turn (Spectating)`
-		: isUserTurn
-			? "Your turn"
-			: `${currentPlayerName}’s turn`;
+	// On a shared device "Your turn" would say nothing, so always use the name.
+	const statusText = isShared && isGameOver
+		? "Game over"
+		: isSpectator
+			? `${turnName}’s turn (Spectating)`
+			: isUserTurn && !isShared
+				? "Your turn"
+				: `${turnName}’s turn`;
+
+	/**
+	 * What a screen reader should hear about the next turn after a move: nothing
+	 * in a game for one player, or when that move ended the game.
+	 * @param newGameState - the game after the move, with the turn passed on
+	 */
+	const turnAnnouncement = (newGameState: GameState): string => {
+		if (!isShared || !userSession) return "";
+		const result = getGameEndResult({
+			gameState: newGameState, drawnCard: null, strikeCount: countMistakes(newGameState, null),
+			playerSurrendered, player: userSession,
+		});
+		return result ? "" : describeTurn(currentPlayerName(newGameState));
+	};
 
 	const handleDrawCard = async () => {
 		console.log('handleDrawCard()', 'isUserTurn:', isUserTurn, 'isSpectator:', isSpectator)
@@ -726,7 +749,8 @@ function GameScreen({ gameId }: GameScreenProps) {
 			...gameState,
 			state: {
 				...gameState.state,
-				timelineCollaborative: [...gameState.state.timelineCollaborative, drawnCardId]
+				timelineCollaborative: [...gameState.state.timelineCollaborative, drawnCardId],
+				currentTurn: nextTurn(gameState),
 			}
 		};
 
@@ -739,7 +763,7 @@ function GameScreen({ gameId }: GameScreenProps) {
 			drawnCard,
 			newGameState.state.timelineCollaborative.length,
 			gameState.settings.targetScore,
-		));
+		) + turnAnnouncement(newGameState));
 		checkForGameEnd(newGameState, null);
 
 		// Report the successful move to the server
@@ -793,6 +817,7 @@ function GameScreen({ gameId }: GameScreenProps) {
 				// Mirrors the API, which adds one per wrong placement. Permanent
 				// mode counts this, because strikes leave with a card once placed.
 				mistakeCount: (gameState.state.mistakeCount ?? 0) + 1,
+				currentTurn: nextTurn(gameState),
 			}
 		};
 
@@ -816,7 +841,7 @@ function GameScreen({ gameId }: GameScreenProps) {
 			setMistakeGuide(guide);
 			spoken = `${spoken} ${guide}`;
 		}
-		announce(spoken);
+		announce(spoken + turnAnnouncement(newGameState));
 		checkForGameEnd(newGameState, null);
 
 		// Report the incorrect move to the server
@@ -893,7 +918,7 @@ function GameScreen({ gameId }: GameScreenProps) {
 
 	// Signed out of a game that belongs to an account: the sign-in expired, or
 	// the player signed out in another tab. Offer the way back.
-	const wasMine = !isGameOver && gameState.players.some((player) => player._id === accountAtStart?._id);
+	const wasMine = !isGameOver && mayPlay(gameState, accountAtStart?._id);
 	const needsSignIn = !account && (wasRefused || wasMine) && !signInDismissed;
 
 	// console.log('errorModal before render', errorModal)
@@ -958,7 +983,8 @@ function GameScreen({ gameId }: GameScreenProps) {
 
 				{/* Row 2 (mobile) / inline (desktop): status pill + spectator + stats */}
 				<div className="flex items-center gap-3 flex-wrap">
-					<span className="text-sm text-muted-foreground bg-muted px-3 py-1 rounded-full whitespace-nowrap">
+					{/* On a shared device the name tells people to pass it on, so it stands out more. */}
+					<span className={`text-sm bg-muted px-3 py-1 rounded-full whitespace-nowrap ${isShared ? "font-semibold" : "text-muted-foreground"}`}>
 						{statusText}
 					</span>
 					{isSpectator && (
@@ -1042,8 +1068,8 @@ function GameScreen({ gameId }: GameScreenProps) {
 			</header>
 
 			{/* Mobile: Draw + Incorrect Stack Row - shown below header on small screens */}
-			{isUserTurn && (
-				<section aria-labelledby="hand-heading-mobile" className={`lg:hidden flex-shrink-0 border-b border-border ${isPaused ? "opacity-50 pointer-events-none" : ""}`}>
+			{(isUserTurn || isGameOver) && (
+				<section aria-labelledby="hand-heading-mobile" className={`lg:hidden flex-shrink-0 border-b border-border ${isPaused && !isGameOver ? "opacity-50 pointer-events-none" : ""}`}>
 					<h2 id="hand-heading-mobile" className="sr-only">Draw pile and missed cards</h2>
 					<DrawPanelHorizontal
 						onDraw={handleDrawCard}
@@ -1069,8 +1095,9 @@ function GameScreen({ gameId }: GameScreenProps) {
 					    keeps it on the right on screen. */}
 					{/* Mobile Waiting: Stacked section */}
 					{/* h-[calc(100vh-120px)] */}
-					{isUserTurn && (
-						<section aria-labelledby="hand-heading" className={`hidden lg:block lg:max-w-[400px] lg:flex-shrink-0 lg:order-2 border-l border-border p-4 overflow-y-auto ${isPaused ? "opacity-50 pointer-events-none" : ""}`}>
+					{/* Once the game is over, spectators see the missed cards and their years too. */}
+					{(isUserTurn || isGameOver) && (
+						<section aria-labelledby="hand-heading" className={`hidden lg:block lg:max-w-[400px] lg:flex-shrink-0 lg:order-2 border-l border-border p-4 overflow-y-auto ${isPaused && !isGameOver ? "opacity-50 pointer-events-none" : ""}`}>
 								<h2 id="hand-heading" className="sr-only">Draw pile and missed cards</h2>
 								<DrawPanelVertical
 									onDraw={handleDrawCard}
@@ -1084,6 +1111,7 @@ function GameScreen({ gameId }: GameScreenProps) {
 									guideClass={guideClass}
 									drawnCard={drawnCard}
 									gameState={gameState}
+									turnName={isShared ? turnName : undefined}
 								/>
 							</section>
 					)}
@@ -1099,7 +1127,8 @@ function GameScreen({ gameId }: GameScreenProps) {
 							<Timeline
 								events={gameState.state.timelineCollaborative}
 								gameId={gameId}
-								drawnCard={drawnCard}
+								// Giving up with a card in hand: it can't be placed any more
+								drawnCard={isGameOver ? null : drawnCard}
 								handleCorrectMove={handleCorrectMove}
 								handleIncorrectMove={handleIncorrectMove}
 								newlyPlacedId={newlyPlacedId}
@@ -1119,8 +1148,11 @@ function GameScreen({ gameId }: GameScreenProps) {
 								allExpanded={allExpanded}
 								onExpandChange={handleExpandChange}
 								isNewlyPlaced={false}
-								guideClass={guideClass}
+								// guide-0: no "Where does this event go?" after the game
+								guideClass={isGameOver ? 'guide-0' : guideClass}
 								gameState={gameState}
+								isGameOver={isGameOver}
+								waitingFor={isShared ? turnName : undefined}
 							/>
 						)}
 					</section>
@@ -1135,9 +1167,12 @@ function GameScreen({ gameId }: GameScreenProps) {
 					isVictory={isVictory}
 					gameMode={gameState.gameMode}
 					players={gameState.players}
+					seatNames={gameState.seats?.map((seat) => seat.name)}
 					gameEndDescription={gameEndDescription}
 					timelineLenth={gameState.state.timelineCollaborative.length}
-					incorrectCount={gameState.state.incorrectCardStack.length}
+					// Every wrong guess, also on cards that were placed right later. Older
+					// games have no count, so use the cards still in the missed pile.
+					incorrectCount={gameState.state.mistakeCount ?? gameState.state.incorrectCardStack.length}
 					remainingEvents={gameState.remainingEventCount ?? 0}
 					onViewTimeline={() => setShowEndScreen(false)}
 				/>

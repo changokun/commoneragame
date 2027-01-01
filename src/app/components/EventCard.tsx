@@ -1,3 +1,4 @@
+import { Badge } from "./ui/badge";
 import { Card } from "./ui/card";
 // Import feedback icons from lucide-react
 // Heart = favorite, Flag = flag/report, MessageSquare = comment
@@ -37,6 +38,8 @@ interface EventCardProps {
 	 */
 	gameState?: GameState;
 	isGameOver: boolean;
+	/** Games with several players: who has to place this card (drawn card only) */
+	waitingFor?: string;
 }
 
 /**
@@ -50,6 +53,7 @@ interface EventCardProps {
  * @param onClick - Optional click handler (used for incorrect cards to redraw)
  * @param isNewlyPlaced - Whether this card was just placed (adds glow effect)
  * @param badRangeTexts - Array of text showing known bad ranges (drawn card only)
+ * @param waitingFor - Name of the player whose turn it is, shown as a badge (drawn card only)
  * @param strikeCount - Number of strikes on this card (incorrect card only)
  */
 export function EventCard({
@@ -64,7 +68,8 @@ export function EventCard({
 	className,
 	guideClass = 'guide-0',
 	gameState,
-	isGameOver
+	isGameOver,
+	waitingFor
 }: EventCardProps) {
 
 	// Local expanded state for this card
@@ -284,43 +289,22 @@ export function EventCard({
 	 * - drawn: Shows strike X's or empty space
 	 * - timeline: Shows formatted date
 	 * - incorrect: Shows X's for strike count
-	 * When game has ended (gameState.state.state === 'over'), always shows date regardless of variant
+	 * When game has ended (isGameOver), always shows the date too, regardless of variant
 	 */
 	const renderIndicator = () => {
 		// console.log('renderInd()', gameState.state.state)
+		const marks = variant === 'timeline' ? '' : 'X'.repeat((variant === 'incorrect' ? strikeCount : 0) || event.strikes?.length || 0);
+
 		// Colours come from the --year-chip tokens in theme.css (they have dark-mode
 		// values). Strike marks use --miss-text. Both pass WCAG AA (4.5:1).
-		let classes = "year my-2 rounded-md bg-year-chip px-2 py-0 lg:px-3 lg:py-1 uppercase me-4"
+		// Strikes are always red, in the missed pile and when the card is drawn again.
+		const classes = `year my-2 rounded-md bg-year-chip px-2 py-0 lg:px-3 lg:py-1 uppercase me-4 ${marks ? 'text-miss-text' : 'text-year-chip-foreground'}`;
 
-		switch (variant) {
-			case 'drawn':
-			case 'timeline':
-				classes += " text-year-chip-foreground"
-				break;
-			case 'incorrect':
-				classes += " text-miss-text"
-				break;
-		}
-
-		let content = ""
-		switch (variant) {
-			case 'drawn':
-				content = event.strikes?.length ? 'X'.repeat(event.strikes.length) :
-				isGameOver ?
-				formatEventDateForDisplay(event) :
-						'\u00A0\u00A0\u00A0\u00A0\u00A0\u00A0\u00A0'
-				break;
-			case 'timeline':
-				content = formatEventDateForDisplay(event)
-				break;
-			case 'incorrect':
-				content = 'X'.repeat(strikeCount || event.strikes?.length || 0)
-				content += isGameOver ?
-				' ' + formatEventDateForDisplay(event) :
-					'' 
-				break;
-		}
-
+		// Once the game is over, however it ended, every card shows its year, next
+		// to its strikes if it has any. Until then only the timeline shows years.
+		const year = variant === 'timeline' || isGameOver ? formatEventDateForDisplay(event) : '';
+		// The spaces keep an empty chip wide enough to look like a year to fill in.
+		const content = [marks, year].filter(Boolean).join(' ') || '\u00A0\u00A0\u00A0\u00A0\u00A0\u00A0\u00A0';
 
 		// What a screen reader should say instead of the chip. The chip itself is
 		// aria-hidden: "XX" or a blank pill means nothing read aloud, and without
@@ -588,6 +572,11 @@ export function EventCard({
 				)}
 
 			</div>
+			{/* Whose turn it is, on the card's bottom edge: the tutorial's question
+			    sits on the top edge, and the feedback icons are bottom right. */}
+			{variant === 'drawn' && waitingFor && !isGameOver && (
+				<Badge className="absolute -bottom-3 left-4 rounded-full px-3">Waiting for {waitingFor}</Badge>
+			)}
 		</Card>
 	);
 }

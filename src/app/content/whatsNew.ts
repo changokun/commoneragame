@@ -28,6 +28,15 @@ export interface NewsPost {
 
 export const NEWS_POSTS: NewsPost[] = [
 	{
+		date: "2026-12-31",
+		title: "Play together on one device",
+		paragraphs: [
+			"Pass the phone around, or gather at the big screen: up to 20 players or teams can now take turns building one timeline together. Give everyone a name, and the game shows whose turn it is.",
+			"Nobody needs an account. Anyone who has one can join with it, and the game counts in their own results.",
+		],
+		action: { label: "Start a game", to: "/new-game" },
+	},
+	{
 		date: "2026-12-18",
 		title: "Put your own history in the game",
 		paragraphs: [

@@ -3,8 +3,8 @@
  * others watch, and an owner who was signed out can sign in again.
  * fetch is a small fake API with one game that belongs to the account p1.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 
 const account = { _id: "p1", username: "Ada", email: "ada@example.com", emailVerified: true, contributorBlocked: false };
@@ -143,5 +143,57 @@ describe("PlayPage", () => {
 		await open("/play/gone");
 		fireEvent.click(await screen.findByRole("button", { name: "Carry on…" }));
 		expect(await screen.findByText("at /")).toBeInTheDocument();
+	});
+
+	it("shows a shared game's players by name on its device", async () => {
+		const seats = [{ name: "Sam", player: null }, { name: "Ada", player: "p1" }, { name: "Bo", player: "p2" }];
+		Object.assign(game, { seats, players: [{ _id: "p1", username: "Ada" }, { _id: "p2", username: "Bo" }] });
+		try {
+			signIn();
+			await open();
+			// It's Sam's turn, on Ada's device: Ada's token draws the card.
+			expect(await screen.findByText("Sam’s turn")).toBeInTheDocument();
+			expect(screen.getByText("Sam, it’s your turn")).toBeInTheDocument();
+			expect(screen.queryByText("Spectating")).not.toBeInTheDocument();
+			// The drawn card says who has to place it.
+			expect(screen.queryByText("Waiting for Sam")).not.toBeInTheDocument();
+			fireEvent.click(screen.getAllByRole("button", { name: "Draw New Event…" })[0]);
+			expect(await screen.findByText("Waiting for Sam")).toBeInTheDocument();
+		} finally {
+			Object.assign(game, { seats: undefined, players: [{ _id: "p1", username: "Ada" }] });
+		}
+	});
+
+	describe("once the game is over, every card shows its year", () => {
+		const running = game.state;
+		const strike = { playerId: "p1", rangeKnownBad: "Must be after 1900" };
+		/** e3 (1920) has been tried wrongly once; it's in hand or in the missed pile. */
+		const withE3 = (where: "hand" | "missed", state: string) => Object.assign(game, { state: {
+			...running, state, mistakeCount: 1,
+			limbo: where === "hand" ? { _id: "e3", strikes: [strike] } : null,
+			incorrectCardStack: where === "missed" ? [{ _id: "e3", strikes: [strike] }] : [],
+		} });
+		afterEach(() => { game.state = running; });
+
+		it("shows it on a card that was being tried again when the player gave up", async () => {
+			withE3("hand", "underway");
+			signIn();
+			await open();
+			// The X is red, as in the missed pile.
+			expect(await screen.findByText("X")).toHaveClass("text-miss-text");
+			expect(screen.queryByText("X 1920")).not.toBeInTheDocument();
+			fireEvent.click(screen.getByRole("button", { name: "Surrender" }));
+			fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Surrender" }));
+			expect(await screen.findByText("X 1920")).toBeInTheDocument();
+			// The card in hand isn't in the missed pile, but its wrong guess counts.
+			expect(screen.getByText("Incorrect guesses").nextSibling).toHaveTextContent("1");
+		});
+
+		it("shows it on missed cards, to spectators as well", async () => {
+			withE3("missed", "complete");
+			await open();
+			// Twice: the phone and desktop layouts are both in the page.
+			expect(await screen.findAllByText("X 1920")).toHaveLength(2);
+		});
 	});
 });

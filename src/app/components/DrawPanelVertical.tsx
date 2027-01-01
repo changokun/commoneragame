@@ -11,6 +11,7 @@
  * @param onRedraw - Handler for redrawing an incorrect card
  * @param newlyIncorrectId - ID of the most recently added incorrect card (for glow effect)
  * @param allExpanded - Global expanded state for descriptions (undefined = use local state)
+ * @param turnName - In a game shared by several players: whose turn it is
  * @param onExpandChange - Callback when a card's expand state changes
  */
 
@@ -30,6 +31,7 @@ interface DrawPanelVerticalProps {
 	guideClass?: string;
 	drawnCard?: Event | null;
 	gameState?: GameState;
+	turnName?: string;
 }
 
 export function DrawPanelVertical({
@@ -43,7 +45,8 @@ export function DrawPanelVertical({
   onExpandChange,
 	guideClass = 'guide-0',
 	drawnCard,
-	gameState
+	gameState,
+	turnName
 }: DrawPanelVerticalProps) {
   // ==========================================================================
   // This component renders the draw button and incorrect cards in a vertical
@@ -56,6 +59,7 @@ export function DrawPanelVertical({
       {/* Draw Button */}
       {/* ====================================================================== */}
       <div>
+        {turnName && !isGameOver && <p className="mb-2 font-semibold">{turnName}, it’s your turn</p>}
         <Button
 					className={`whitespace-nowrap w-full cursor-pointer draw ${(! drawnCard && ! drawStackEmpty && ! isGameOver) ? guideClass : ''}`}
           size="lg"

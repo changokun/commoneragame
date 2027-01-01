@@ -41,7 +41,7 @@ export function AboutPage() {
 							Common Era is a free history game you play in a web browser. You draw a card describing a historical event, with its date hidden, and place it in the right spot on your timeline. The game has more than 400 events, and you don’t need an account to play.
 						</p>
 						<p className="text-muted-foreground leading-relaxed">
-							You play on your own, or as a group around one screen. Nobody needs to know every date: you can often work out where a card goes from what you know about the events around it.
+							You play on your own, or with others on one device: everyone gets a name and you take turns building the same timeline. Nobody needs to know every date: you can often work out where a card goes from what you know about the events around it.
 						</p>
 					</section>
 

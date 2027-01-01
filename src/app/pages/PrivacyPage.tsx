@@ -29,7 +29,7 @@ export function PrivacyPage() {
         <div className="bg-muted/50 rounded-lg p-4 text-center text-sm text-muted-foreground">
           <div className="inline-flex items-center gap-2">
             <Calendar className="h-4 w-4" />
-            <span>Last updated: December 29, 2026</span>
+            <span>Last updated: December 31, 2026</span>
           </div>
         </div>
 
@@ -63,7 +63,8 @@ export function PrivacyPage() {
             <ul className="space-y-3 text-muted-foreground leading-relaxed list-disc list-inside">
               <li>
                 <strong>Game Data:</strong> When you create or join games, we may collect information such as 
-                your game preferences, scores, and gameplay statistics.
+                your game preferences, scores, and gameplay statistics. If several people play on one device, we
+                store the names you enter for them with the game. Anyone with the game’s link can see those names.
               </li>
               <li>
                 <strong>Account Information:</strong> If you create an account, we collect your username and email address.

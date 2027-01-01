@@ -38,6 +38,11 @@ export type VerifyResult =
 	| { kind: 'signedIn'; account: Account }
 	| { kind: 'needsUsername'; signupToken: string };
 
+/** The same for another player at this device, who isn't signed in here. */
+export type OtherPlayerResult =
+	| { kind: 'verified'; account: Account; token: string }
+	| { kind: 'needsUsername'; signupToken: string };
+
 /**
  * An error the API explained in words, safe to show the player as is.
  * `attemptsLeft` comes with a wrong code.
@@ -217,19 +222,33 @@ export async function requestCode(email: string, { answer, questionToken, honeyp
 	return post('/auth/code', { email, answer, questionToken, altcha, hp_topic: honeypot || undefined });
 }
 
+/**
+ * Step 2 for another player at this device (a hot-seat game): check their code
+ * and return their token, WITHOUT signing them in here. Keep the token in
+ * memory only; it's their proof, not this device's identity.
+ */
+export async function verifyOtherPlayer(email: string, code: string): Promise<OtherPlayerResult> {
+	const data = await post<{ token?: string; account?: Account; needsUsername?: boolean; signupToken?: string }>('/auth/verify', { email, code });
+	if (data.token && data.account) return { kind: 'verified', account: data.account, token: data.token };
+	return { kind: 'needsUsername', signupToken: data.signupToken ?? '' };
+}
+
+/** Step 3 for another player at this device: create their account, without signing them in here. */
+export async function signUpOtherPlayer(signupToken: string, username: string): Promise<{ account: Account; token: string }> {
+	return post('/auth/signup', { signupToken, username });
+}
+
 /** Step 2: check the code from the email. */
 export async function verifyCode(email: string, code: string): Promise<VerifyResult> {
-	const data = await post<{ token?: string; account?: Account; needsUsername?: boolean; signupToken?: string }>('/auth/verify', { email, code });
-	if (data.token && data.account) {
-		await signedIn(data.token, data.account);
-		return { kind: 'signedIn', account: data.account };
-	}
-	return { kind: 'needsUsername', signupToken: data.signupToken ?? '' };
+	const result = await verifyOtherPlayer(email, code);
+	if (result.kind === 'needsUsername') return result;
+	await signedIn(result.token, result.account);
+	return { kind: 'signedIn', account: result.account };
 }
 
 /** Step 3, new players only: pick a username and create the account. */
 export async function completeSignup(signupToken: string, username: string): Promise<Account> {
-	const data = await post<{ token: string; account: Account }>('/auth/signup', { signupToken, username });
+	const data = await signUpOtherPlayer(signupToken, username);
 	await signedIn(data.token, data.account);
 	return data.account;
 }
