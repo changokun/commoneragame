@@ -325,6 +325,55 @@ describe("PlayPage on several devices", () => {
 		fireEvent.click(await screen.findByRole("button", { name: "Join Sam’s new game" }));
 		expect(await screen.findByText("at /join-game/987654321")).toBeInTheDocument();
 	});
+
+	describe("saving a guest's result", () => {
+		const over = () => multi({ state: "complete", victor: "s" });
+		const asGuest = () => {
+			localStorage.clear();
+			localStorage.setItem("CE-JWT", "GUEST");
+			localStorage.setItem("CE-PlayerId", "s");
+			localStorage.setItem("CE-guest", "Sam");
+		};
+		const offer = () => screen.queryByRole("link", { name: "Save this result" });
+
+		it("offers a guest an account once the game is over, and comes back to the result", async () => {
+			asGuest();
+			await open();
+			await screen.findByText("Your turn");
+			expect(offer()).not.toBeInTheDocument();
+			await receive({ type: "game", game: { ...over(), updatedAt: "2027-01-01T00:03:00Z" } });
+			expect(offer()).toHaveAttribute("href", `/sign-in?next=${encodeURIComponent("/play/g1?saved")}`);
+		});
+
+		it("offers nothing to an account or a visitor", async () => {
+			current = over();
+			await open();
+			await screen.findByRole("button", { name: "View Timeline" });
+			expect(offer()).not.toBeInTheDocument();
+			expect(screen.queryByText(/Saved to your account/)).not.toBeInTheDocument();
+			cleanup();
+			localStorage.clear();
+			await open("/play/g1?saved");
+			await screen.findByRole("button", { name: "View Timeline" });
+			expect(offer()).not.toBeInTheDocument();
+			expect(screen.queryByText(/Saved to your account/)).not.toBeInTheDocument();
+		});
+
+		it("says so once the game is the account's", async () => {
+			current = over();
+			await open("/play/g1?saved");
+			expect(await screen.findByText(/Saved to your account/)).toBeInTheDocument();
+			expect(screen.getByRole("link", { name: "See your results" })).toHaveAttribute("href", "/account");
+		});
+
+		it("doesn't claim it's saved while the guest still has the game", async () => {
+			current = { ...over(), seats: [{ name: "Bo", player: "b" }, seats[1]], players: [{ _id: "b", username: "Bo" }, { _id: "s", username: "x" }] };
+			localStorage.setItem("CE-guestToClaim", "GUEST");
+			await open("/play/g1?saved");
+			expect(await screen.findByText(/couldn’t save this result yet/)).toBeInTheDocument();
+			expect(screen.queryByText(/Saved to your account/)).not.toBeInTheDocument();
+		});
+	});
 });
 
 describe("PlayPage after a game on one device", () => {

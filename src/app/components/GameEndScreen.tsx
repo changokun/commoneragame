@@ -3,6 +3,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { Button } from "./ui/button";
 import { Loader2, PlusCircle, RotateCcw, ScrollText } from "lucide-react";
 import { PlayerStats } from "./PlayerStats";
+import { SaveResult, type SaveResultState } from "./SaveResult";
 import type { Player, SeatStats } from "../types";
 
 /** The "Play again" button, as the page wants it. */
@@ -24,6 +25,8 @@ interface GameEndScreenProps {
 	seatStats?: SeatStats[];
 	/** ... and the button for another game with the same players, if this player may */
 	again?: PlayAgainButton;
+	/** Guests only: the offer to save this result, or how saving it went */
+	save?: { state: SaveResultState; name: string; returnTo: string };
 	gameEndDescription: string;
   timelineLenth: number;
   incorrectCount: number;
@@ -48,6 +51,7 @@ export function GameEndScreen({
 	seatNames = [],
 	seatStats,
 	again,
+	save,
 	gameEndDescription,
   timelineLenth,
   incorrectCount,
@@ -126,6 +130,8 @@ export function GameEndScreen({
         </div>
 
         {seatStats && <PlayerStats names={seatNames} stats={seatStats} />}
+
+        {save && <SaveResult {...save} />}
 
         {/* Competitive scoreboard */}
         {gameMode === "competitive" && players.length > 1 && (

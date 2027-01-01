@@ -1,4 +1,4 @@
-import { useParams, useNavigate, useLocation, Link, Navigate } from "react-router";
+import { useParams, useNavigate, useLocation, useSearchParams, Link, Navigate } from "react-router";
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { Settings, PlusCircle, Users, Flag } from "lucide-react";
 import { Button } from "../components/ui/button";
@@ -33,7 +33,7 @@ import { FloatingReactions } from "../components/FloatingReactions";
 import { PlayersBar } from "../components/PlayersBar";
 import { ReactionBar } from "../components/ReactionBar";
 import { becomeGuest, gameAddress, playAgain } from "../services/multiplayer";
-import { getStoredAccount, useAccount } from "../services/account";
+import { getStoredAccount, isGuestWaiting, useAccount } from "../services/account";
 import { getApiUrl } from "../config";
 import { countMistakes, mistakeModeOf, getGameEndResult, describeTeamEnd } from "../game/gameEnd";
 import { HealthBar } from "../components/HealthBar";
@@ -108,6 +108,7 @@ export function PlayPage() {
 /** The game itself: owns the game's state and every move the player makes. */
 function GameScreen({ gameId }: GameScreenProps) {
 	const navigate = useNavigate();
+	const [searchParams] = useSearchParams(); // what comes after "?" in the address
 
 	// ==========================================================================
 	// USER SESSION
@@ -707,6 +708,16 @@ function GameScreen({ gameId }: GameScreenProps) {
 		isBusy: isStartingAgain,
 		error: againError,
 	} : undefined;
+	// Saving a guest's result. The seat, as the API sends it, says whose it is, so
+	// "saved" shows only once the account really has the game. `?saved` is in the
+	// address the sign-in page returns to: without it, everybody with an account
+	// would be told about saving after every game.
+	const mySeat = isMulti && isGameOver ? gameState.seats?.find((seat) => seat.player === userSession?._id) : undefined;
+	const saveState = mySeat?.isGuest ? "offer" as const
+		: !account || !searchParams.has("saved") ? undefined
+		: mySeat ? "saved" as const
+		: isMulti && isGuestWaiting() ? "pending" as const : undefined;
+	const save = saveState && { state: saveState, name: mySeat?.name ?? account?.username ?? "", returnTo: `/play/${gameId}?saved` };
 	// Several devices, and somebody else has to play.
 	const isWatching = isMulti && !isGameOver && !isUserTurn;
 	const turnName = currentPlayerName(gameState);
@@ -1389,6 +1400,7 @@ function GameScreen({ gameId }: GameScreenProps) {
 					seatNames={gameState.seats?.map((seat) => seat.name)}
 					seatStats={gameState.seatStats}
 					again={again}
+					save={save}
 					gameEndDescription={gameEndDescription}
 					timelineLenth={gameState.state.timelineCollaborative.length}
 					// Every wrong guess, also on cards that were placed right later. Older
