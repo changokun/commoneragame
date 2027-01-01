@@ -289,7 +289,7 @@ export function EventCard({
 	 * - drawn: Shows strike X's or empty space
 	 * - timeline: Shows formatted date
 	 * - incorrect: Shows X's for strike count
-	 * When game has ended (gameState.state.state === 'over'), always shows date regardless of variant
+	 * When game has ended (isGameOver), always shows the date too, regardless of variant
 	 */
 	const renderIndicator = () => {
 		// console.log('renderInd()', gameState.state.state)
@@ -307,25 +307,12 @@ export function EventCard({
 				break;
 		}
 
-		let content = ""
-		switch (variant) {
-			case 'drawn':
-				content = event.strikes?.length ? 'X'.repeat(event.strikes.length) :
-				isGameOver ?
-				formatEventDateForDisplay(event) :
-						'\u00A0\u00A0\u00A0\u00A0\u00A0\u00A0\u00A0'
-				break;
-			case 'timeline':
-				content = formatEventDateForDisplay(event)
-				break;
-			case 'incorrect':
-				content = 'X'.repeat(strikeCount || event.strikes?.length || 0)
-				content += isGameOver ?
-				' ' + formatEventDateForDisplay(event) :
-					'' 
-				break;
-		}
-
+		// Once the game is over, however it ended, every card shows its year, next
+		// to its strikes if it has any. Until then only the timeline shows years.
+		const marks = variant === 'timeline' ? '' : 'X'.repeat((variant === 'incorrect' ? strikeCount : 0) || event.strikes?.length || 0);
+		const year = variant === 'timeline' || isGameOver ? formatEventDateForDisplay(event) : '';
+		// The spaces keep an empty chip wide enough to look like a year to fill in.
+		const content = [marks, year].filter(Boolean).join(' ') || '\u00A0\u00A0\u00A0\u00A0\u00A0\u00A0\u00A0';
 
 		// What a screen reader should say instead of the chip. The chip itself is
 		// aria-hidden: "XX" or a blank pill means nothing read aloud, and without

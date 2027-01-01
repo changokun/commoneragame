@@ -1057,8 +1057,8 @@ export function PlayPage() {
 			</header>
 
 			{/* Mobile: Draw + Incorrect Stack Row - shown below header on small screens */}
-			{isUserTurn && (
-				<section aria-labelledby="hand-heading-mobile" className={`lg:hidden flex-shrink-0 border-b border-border ${isPaused ? "opacity-50 pointer-events-none" : ""}`}>
+			{(isUserTurn || isGameOver) && (
+				<section aria-labelledby="hand-heading-mobile" className={`lg:hidden flex-shrink-0 border-b border-border ${isPaused && !isGameOver ? "opacity-50 pointer-events-none" : ""}`}>
 					<h2 id="hand-heading-mobile" className="sr-only">Draw pile and missed cards</h2>
 					<DrawPanelHorizontal
 						onDraw={handleDrawCard}
@@ -1084,8 +1084,9 @@ export function PlayPage() {
 					    keeps it on the right on screen. */}
 					{/* Mobile Waiting: Stacked section */}
 					{/* h-[calc(100vh-120px)] */}
-					{isUserTurn && (
-						<section aria-labelledby="hand-heading" className={`hidden lg:block lg:max-w-[400px] lg:flex-shrink-0 lg:order-2 border-l border-border p-4 overflow-y-auto ${isPaused ? "opacity-50 pointer-events-none" : ""}`}>
+					{/* Once the game is over, spectators see the missed cards and their years too. */}
+					{(isUserTurn || isGameOver) && (
+						<section aria-labelledby="hand-heading" className={`hidden lg:block lg:max-w-[400px] lg:flex-shrink-0 lg:order-2 border-l border-border p-4 overflow-y-auto ${isPaused && !isGameOver ? "opacity-50 pointer-events-none" : ""}`}>
 								<h2 id="hand-heading" className="sr-only">Draw pile and missed cards</h2>
 								<DrawPanelVertical
 									onDraw={handleDrawCard}
@@ -1115,7 +1116,8 @@ export function PlayPage() {
 							<Timeline
 								events={gameState.state.timelineCollaborative}
 								gameId={gameId}
-								drawnCard={drawnCard}
+								// Giving up with a card in hand: it can't be placed any more
+								drawnCard={isGameOver ? null : drawnCard}
 								handleCorrectMove={handleCorrectMove}
 								handleIncorrectMove={handleIncorrectMove}
 								newlyPlacedId={newlyPlacedId}
@@ -1135,7 +1137,8 @@ export function PlayPage() {
 								allExpanded={allExpanded}
 								onExpandChange={handleExpandChange}
 								isNewlyPlaced={false}
-								guideClass={guideClass}
+								// guide-0: no "Where does this event go?" after the game
+								guideClass={isGameOver ? 'guide-0' : guideClass}
 								gameState={gameState}
 								isGameOver={isGameOver}
 								waitingFor={isShared ? turnName : undefined}
@@ -1156,7 +1159,9 @@ export function PlayPage() {
 					seatNames={gameState.seats?.map((seat) => seat.name)}
 					gameEndDescription={gameEndDescription}
 					timelineLenth={gameState.state.timelineCollaborative.length}
-					incorrectCount={gameState.state.incorrectCardStack.length}
+					// Every wrong guess, also on cards that were placed right later. Older
+					// games have no count, so use the cards still in the missed pile.
+					incorrectCount={gameState.state.mistakeCount ?? gameState.state.incorrectCardStack.length}
 					remainingEvents={gameState.remainingEventCount ?? 0}
 					onViewTimeline={() => setShowEndScreen(false)}
 				/>
