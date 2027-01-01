@@ -293,23 +293,15 @@ export function EventCard({
 	 */
 	const renderIndicator = () => {
 		// console.log('renderInd()', gameState.state.state)
+		const marks = variant === 'timeline' ? '' : 'X'.repeat((variant === 'incorrect' ? strikeCount : 0) || event.strikes?.length || 0);
+
 		// Colours come from the --year-chip tokens in theme.css (they have dark-mode
 		// values). Strike marks use --miss-text. Both pass WCAG AA (4.5:1).
-		let classes = "year my-2 rounded-md bg-year-chip px-2 py-0 lg:px-3 lg:py-1 uppercase me-4"
-
-		switch (variant) {
-			case 'drawn':
-			case 'timeline':
-				classes += " text-year-chip-foreground"
-				break;
-			case 'incorrect':
-				classes += " text-miss-text"
-				break;
-		}
+		// Strikes are always red, in the missed pile and when the card is drawn again.
+		const classes = `year my-2 rounded-md bg-year-chip px-2 py-0 lg:px-3 lg:py-1 uppercase me-4 ${marks ? 'text-miss-text' : 'text-year-chip-foreground'}`;
 
 		// Once the game is over, however it ended, every card shows its year, next
 		// to its strikes if it has any. Until then only the timeline shows years.
-		const marks = variant === 'timeline' ? '' : 'X'.repeat((variant === 'incorrect' ? strikeCount : 0) || event.strikes?.length || 0);
 		const year = variant === 'timeline' || isGameOver ? formatEventDateForDisplay(event) : '';
 		// The spaces keep an empty chip wide enough to look like a year to fill in.
 		const content = [marks, year].filter(Boolean).join(' ') || '\u00A0\u00A0\u00A0\u00A0\u00A0\u00A0\u00A0';

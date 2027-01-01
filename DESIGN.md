@@ -242,7 +242,7 @@ Everything else (panels, header, inputs, end-screen stats) has no shadow. The en
 *The card in your hand.* Built on the shadcn `Card` (`EventCard.tsx`). Every card has the same anatomy: the year chip, the title (card title style), an expandable description with "Sources…", and on expanded cards, small feedback icons in the bottom-right corner (heart, flag, comment; red, amber and blue when used). A chevron in the top-right corner toggles the description; its hitbox is the whole 16px corner padding.
 
 Three variants:
-- **Drawn:** floating, `shadow-2xl`, framed in Guide Blue, up to 600px wide. The year chip is blank until the game ends, then shows the year, as every card does (after the strikes, if any). In a game with several players, an Ink badge on its bottom edge says "Waiting for Bruce".
+- **Drawn:** floating, `shadow-2xl`, framed in Guide Blue, up to 600px wide. The year chip is blank until the game ends, then shows the year, as every card does (after the strikes, if any). Strikes are Miss Red here too, when the card comes from the missed pile. In a game with several players, an Ink badge on its bottom edge says "Waiting for Bruce".
 - **Timeline:** full width, `shadow-lg`, year shown.
 - **Incorrect:** full width, the year chip shows the strikes (`X`, `XX`) in Miss Red; clickable to redraw until the game ends, with a light grey hover. The title is a real `<button>` so the card can be redrawn by keyboard; its click bubbles to the card's own handler.
 

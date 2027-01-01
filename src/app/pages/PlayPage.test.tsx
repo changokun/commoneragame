@@ -152,7 +152,8 @@ describe("PlayPage", () => {
 			withE3("hand", "underway");
 			signIn();
 			await open();
-			expect(await screen.findByText("X")).toBeInTheDocument();
+			// The X is red, as in the missed pile.
+			expect(await screen.findByText("X")).toHaveClass("text-miss-text");
 			expect(screen.queryByText("X 1920")).not.toBeInTheDocument();
 			fireEvent.click(screen.getByRole("button", { name: "Surrender" }));
 			fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Surrender" }));
