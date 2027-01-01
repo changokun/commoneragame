@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useNavigate, useLocation } from "react-router";
-import { hasAdminToken } from "../services/adminAuth";
+import { hasAdminToken, onAdminSessionEnd } from "../services/adminAuth";
 
 /**
  * Props for AdminAuthWrapper component
@@ -20,8 +20,9 @@ interface AdminAuthWrapperProps {
  * 
  * Note: We do NOT make an API call to /admin/check on every route change.
  * This is intentional for performance - the token validation happens when
- * actual API calls are made. The backend will return 401/403 for any
- * unauthorized admin API requests, which should be handled by the calling code.
+ * actual API calls are made. When the backend answers one with a 401 (expired
+ * or invalid token), adminFetch() tells this component, which then redirects to
+ * /admin/login as well.
  * 
  * The wrapper preserves the original requested path so users can be redirected
  * back to where they were trying to go after successful login.
@@ -41,20 +42,32 @@ export function AdminAuthWrapper({ children }: AdminAuthWrapperProps) {
   // Check admin authentication on component mount
   // This is a synchronous check - no API call needed
   useEffect(() => {
-    // Check if we have a token
-    const hasToken = hasAdminToken();
-    
-    if (!hasToken) {
-      // No token - redirect to login
+    // Both cases below go to the login page and remember this page, so the
+    // admin comes back here after logging in.
+    const goToLogin = () => {
       navigate("/admin/login", {
         state: { from: location },
         replace: true,
       });
+    };
+
+    // Check if we have a token
+    if (!hasAdminToken()) {
+      goToLogin();
     }
+
+    // The token can also turn out to be expired or invalid later, when a page
+    // calls the API. The children aren't rendered until isChecked is true, so
+    // this is registered before any of them makes a call.
+    const unregister = onAdminSessionEnd(goToLogin);
     
     // Mark that we've completed the check
     // This allows us to render children immediately if token exists
     setIsChecked(true);
+
+    // Cleanup: React runs this when the wrapper unmounts, and before the effect
+    // runs again for a new location.
+    return unregister;
   }, [navigate, location]);
   
   // Only render children after we've checked for token
@@ -64,7 +77,6 @@ export function AdminAuthWrapper({ children }: AdminAuthWrapperProps) {
   }
   
   // If we have a token and isChecked is true, render the protected content
-  // Note: The backend will still validate the token on any actual API calls
-  // and return 401/403 if the token is invalid or expired
+  // Note: The backend still validates the token on every API call; see goToLogin
   return <>{children}</>;
 }
