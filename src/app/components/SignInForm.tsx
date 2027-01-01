@@ -6,6 +6,7 @@ import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 import { Alert, AlertDescription } from "./ui/alert";
+import { getGuestName } from "../services/auth";
 import {
 	AccountError, completeSignup, getSignInQuestion, requestCode, signUpOtherPlayer, verifyCode, verifyOtherPlayer,
 	type Account, type SignInQuestion,
@@ -49,7 +50,9 @@ export function SignInForm({ onDone, forOtherPlayer = false }: SignInFormProps) 
 	const [question, setQuestion] = useState<SignInQuestion | null | undefined>(undefined);
 	const [answer, setAnswer] = useState("");
 	const [code, setCode] = useState("");
-	const [username, setUsername] = useState("");
+	// A guest already has a name, so suggest it. useState with a function: React
+	// calls it only for the first render, so storage isn't read on every one.
+	const [username, setUsername] = useState(() => (forOtherPlayer ? "" : getGuestName() ?? ""));
 	const [signupToken, setSignupToken] = useState("");
 	const [devCode, setDevCode] = useState<string | null>(null);
 	// The API is getting too many requests from new addresses (see requestCode).

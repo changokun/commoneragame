@@ -43,6 +43,7 @@ async function getToCodeStep() {
 describe("SignInPage", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
+		localStorage.clear();
 		vi.mocked(getSignInQuestion).mockResolvedValue({ text: QUESTION, token: "Q" });
 	});
 
@@ -79,6 +80,21 @@ describe("SignInPage", () => {
 		click("Create account");
 		expect(completeSignup).toHaveBeenCalledWith("S", "Ada");
 		expect(await screen.findByText("Landed on another page")).toBeInTheDocument();
+	});
+
+	it("suggests a guest's own name, and says their games come along", async () => {
+		localStorage.setItem("CE-guest", "Sam");
+		vi.mocked(requestCode).mockResolvedValue({});
+		vi.mocked(verifyCode).mockResolvedValue({ kind: "needsUsername", signupToken: "S" });
+		vi.mocked(completeSignup).mockResolvedValue({} as never);
+		renderPage();
+		expect(screen.getByText(/The games you’ve played here as/)).toHaveTextContent("Sam");
+		await getToCodeStep();
+		type("Code", "ABCD-2345");
+		click("Continue");
+		expect(await screen.findByLabelText("Username")).toHaveValue("Sam");
+		click("Create account");
+		expect(completeSignup).toHaveBeenCalledWith("S", "Sam");
 	});
 
 	it("shows the API's message when the code is wrong", async () => {

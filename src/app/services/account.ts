@@ -184,6 +184,9 @@ export async function claimGuest(): Promise<void> {
 	}
 }
 
+/** Did moving the guest's games to the account fail, so that claimGuest() has to try again? */
+export const isGuestWaiting = (): boolean => read(GUEST_TO_CLAIM_KEY) !== null;
+
 /** A simple history question for the sign-in form. */
 export interface SignInQuestion {
 	text: string;
