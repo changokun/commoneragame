@@ -21,7 +21,6 @@ import { EmojiLayer } from "../components/play/EmojiLayer";
 import { MissedCards } from "../components/play/MissedCards";
 import { PlayHeader } from "../components/play/PlayHeader";
 import { SeatBar } from "../components/play/SeatBar";
-import { StealBar, StealList, StealPanel } from "../components/play/StealPanel";
 import { SeatLostDialog, SignInAgainDialog } from "../components/play/PlayDialogs";
 import { TimelineArea } from "../components/play/TimelineArea";
 import { becomeGuest, gameAddress, playAgain } from "../services/multiplayer";
@@ -365,12 +364,9 @@ function GameScreen({ gameId }: GameScreenProps) {
 
 	// This player has placed a card, and may now steal one or end their turn.
 	const isStealTime = Boolean(isCompetitive && isUserTurn && gameState?.state.canSteal && !drawnCard && gameState.state.state === "underway");
-	// On a phone: is the list of cards to steal open?
-	const [isStealOpen, setIsStealOpen] = useState(false);
 	useEffect(() => {
 		// Added to "Correct. ..." from a moment ago, which a new text would cut off.
 		if (isStealTime) setAnnouncement((previous) => ({ id: previous.id + 1, text: `${previous.text} ${describeStealChoice()}`.trim() }));
-		else setIsStealOpen(false);
 	}, [isStealTime]);
 
 	const guideLevel = myGame?.state ? Math.max(0, 7 - myGame.state.timelineCollaborative.length) : 5;
@@ -1269,9 +1265,12 @@ function GameScreen({ gameId }: GameScreenProps) {
 
 	// What both draw panels get: the one beside the timeline on desktop, and the
 	// row above it on mobile. CSS shows one of them.
+	// Competitive: whose missed cards come first. The player whose turn it is; or
+	// yours once it's over, and while a shared device still has to be passed on.
+	const activeSeat = isGameOver ? Math.max(0, mySeatIndex) : isPassing ? mySeatIndex : gameState.state.currentTurn;
 	const drawPanelProps = {
 		onDraw: handleDrawCard,
-		incorrectCards: panelGame.state.incorrectCardStack,
+		incorrectCards: isCompetitive ? gameOfSeat(gameState, activeSeat).state.incorrectCardStack : panelGame.state.incorrectCardStack,
 		drawStackEmpty,
 		isGameOver,
 		onRedraw: handleRedrawCard,
@@ -1282,14 +1281,23 @@ function GameScreen({ gameId }: GameScreenProps) {
 		drawnCard,
 		gameState,
 		waitingFor: isWatching || isPassing ? turnName : undefined,
-	};
-
-	const stealProps = {
-		loot: isStealTime ? lootFor(gameState, mySeatIndex) : [],
-		onSteal: handleSteal,
-		allExpanded,
-		onExpandChange: handleExpandChange,
-		game: gameState,
+		// Competitive games: everybody's missed cards are here, the current
+		// player's first and labelled.
+		ownLabel: !isCompetitive ? undefined
+			: !isGameOver && isUserTurn && !isStealTime ? "…or try one of your mistakes again:"
+			: activeSeat === mySeatIndex && !isShared ? "Your mistakes:" : `${gameState.seats?.[activeSeat]?.name}’s mistakes:`,
+		onEndTurn: isStealTime ? handleEndTurn : undefined,
+		others: !isCompetitive ? undefined : {
+			piles: lootFor(gameState, activeSeat),
+			nameOf: (seat: number) => (seat === mySeatIndex && !isShared ? "You" : gameState.seats?.[seat]?.name ?? "Somebody"),
+			isMyTurn: isUserTurn,
+			onSteal: isStealTime ? handleSteal : undefined,
+			newlyIncorrectId,
+			allExpanded,
+			onExpandChange: handleExpandChange,
+			gameState,
+			isGameOver,
+		},
 	};
 
 	// Competitive games: the current player's own timeline is where the card in
@@ -1386,8 +1394,7 @@ function GameScreen({ gameId }: GameScreenProps) {
 			)}
 
 			{/* Mobile: Draw + Incorrect Stack Row - shown below header on small screens */}
-			{/* Not when it's time to steal: StealBar has the buttons for that. */}
-			{(isUserTurn || isGameOver || isServerLed) && !isStealTime && (
+			{(isUserTurn || isGameOver || isServerLed) && (
 				<section aria-labelledby="hand-heading-mobile" className={`lg:hidden flex-shrink-0 border-b border-border ${isPaused && !isGameOver ? "opacity-50 pointer-events-none" : ""}`}>
 					<h2 id="hand-heading-mobile" className="sr-only">Draw pile and missed cards</h2>
 					<DrawPanelHorizontal {...drawPanelProps} />
@@ -1406,9 +1413,7 @@ function GameScreen({ gameId }: GameScreenProps) {
 					{(isUserTurn || isGameOver || isServerLed) && (
 						<section aria-labelledby="hand-heading" className={`hidden lg:block lg:max-w-[400px] lg:flex-shrink-0 lg:order-2 border-l border-border p-4 overflow-y-auto ${isPaused && !isGameOver ? "opacity-50 pointer-events-none" : ""}`}>
 							<h2 id="hand-heading" className="sr-only">Draw pile and missed cards</h2>
-							{isStealTime
-								? <StealPanel {...stealProps} onEndTurn={handleEndTurn} />
-								: <DrawPanelVertical {...drawPanelProps} turnName={isShared ? turnName : undefined} />}
+							<DrawPanelVertical {...drawPanelProps} turnName={isShared ? turnName : undefined} />
 						</section>
 					)}
 
@@ -1435,10 +1440,7 @@ function GameScreen({ gameId }: GameScreenProps) {
 						waitingFor={isShared || isWatching ? turnName : undefined}
 						lookingAt={lookingAt}
 					>
-						{isStealOpen && isMyView ? (
-							// pb: the last card stays clear of the buttons at the bottom edge
-							<div className="overflow-y-auto p-4 pb-20"><StealList {...stealProps} /></div>
-						) : view.pane === "missed" ? (
+						{view.pane === "missed" ? (
 							<div className="space-y-2 overflow-y-auto p-4">
 								{shownGame.state.incorrectCardStack.length === 0 && (
 									<p className="text-sm text-muted-foreground">{gameState.seats?.[view.seat]?.name} has no missed cards.</p>
@@ -1460,17 +1462,6 @@ function GameScreen({ gameId }: GameScreenProps) {
 					{/* Looking around with a card in hand */}
 					{isCompetitive && isUserTurn && drawnCard && !showsCard && (
 						<CardStrip card={drawnCard} onBack={() => showView(null)} owner={isShared ? turnName : undefined} />
-					)}
-
-					{isStealTime && (
-						<StealBar
-							isOpen={isStealOpen && isMyView}
-							onToggle={() => {
-								showView(null);
-								setIsStealOpen(!(isStealOpen && isMyView));
-							}}
-							onEndTurn={handleEndTurn}
-						/>
 					)}
 
 					{isMulti && (

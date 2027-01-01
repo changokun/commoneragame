@@ -434,8 +434,8 @@ describe("PlayPage on several devices", () => {
 			const missed = [{ _id: "e3", strikes: [{ playerId: "p2", rangeKnownBad: "Must be after 1950" }] }];
 			current = race({ state: { canSteal: true }, seats: [{}, { missed }] });
 			await open();
-			// Twice: beside the timeline, and behind the phone's button. CSS shows one of them.
-			fireEvent.click(await screen.findByRole("button", { name: "Steal a card" }));
+			// Twice: in the phone's draw panel and in the desktop's. CSS shows one of them.
+			expect(await screen.findAllByRole("heading", { name: "…or steal one of these mistakes:" })).toHaveLength(2);
 			expect(screen.getAllByRole("region", { name: "Missed by Sam" })).toHaveLength(2);
 			expect(screen.queryByRole("button", { name: "Draw New Event…" })).not.toBeInTheDocument();
 			fireEvent.click(screen.getAllByRole("button", { name: "Steal Event 3" })[0]);
@@ -444,6 +444,21 @@ describe("PlayPage on several devices", () => {
 			// Back on your own timeline, with the card in hand
 			expect(screen.getByRole("button", { name: /^Place before/ })).toBeInTheDocument();
 			expect(screen.queryByRole("button", { name: "End turn" })).not.toBeInTheDocument();
+		});
+
+		it("shows everybody's missed cards under the draw button, the current player's first", async () => {
+			const miss = (id: string) => [{ _id: id, strikes: [{ rangeKnownBad: "Must be after 1950" }] }];
+			current = race({ seats: [{ missed: miss("e3") }, { missed: miss("e2") }] });
+			await open();
+			// Your turn, but nothing placed yet: the others' cards are only there to read
+			expect((await screen.findAllByRole("heading", { name: "…or try one of your mistakes again:" })).length).toBeGreaterThan(0);
+			expect(screen.getAllByText("Once you’ve placed a card of your own.")).toHaveLength(2);
+			expect(screen.queryByRole("button", { name: /^Steal/ })).not.toBeInTheDocument();
+			// Sam's turn: Sam's come first, yours are with everybody else's
+			await receive({ type: "game", game: race({ state: { currentTurn: 1 }, seats: [{ missed: miss("e3") }, { missed: miss("e2") }] }, "2027-01-01T00:01:00Z") });
+			expect((await screen.findAllByText("Sam’s mistakes:"))).toHaveLength(2);
+			expect(screen.getAllByRole("region", { name: "Missed by you" })).toHaveLength(2);
+			expect(screen.queryByRole("region", { name: "Missed by Sam" })).not.toBeInTheDocument();
 		});
 
 		it("says who is stealing from whom, and ends a turn", async () => {

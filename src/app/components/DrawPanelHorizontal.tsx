@@ -14,10 +14,14 @@
  * @param allExpanded - Global expanded state for descriptions (undefined = use local state)
  * @param waitingFor - On several devices: whose turn it is, when it isn't this player's. Nothing can be drawn then.
  * @param onExpandChange - Callback when a card's expand state changes
+ * @param ownLabel - Competitive games: what to call the missed cards, instead of this panel's own words
+ * @param onEndTurn - Competitive games, when a card is placed and the turn goes on: the button ends the turn
+ * @param others - Competitive games: everybody else's missed cards
  */
 
 import { Button } from "./ui/button";
 import { MissedCards } from "./play/MissedCards";
+import { OthersMissed, type OthersMissedProps } from "./play/OthersMissed";
 import { Event, GameState } from "../types";
 
 interface DrawPanelHorizontalProps {
@@ -32,6 +36,9 @@ interface DrawPanelHorizontalProps {
 	guideClass?: string;
 	drawnCard?: Event | null;
 	gameState?: GameState;
+	ownLabel?: string;
+	onEndTurn?: () => void;
+	others?: OthersMissedProps;
 	waitingFor?: string;
 }
 
@@ -47,6 +54,9 @@ export function DrawPanelHorizontal({
 	guideClass = 'guide-0',
 	drawnCard,
 	gameState,
+	ownLabel,
+	onEndTurn,
+	others,
 	waitingFor
 }: DrawPanelHorizontalProps) {
   // ==========================================================================
@@ -55,19 +65,21 @@ export function DrawPanelHorizontal({
   // ==========================================================================
 
   return (
+    // <>: the other players' cards get a row of their own, below this one
+    <>
     <div className="draw-panel horizontal-draw-panel p-2 overflow-x-auto whitespace-nowrap flex gap-4">
       {/* ====================================================================== */}
       {/* Draw Button - fixed at start of row */}
       {/* ====================================================================== */}
       {/* <div className="inline-block pr-4 h-full"> */}
-        <Button
+        {onEndTurn ? <Button size="sm" variant="outline" className="h-full bg-background" onClick={onEndTurn}>End turn</Button> : <Button
           className={`whitespace-nowrap h-full draw cursor-pointer ${(! drawnCard && ! drawStackEmpty && ! isGameOver && ! waitingFor) ? guideClass : ''}`}
           size="sm"
           onClick={onDraw}
           disabled={ !! drawnCard || isGameOver || drawStackEmpty || Boolean(waitingFor)}
         >
           {waitingFor && !isGameOver ? `Waiting for ${waitingFor}` : drawStackEmpty ? "Draw pile empty" : "Draw New Event…"}
-        </Button>
+        </Button>}
       {/* </div> */}
 
       {/* ====================================================================== */}
@@ -75,12 +87,13 @@ export function DrawPanelHorizontal({
       {/* ====================================================================== */}
       {/* Mobile has no room for the desktop heading, so the same rule goes
           here as a short label in front of the missed cards. */}
-      {drawStackEmpty && !isGameOver && incorrectCards.length > 0 && (
+      {ownLabel && incorrectCards.length > 0 && <span className="text-sm font-semibold">{ownLabel}</span>}
+      {!ownLabel && drawStackEmpty && !isGameOver && incorrectCards.length > 0 && (
         <span className="self-center text-sm font-semibold whitespace-nowrap">Place these to win:</span>
       )}
       <MissedCards
         cards={incorrectCards}
-        onPick={isGameOver || waitingFor ? undefined : onRedraw}
+        onPick={isGameOver || waitingFor || onEndTurn ? undefined : onRedraw}
         newlyIncorrectId={newlyIncorrectId}
         allExpanded={allExpanded}
         onExpandChange={onExpandChange}
@@ -90,5 +103,7 @@ export function DrawPanelHorizontal({
         cardClassName="w-64"
       />
     </div>
+    {others && <OthersMissed {...others} isRow />}
+    </>
   );
 }

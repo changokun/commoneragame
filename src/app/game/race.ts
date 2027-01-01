@@ -42,22 +42,21 @@ export function gameOfSeat(game: GameState, seatIndex: number): GameState {
 	};
 }
 
-/** One player's missed cards, for the others to steal. */
+/** One player's missed cards, which the others can steal. */
 export interface Loot {
 	/** Whose they are: an index in `seats` */
 	seat: number;
-	name: string;
 	cards: Event[];
 }
 
 /**
- * The cards a player can steal: everybody else's missed ones, also of players
- * who are out. In the order of the tabs.
+ * Everybody's missed cards but one player's: what that player can steal, also
+ * from players who are out. In turn order, starting after them.
  */
-export const lootFor = (game: GameState, mine: number): Loot[] =>
-	tabOrder(game.seats?.length ?? 0, mine)
-		.map((seat) => ({ seat, name: game.seats![seat].name, cards: (game.seats![seat].missed ?? []) as Event[] }))
-		.filter(({ seat, cards }) => seat !== mine && cards.length > 0);
+export const lootFor = (game: GameState, thief: number): Loot[] =>
+	tabOrder(game.seats?.length ?? 0, thief)
+		.map((seat) => ({ seat, cards: (game.seats![seat].missed ?? []) as Event[] }))
+		.filter(({ seat, cards }) => seat !== thief && cards.length > 0);
 
 /** Whose missed card the current player is trying to steal, if they are. */
 export const victimName = (game: GameState, card: Event | null): string | undefined =>

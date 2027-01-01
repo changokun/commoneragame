@@ -66,8 +66,8 @@ it("puts your tab first, then the players who come after you", () => {
 
 it("finds the cards to steal: everybody else's, also of players who are out", () => {
 	const game = race([seat("Ada", { missed: [{ _id: "a" }] }), seat("Sam", { missed: [{ _id: "s" }], out: "hearts" }), seat("Jo")]);
-	expect(lootFor(game, 2)).toEqual([{ seat: 0, name: "Ada", cards: [{ _id: "a" }] }, { seat: 1, name: "Sam", cards: [{ _id: "s" }] }]);
-	expect(lootFor(game, 0).map(({ name }) => name)).toEqual(["Sam"]);
+	expect(lootFor(game, 2)).toEqual([{ seat: 0, cards: [{ _id: "a" }] }, { seat: 1, cards: [{ _id: "s" }] }]);
+	expect(lootFor(game, 0).map(({ seat }) => seat)).toEqual([1]);
 	const card = (fromSeat?: number) => ({ _id: "x", fromSeat }) as unknown as Event;
 	// Ada's turn: a new card and her own missed one aren't stolen.
 	expect([card(), card(0), card(1), null].map((held) => victimName(game, held))).toEqual([undefined, undefined, "Sam", undefined]);
