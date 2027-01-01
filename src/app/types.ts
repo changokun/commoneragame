@@ -134,7 +134,7 @@ export interface Event {
   // have it for month/day/time, but then its YEAR is meaningless: use dateBCE.
   // Read it with UTC getters, or via src/app/utils.ts / src/app/eventDates.ts.
   date?: string;
-  dateBCE: number;           // negative integer year for BCE events: -44 = 44 BCE (no year 0)
+  dateBCE?: number | null;   // negative integer year for BCE events: -44 = 44 BCE (no year 0)
 	datePrecision: "minute" | "hour" | "day" | "month" | "year" | "decade" | "century" | "millennium" | "million-years" | "exact",
   description?: string;   // Detailed description of the event
   strikes?: object[];     // Array of {player IDs & the date ranges} who got this wrong

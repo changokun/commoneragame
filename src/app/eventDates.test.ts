@@ -6,7 +6,7 @@
  * an admin sees and saves never change with where the admin is.
  */
 import { describe, it, expect, afterEach } from 'vitest';
-import { wallClockToPickerDate, pickerDateToWallClock, formatEventDateLabel } from './eventDates';
+import { wallClockToPickerDate, pickerDateToWallClock, formatEventDateLabel, parseDateText, storedDateToText, typedDateToStored } from './eventDates';
 
 const ZONES = ['UTC', 'America/New_York', 'America/Los_Angeles', 'Europe/London', 'Asia/Tokyo', 'Pacific/Kiritimati'];
 
@@ -78,5 +78,54 @@ describe('formatEventDateLabel', () => {
 
 	it('shows an unparseable value as-is instead of "Invalid Date"', () => {
 		expect(formatEventDateLabel('not a date', 'day')).toBe('not a date');
+	});
+});
+
+describe('the date field', () => {
+	const ce = (date: string, datePrecision = 'day') => ({ date: `${date}.000Z`, dateBCE: null, datePrecision });
+
+	it.each([
+		['1945-08-06', ce('1945-08-06T08:15:00')],
+		['1945-01-01', ce('1945-01-01T00:00:00')],
+		['1945-01', ce('1945-01-01T00:00:00', 'month')],
+		['1945', ce('1945-01-01T00:00:00', 'century')],
+		['1945-08-06', ce('1945-08-06T00:00:00', 'century')], // what's stored is never hidden
+		['0476-09', ce('0476-09-01T00:00:00', 'month')],
+		['-44-03-15', { date: '1970-03-15T00:00:00.000Z', dateBCE: -44, datePrecision: 'day' }],
+		['-9500', { date: null, dateBCE: -9500, datePrecision: 'century' }],
+		['', { date: null, dateBCE: null, datePrecision: 'year' }],
+	])('shows %s', (text, stored) => {
+		expect(storedDateToText(stored)).toBe(text);
+	});
+
+	it.each([
+		['1945', { year: 1945 }],
+		[' 1945-08 ', { year: 1945, month: 8 }],
+		['0044-02-29', { year: 44, month: 2, day: 29 }], // a leap year; 0045 below isn't
+		['-44-03-15', { year: -44, month: 3, day: 15 }],
+		['-66000000', { year: -66000000 }],
+	])('reads %s', (text, parts) => {
+		expect(parseDateText(text)).toEqual(parts);
+	});
+
+	it.each(['', '194', '19450', '1945-8-6', '1945/08/06', '1945-', '1945-13', '1945-00', '1945-02-30', '0045-02-29', '0000', '-0', '9998', '44 BCE'])('refuses "%s"', (text) => {
+		expect(parseDateText(text)).toHaveProperty('error');
+	});
+
+	it('stores 1 for a missing month or day, and makes a too fine precision coarser', () => {
+		const before = ce('1945-08-06T08:15:00', 'minute');
+		expect(typedDateToStored({ year: 1946 }, before)).toEqual(ce('1946-01-01T00:00:00', 'year'));
+		expect(typedDateToStored({ year: 1946, month: 5 }, before)).toEqual(ce('1946-05-01T00:00:00', 'month'));
+	});
+
+	it('keeps the time with a full date, and a coarse precision', () => {
+		expect(typedDateToStored({ year: 44, month: 5, day: 2 }, ce('1945-08-06T08:15:00', 'minute'))).toEqual(ce('0044-05-02T08:15:00', 'minute'));
+		expect(typedDateToStored({ year: 1450, month: 5, day: 2 }, ce('1450-01-01T00:00:00', 'century'))).toEqual(ce('1450-05-02T00:00:00', 'century'));
+	});
+
+	it('moves between CE and BCE', () => {
+		expect(typedDateToStored({ year: -44, month: 3, day: 15 }, ce('0044-03-15T00:00:00'))).toEqual({ date: '2000-03-15T00:00:00.000Z', dateBCE: -44, datePrecision: 'day' });
+		expect(typedDateToStored({ year: -44 }, ce('0044-03-15T00:00:00'))).toEqual({ date: null, dateBCE: -44, datePrecision: 'year' });
+		expect(typedDateToStored({ year: 44 }, { date: null, dateBCE: -44, datePrecision: 'year' })).toEqual(ce('0044-01-01T00:00:00', 'year'));
 	});
 });

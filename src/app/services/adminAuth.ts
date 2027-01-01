@@ -154,21 +154,55 @@ export const loginAdmin = async (username: string, password: string) => {
   setAdminAuth(data.token);
 };
 
+/** What to do when the API no longer accepts the admin token. Set by AdminAuthWrapper. */
+let sessionEndHandler: (() => void) | null = null;
+
+/**
+ * Register what happens when the admin's login has ended (expired or invalid
+ * token). This file is plain functions, so it can't use React Router's
+ * useNavigate() itself: a component registers a handler that navigates.
+ *
+ * @returns A function that unregisters it, ready to be returned from a useEffect
+ */
+export const onAdminSessionEnd = (handler: () => void): (() => void) => {
+	sessionEndHandler = handler;
+	return () => {
+		// Only remove our own handler, not one registered after it
+		if (sessionEndHandler === handler) sessionEndHandler = null;
+	};
+};
+
+/**
+ * A promise that never settles. adminFetch returns it while the browser goes to
+ * the login page, so the page that made the call doesn't show an error (or
+ * alert(), or navigate elsewhere) on its way out. Nothing holds on to it, so
+ * it's garbage-collected along with the page.
+ */
+const leavingPage = () => new Promise<never>(() => {});
+
 /**
  * Helper to make authenticated admin API calls
  * Automatically includes the admin JWT token in the Authorization header
  * 
  * This should be used for all API calls made from admin pages that require
- * admin authentication. The backend will return 401/403 if the token is invalid.
+ * admin authentication. The backend returns 401 if the token is expired or
+ * invalid: the token is then forgotten and AdminAuthWrapper goes to the login
+ * page, so callers don't handle that case themselves. A 403 is returned to the
+ * caller, because it isn't about the token.
  * 
  * @param input - URL or RequestInfo to fetch
  * @param init - Optional fetch init options (headers will be merged with Authorization)
  * @returns Promise resolving to the fetch Response
- * @throws Error if no admin token is available
+ * @throws Error if no admin token is available, outside the admin pages
  */
 export const adminFetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
   const token = getAdminToken();
   if (!token) {
+    // Another tab may have found the token expired and removed it.
+    if (sessionEndHandler) {
+      sessionEndHandler();
+      return leavingPage();
+    }
     throw new Error('No admin token available. Please log in as admin.');
   }
   
@@ -187,11 +221,27 @@ export const adminFetch = async (input: RequestInfo | URL, init?: RequestInit): 
     url = `${apiUrl}${input}`;
   }
   
-  return fetch(url, {
+  const response = await fetch(url, {
     ...init,
     headers,
     credentials: 'include', // Include cookies if needed
   });
+
+  if (response.status === 401) {
+    const current = getAdminToken();
+    // A different token means the admin has logged in again since this call was
+    // sent (in another tab, say). Keep that login; only this call failed.
+    const loggedInAgain = current !== null && current !== token;
+    if (!loggedInAgain) {
+      clearAdminAuth();
+      if (sessionEndHandler) {
+        sessionEndHandler();
+        return leavingPage();
+      }
+    }
+  }
+
+  return response;
 };
 
 /**

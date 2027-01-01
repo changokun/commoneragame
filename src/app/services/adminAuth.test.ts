@@ -25,6 +25,7 @@ import {
   loginAdmin,
   logoutAdmin,
   adminFetch,
+  onAdminSessionEnd,
 } from './adminAuth';
 
 // Create a mock for localStorage
@@ -290,6 +291,51 @@ describe('adminAuth.ts - Admin Authentication Service', () => {
       const callArgs = mockFetch.mock.calls[0];
       const headers = callArgs[1]?.headers;
       expect(headers?.get('Authorization')).toBe(customAuth);
+    });
+  });
+
+  // ========================================================================
+  // onAdminSessionEnd Tests: a token the API refuses
+  // ========================================================================
+  describe('onAdminSessionEnd', () => {
+    const onEnd = vi.fn();
+    let unregister: () => void;
+
+    beforeEach(() => {
+      mockLocalStorage.setItem('CE-Admin-Token', 'old-token');
+      unregister = onAdminSessionEnd(onEnd);
+    });
+    afterEach(() => unregister());
+
+    it('is called on a 401, and the token is forgotten', async () => {
+      mockFetch.mockResolvedValue({ ok: false, status: 401 });
+      void adminFetch('/test'); // never settles, so it can't be awaited
+      await vi.waitFor(() => expect(onEnd).toHaveBeenCalledTimes(1));
+      expect(mockLocalStorage.getItem('CE-Admin-Token')).toBeNull();
+    });
+
+    it('is called when another tab has already removed the token', () => {
+      mockLocalStorage.removeItem('CE-Admin-Token');
+      void adminFetch('/test');
+      expect(onEnd).toHaveBeenCalledTimes(1);
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
+
+    it.each([403, 500])('is not called on a %i: the caller gets the response', async (status) => {
+      mockFetch.mockResolvedValue({ ok: false, status });
+      expect((await adminFetch('/test')).status).toBe(status);
+      expect(onEnd).not.toHaveBeenCalled();
+      expect(mockLocalStorage.getItem('CE-Admin-Token')).toBe('old-token');
+    });
+
+    it('keeps a newer login when an older call gets a 401', async () => {
+      mockFetch.mockImplementation(async () => {
+        mockLocalStorage.setItem('CE-Admin-Token', 'new-token');
+        return { ok: false, status: 401 };
+      });
+      expect((await adminFetch('/test')).status).toBe(401);
+      expect(onEnd).not.toHaveBeenCalled();
+      expect(mockLocalStorage.getItem('CE-Admin-Token')).toBe('new-token');
     });
   });
 

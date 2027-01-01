@@ -1,4 +1,4 @@
-import { useParams, useNavigate, useLocation, Link } from "react-router";
+import { useParams, useNavigate, useLocation, Link, Navigate } from "react-router";
 import { useEffect, useState, useCallback, useMemo } from "react";
 import { Settings, PlusCircle, Users, Flag } from "lucide-react";
 import { Button } from "../components/ui/button";
@@ -22,6 +22,7 @@ import { readEventCache, cacheEvents, getSavedGameId, saveGameId, forgetGame, fo
 import { Player, GameState, UserSession, Event, Strike, MistakeMode } from "../types";
 import { createNetworkErrorModal, ApiError, NetworkError, ErrorModalConfig, DevelopmentError, InvalidMoveError } from "../errors";
 import { ErrorModalDialog } from "../errors/ErrorModalDialog";
+import { AccountLink } from "../components/AccountLink";
 import { EventCard } from "../components/EventCard";
 import { DrawPanelHorizontal } from "../components/DrawPanelHorizontal";
 import { DrawPanelVertical } from "../components/DrawPanelVertical";
@@ -64,22 +65,41 @@ function mistakeGuideText(mode: MistakeMode): string {
 		: "That mistake cost a heart. Place the missed card correctly later and you'll win its hearts back.";
 }
 
+interface GameScreenProps {
+	/** The game to show */
+	gameId: string;
+}
+
+/**
+ * The page at /play/:gameId?: works out which game to show, and sends players
+ * without one to the home page.
+ *
+ * It's separate from GameScreen because React needs a component to call the
+ * same hooks on every render, so GameScreen can't stop halfway when there's no
+ * game. Here the choice comes after the last hook.
+ */
 export function PlayPage() {
 	const { gameId: urlGameId } = useParams();
-	const navigate = useNavigate();
 	const location = useLocation();
 
-	// ==========================================================================
-	// GAME ID
-	// ==========================================================================
-	// gameId is derived from URL params or the saved game (services/storage.ts) and never changes
-	// It's required for the page to function, so if it doesn't exist we show an error
-	// We don't use useState because it's computed once and never modified
+	// gameId comes from the address or the saved game (services/storage.ts).
+	// We don't use useState because it's computed, never set.
 	// useMemo: read the saved game again only after a navigation (each has its own
 	// location.key). It's forgotten when the game ends or the player is signed
 	// out, and this page must keep showing its game then.
 	const gameId = useMemo(() => urlGameId || getSavedGameId() || null, [urlGameId, location.key]);
 
+	// <Navigate> redirects when it renders. Calling navigate() during a render
+	// doesn't work: React Router ignores it on the first one. `replace` keeps
+	// this address out of the history, so Back doesn't lead here again.
+	if (!gameId) return <Navigate to="/" replace />;
+
+	return <GameScreen gameId={gameId} />;
+}
+
+/** The game itself: owns the game's state and every move the player makes. */
+function GameScreen({ gameId }: GameScreenProps) {
+	const navigate = useNavigate();
 
 	// ==========================================================================
 	// USER SESSION
@@ -149,19 +169,6 @@ export function PlayPage() {
 	const announce = useCallback((text: string) => {
 		setAnnouncement((previous) => ({ id: previous.id + 1, text }));
 	}, []);
-
-
-
-
-
-
-	if (!gameId) {
-		// no game? go to home page, where lots of options should exist.
-		navigate(`/`, { replace: true });
-		// it is unclear to me if processing continues, so ...
-		console.log('post navigate() processing.')
-		return (<h1>yay</h1>)
-	}
 
 
 
@@ -953,12 +960,14 @@ export function PlayPage() {
 
 			{/* Compact header: two rows on mobile, single row on desktop */}
 			<header className="flex-shrink-0 flex flex-col lg:flex-row lg:items-center lg:gap-3 px-4 py-2 border-b border-border">
-				{/* Row 1: title + settings */}
-				<div className="flex items-center">
-					<h1 className="text-lg font-bold text-muted-foreground mr-2">
+				{/* Row 1: title + settings + account link. "lg:contents" makes this row's
+				    box disappear on desktop, so its children sit directly in the header's
+				    single row and lg:order-last can put the account link at the far right. */}
+				<div className="flex items-center gap-3 lg:contents">
+					<h1 className="text-lg font-bold text-muted-foreground whitespace-nowrap">
 						Common Era
 					</h1>
-					<div className="ml-auto lg:ml-0 flex items-center gap-1">
+					<div className="flex items-center gap-1 empty:hidden">
 						{isGameOver && !showEndScreen && (
 							<Button variant="outline" size="sm" onClick={() => setShowEndScreen(true)}>
 								Results
@@ -968,6 +977,8 @@ export function PlayPage() {
 							<Settings className="h-4 w-4" />
 						</Button> */}
 					</div>
+					{/* Signing in mid-game keeps the game (the account claims it) and comes back here. */}
+					<AccountLink returnTo={`/play/${gameId}`} className="ml-auto lg:order-last" />
 				</div>
 
 				{/* Row 2 (mobile) / inline (desktop): status pill + spectator + stats */}
