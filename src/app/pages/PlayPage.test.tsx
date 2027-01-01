@@ -4,7 +4,7 @@
  * fetch is a small fake API with one game that belongs to the account p1.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 
 const account = { _id: "p1", username: "Ada", email: "ada@example.com", emailVerified: true, contributorBlocked: false };
@@ -45,11 +45,11 @@ function Address() {
 }
 
 /** Render with fresh modules (auth and account remember things per page load). */
-async function open() {
+async function open(address = "/play/g1") {
 	vi.resetModules();
 	const { PlayPage } = await import("./PlayPage");
 	render(
-		<MemoryRouter initialEntries={["/play/g1"]}>
+		<MemoryRouter initialEntries={[address]}>
 			<Routes>
 				<Route path="/play/:gameId?" element={<PlayPage />} />
 				<Route path="*" element={<Address />} />
@@ -89,6 +89,15 @@ describe("PlayPage", () => {
 		expect(localStorage.getItem("CE-currentGameId")).toBeNull();
 	});
 
+	it("has the account link in its header: the way to sign in and come back, or the username", async () => {
+		await open();
+		expect(await screen.findByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in?next=%2Fplay%2Fg1");
+		cleanup();
+		signIn();
+		await open();
+		expect(await screen.findByRole("link", { name: "Ada" })).toHaveAttribute("href", "/account");
+	});
+
 	it("asks the owner to sign in again when the token expired before the page opened", async () => {
 		signIn();
 		expired = true;
@@ -116,5 +125,23 @@ describe("PlayPage", () => {
 		fireEvent.click(await screen.findByRole("button", { name: "Just watch" }));
 		await waitFor(() => expect(screen.queryByText(DIALOG)).not.toBeInTheDocument());
 		expect(await screen.findByText("Ada’s turn (Spectating)")).toBeInTheDocument();
+	});
+
+	it("sends a player without a game to the home page", async () => {
+		await open("/play");
+		expect(await screen.findByText("at /")).toBeInTheDocument();
+	});
+
+	it("opens the saved game when the address has none", async () => {
+		signIn();
+		localStorage.setItem("CE-currentGameId", "g1");
+		await open("/play");
+		expect(await screen.findByText("Your turn")).toBeInTheDocument();
+	});
+
+	it("leads from a game that's gone to the home page", async () => {
+		await open("/play/gone");
+		fireEvent.click(await screen.findByRole("button", { name: "Carry on…" }));
+		expect(await screen.findByText("at /")).toBeInTheDocument();
 	});
 });
