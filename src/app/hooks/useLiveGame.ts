@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { openLiveGame, type Gap, type LiveGame, type LiveMessage } from "../services/live";
+import { openLiveGame, type Gap, type LiveGame, type LiveMessage, type LiveReaction } from "../services/live";
 
 /** A game that arrived, with what is known about the change. */
 export type LiveGameUpdate = Extract<LiveMessage, { type: "game" }>;
@@ -24,6 +24,9 @@ interface LiveState {
 export function useLiveGame(gameId: string | null, onGame: (update: LiveGameUpdate) => void, identity?: string) {
 	const [state, setState] = useState<LiveState>({ online: null, gap: null, isConnected: false });
 	const live = useRef<LiveGame | null>(null);
+	// Whoever wants to hear about emoji. Not state: an emoji is something that
+	// happens, not something the page shows from then on.
+	const reactionListeners = useRef(new Set<(reaction: LiveReaction) => void>());
 
 	// The effect below must always call the newest onGame, without reconnecting
 	// each time it changes (it's a new function on every render). A ref is a box
@@ -40,6 +43,7 @@ export function useLiveGame(gameId: string | null, onGame: (update: LiveGameUpda
 			(message) => {
 				if (message.type === "online") setState((previous) => ({ ...previous, online: message.players }));
 				if (message.type === "considering") setState((previous) => ({ ...previous, gap: message.gap }));
+				if (message.type === "reaction") reactionListeners.current.forEach((listener) => listener(message));
 				if (message.type === "game") {
 					// Without a connection (a fetched game) nobody can show a gap.
 					setState((previous) => ({ ...previous, gap: message.gap ?? null }));
@@ -59,5 +63,11 @@ export function useLiveGame(gameId: string | null, onGame: (update: LiveGameUpda
 	}, [gameId, identity]);
 
 	const consider = useCallback((gap: Gap | null) => live.current?.consider(gap), []);
-	return { ...state, consider };
+	const react = useCallback((id: string) => live.current?.react(id), []);
+	/** Call the listener for every emoji that arrives. Returns the function that stops it. */
+	const onReaction = useCallback((listener: (reaction: LiveReaction) => void) => {
+		reactionListeners.current.add(listener);
+		return () => { reactionListeners.current.delete(listener); };
+	}, []);
+	return { ...state, consider, react, onReaction };
 }

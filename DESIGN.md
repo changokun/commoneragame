@@ -275,6 +275,10 @@ The first mistake in each mode (once per player, `CE-mistake-guide-seen-{mode}` 
 
 *Superseded:* `StrikePlaceholderCard` (dashed cards with crosses and skulls) is not rendered and can be deleted.
 
+### Emoji between players
+
+Games on several devices. A waiting player has six round 44px buttons in a hairline pill at the bottom of the timeline (`ReactionBar`). Each click floats one emoji (36px) up from a random point on the bottom edge of the current player's timeline: 20% of its height in 2.5s, fading over the last part (`FloatingReactions`). There's no limit, and they never block a click. Under reduced motion they fade in and out in place. "Mute emoji chatter" is at the right end of the players bar.
+
 ### Game End Screen
 Full-screen overlay. Victory: a gold radial wash and a slowly turning sunburst at 35% opacity. Defeat: an overcast sky (grey gradient with a pale glow behind the text, `--sky-*` tokens), clouds drifting over 90s, slanting CSS rain thinned behind the text, and the content "droops" in (sinks, dips slightly past, settles). Under reduced motion the defeat sky is still and the rain is hidden. Then the end title, a description, and a translucent stats panel with rows divided by hairlines. Games for several players add a table with what each player did, in turn order and without a ranking, because they won or lost together. Their Ink button is "Play again with the same players" (or "Join Ada's new game"), and "New game with other players" becomes an outline. The content scrolls when it's taller than the screen. It is a Radix dialog: focus moves into it, Escape means "View Timeline", and its title and description are read out.
 

@@ -49,7 +49,7 @@ function Address() {
 async function open(address = "/play/g1") {
 	vi.resetModules();
 	const { PlayPage } = await import("./PlayPage");
-	render(
+	return render(
 		<MemoryRouter initialEntries={[address]}>
 			<Routes>
 				<Route path="/play/:gameId?" element={<PlayPage />} />
@@ -247,6 +247,38 @@ describe("PlayPage on several devices", () => {
 		// An older copy, overtaken on the way, changes nothing.
 		await receive({ type: "game", game: multi({}, "2027-01-01T00:01:30Z") });
 		expect(screen.getByText("Your turn")).toBeInTheDocument();
+	});
+
+	it("sends an emoji for every click while waiting", async () => {
+		await open();
+		const agree = await screen.findByRole("button", { name: "I agree" });
+		expect(agree).toBeDisabled(); // no connection yet
+		act(() => FakeWebSocket.all.at(-1)!.open());
+		await receive({ type: "game", game: current });
+		for (let i = 0; i < 20; i++) fireEvent.click(agree);
+		const sent = FakeWebSocket.all.at(-1)!.sent.filter((message) => message.type === "react");
+		expect(sent).toEqual(Array(20).fill({ type: "react", reaction: "agree" }));
+	});
+
+	it("shows every emoji that arrives on your turn, until you mute them", async () => {
+		current = multi({ currentTurn: 0 });
+		const { container } = await open();
+		await screen.findByText("Your turn");
+		expect(screen.queryByRole("button", { name: "I agree" })).not.toBeInTheDocument();
+		for (let i = 0; i < 20; i++) await receive({ type: "reaction", reaction: "up", player: "s" });
+		await receive({ type: "reaction", reaction: "unknown", player: "s" });
+		expect(container.querySelectorAll(".reaction")).toHaveLength(20);
+		expect(screen.getByText("Sam: Further up, earlier")).toBeInTheDocument();
+		// jsdom knows only the prefixed name of this event, so that's what React listens for here.
+		fireEvent(container.querySelector(".reaction")!, new Event("webkitAnimationEnd", { bubbles: true }));
+		expect(container.querySelectorAll(".reaction")).toHaveLength(19);
+
+		const mute = screen.getByRole("button", { name: "Mute emoji chatter" });
+		fireEvent.click(mute);
+		expect(mute).toHaveAttribute("aria-pressed", "true");
+		await receive({ type: "reaction", reaction: "up", player: "s" });
+		expect(container.querySelectorAll(".reaction")).toHaveLength(0);
+		expect(localStorage.getItem("CE-emojiMuted")).toBe("1");
 	});
 
 	it("shows the ending the API decided, and doesn't report one itself", async () => {

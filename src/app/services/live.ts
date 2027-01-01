@@ -27,11 +27,18 @@ export interface LiveMove {
 	seat: number;
 }
 
+/** An emoji for the player whose turn it is (game/reactions.ts). `player` sent it. */
+export interface LiveReaction {
+	reaction: string;
+	player: string;
+}
+
 /** What can arrive. The API's live/server.js has the same list. */
 export type LiveMessage =
 	| { type: "game"; game: GameState; gap?: Gap | null; move?: LiveMove; from?: string }
 	| { type: "online"; players: string[] }
 	| { type: "considering"; gap: Gap | null }
+	| ({ type: "reaction" } & LiveReaction)
 	| { type: "gone" };
 
 /**
@@ -50,6 +57,8 @@ const CONSIDER_EVERY_MS = 150;
 export interface LiveGame {
 	/** Show the others which gap this player is looking at (null = none). */
 	consider: (gap: Gap | null) => void;
+	/** Send the player whose turn it is an emoji, by its id. Lost without a connection. */
+	react: (id: string) => void;
 	close: () => void;
 }
 
@@ -138,6 +147,11 @@ export function openLiveGame(
 		}, CONSIDER_EVERY_MS);
 	};
 
+	// Each click is sent at once, unlike the gaps: every one of them counts.
+	const react = (id: string) => {
+		if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "react", reaction: id }));
+	};
+
 	function close() {
 		isClosed = true;
 		clearTimeout(retryTimer);
@@ -149,5 +163,5 @@ export function openLiveGame(
 	}
 
 	connect();
-	return { consider, close };
+	return { consider, react, close };
 }

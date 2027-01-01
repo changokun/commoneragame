@@ -18,7 +18,7 @@ import { StrikePlaceholderCard } from "../components/StrikePlaceholderCard";
 import { GameEndScreen } from "../components/GameEndScreen";
 // All local storage (event cache, saved game, one-time guides) goes through
 // services/storage.ts, which survives deploys and never throws on bad data.
-import { readEventCache, cacheEvents, getSavedGameId, saveGameId, forgetGame, forgetSavedGameId, clearEventCaches, markMistakeGuideSeen } from "../services/storage";
+import { readEventCache, cacheEvents, getSavedGameId, saveGameId, forgetGame, forgetSavedGameId, clearEventCaches, isEmojiMuted, markMistakeGuideSeen, saveEmojiMuted } from "../services/storage";
 import { Player, GameState, UserSession, Event, Strike, MistakeMode } from "../types";
 import { createNetworkErrorModal, ApiError, NetworkError, ErrorModalConfig, DevelopmentError, InvalidMoveError } from "../errors";
 import { ErrorModalDialog } from "../errors/ErrorModalDialog";
@@ -29,7 +29,9 @@ import { DrawPanelVertical } from "../components/DrawPanelVertical";
 import { ensureVerifiedAuth, getGuestName, playerFetch } from "../services/auth";
 import { PAGE_ID } from "../services/live";
 import { useLiveGame, type LiveGameUpdate } from "../hooks/useLiveGame";
+import { FloatingReactions } from "../components/FloatingReactions";
 import { PlayersBar } from "../components/PlayersBar";
+import { ReactionBar } from "../components/ReactionBar";
 import { becomeGuest, gameAddress, playAgain } from "../services/multiplayer";
 import { getStoredAccount, useAccount } from "../services/account";
 import { getApiUrl } from "../config";
@@ -559,6 +561,13 @@ function GameScreen({ gameId }: GameScreenProps) {
 	};
 
 	const live = useLiveGame(isMulti && userSession ? gameId : null, handleLiveGame, userSession?._id);
+
+	// Hide the emoji other players send. Kept for the next games on this device.
+	const [emojiMuted, setEmojiMuted] = useState(isEmojiMuted);
+	const changeEmojiMuted = (isMuted: boolean) => {
+		setEmojiMuted(isMuted);
+		saveEmojiMuted(isMuted);
+	};
 
 	/** Get the game again: a move didn't work, or there's no live connection to bring the result. */
 	const reloadGame = async () => {
@@ -1249,6 +1258,8 @@ function GameScreen({ gameId }: GameScreenProps) {
 					playerId={userSession?._id}
 					online={live.online}
 					onChanged={(game) => handleLiveGame({ type: "game", game })}
+					isEmojiMuted={emojiMuted}
+					onEmojiMutedChange={changeEmojiMuted}
 				/>
 			)}
 
@@ -1349,8 +1360,24 @@ function GameScreen({ gameId }: GameScreenProps) {
 						)}
 					</section>
 
-
-
+					{/* Several devices: emoji over the timeline's bottom edge. This layer
+					    covers the timeline (all of this area, minus the draw panel on
+					    desktop) and lets clicks through, except on the buttons. */}
+					{isMulti && (
+						<div className="absolute inset-0 lg:right-[400px] z-30 pointer-events-none">
+							{!emojiMuted && (
+								<FloatingReactions
+									subscribe={live.onReaction}
+									nameOf={(id) => gameState.seats?.find((seat) => seat.player === id)?.name ?? "Somebody"}
+								/>
+							)}
+							{isWatching && !isSpectator && (
+								<div className="absolute inset-x-0 bottom-3 flex justify-center *:pointer-events-auto">
+									<ReactionBar to={turnName} disabled={!live.isConnected} onReact={live.react} />
+								</div>
+							)}
+						</div>
+					)}
 
 				</div> {/* end 1200px container */}
 			</div> {/* end main game area */}

@@ -282,6 +282,37 @@
 	to   { transform: rotate(360deg); }
 }
 
+/* Emoji from waiting players (FloatingReactions): up 20% of the timeline's
+   height, then gone. container-type lets the keyframes measure that height:
+   20cqh is 20% of the container. */
+.reactions {
+	position: absolute;
+	inset: 0;
+	overflow: hidden;
+	pointer-events: none;
+	container-type: size;
+}
+.reaction {
+	position: absolute;
+	bottom: 0.5rem;
+	font-size: 2.25rem;
+	line-height: 1;
+	animation: reaction-float 2.5s ease-out forwards;
+}
+@keyframes reaction-float {
+	0%   { opacity: 0; transform: translate(-50%, 100%) scale(0.6); }
+	12%  { opacity: 1; transform: translate(-50%, 0) scale(1); }
+	60%  { opacity: 1; }
+	100% { opacity: 0; transform: translate(-50%, -20cqh) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+	.reaction { animation-name: reaction-fade; }
+}
+@keyframes reaction-fade {
+	0%, 100% { opacity: 0; transform: translateX(-50%); }
+	12%, 60% { opacity: 1; transform: translateX(-50%); }
+}
+
 .horizontal-draw-panel button {
 	height: 2lh;
 }

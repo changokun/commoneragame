@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { SkipForward, UserX } from "lucide-react";
+import { MessageCircle, MessageCircleOff, SkipForward, UserX } from "lucide-react";
 import { Button } from "./ui/button";
 import {
 	AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -18,6 +18,9 @@ interface PlayersBarProps {
 	online: string[] | null;
 	/** Called with the new game after skipping or removing somebody */
 	onChanged: (game: GameState) => void;
+	/** Are the other players' emoji hidden on this device? */
+	isEmojiMuted: boolean;
+	onEmojiMutedChange: (isMuted: boolean) => void;
 }
 
 /**
@@ -25,7 +28,7 @@ interface PlayersBarProps {
  * there. When the current player has gone away, it offers to pass over them: to
  * the host always, and to the others once that player is offline.
  */
-export function PlayersBar({ game, playerId, online, onChanged }: PlayersBarProps) {
+export function PlayersBar({ game, playerId, online, onChanged, isEmojiMuted, onEmojiMutedChange }: PlayersBarProps) {
 	const [isBusy, setIsBusy] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const [isRemoving, setIsRemoving] = useState(false); // the "are you sure?" dialog
@@ -88,6 +91,19 @@ export function PlayersBar({ game, playerId, online, onChanged }: PlayersBarProp
 				</div>
 			)}
 			{error && <p role="alert" className="text-destructive whitespace-nowrap">{error}</p>}
+			{/* A setting of this device. aria-pressed: screen readers say whether it's
+			    on, so its name stays the same. sticky: it stays at the right edge when
+			    a long list of players scrolls underneath. */}
+			{isPlaying && amPlayer && (
+				<Button
+					variant="ghost" size="sm" aria-label="Mute emoji chatter" title="Mute emoji chatter" aria-pressed={isEmojiMuted}
+					className="sticky right-0 ml-auto h-7 bg-background text-xs text-muted-foreground"
+					onClick={() => onEmojiMutedChange(!isEmojiMuted)}
+				>
+					{isEmojiMuted ? <MessageCircleOff aria-hidden="true" className="size-3.5" /> : <MessageCircle aria-hidden="true" className="size-3.5" />}
+					{isEmojiMuted ? "Emoji muted" : <span>Mute emoji<span className="hidden sm:inline"> chatter</span></span>}
+				</Button>
+			)}
 
 			<AlertDialog open={isRemoving} onOpenChange={setIsRemoving}>
 				<AlertDialogContent>
