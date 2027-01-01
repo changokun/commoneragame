@@ -55,11 +55,11 @@ const signIn = () => {
 	localStorage.setItem("CE-PlayerId", "p1");
 	localStorage.setItem("CE-account", JSON.stringify(ada));
 };
-const share = () => fireEvent.click(screen.getByLabelText("Several players, taking turns on this device"));
+const share = () => fireEvent.click(screen.getByLabelText("Two or more players, taking turns on this device"));
 const name = (n: number, value: string) => fireEvent.change(screen.getByLabelText(`Name of player ${n}`), { target: { value } });
 /** Press Play; it works once the number of events has loaded. */
-const play = async () => {
-	const button = await screen.findByRole("button", { name: "Play World" });
+const play = async (label = "Play World") => {
+	const button = await screen.findByRole("button", { name: label });
 	await waitFor(() => expect(button).toBeEnabled(), { timeout: 2000 });
 	fireEvent.click(button);
 };
@@ -131,12 +131,12 @@ describe("NewGamePage players", () => {
 	it("makes a guest of a host without an account, and opens the waiting list", async () => {
 		answer = { status: 201, body: { _id: "g1", inviteHash: 123456789, you: { playerId: "guest1", name: "Ada", token: "GUEST" } } };
 		await open();
-		fireEvent.click(screen.getByLabelText("Several players, each on their own device"));
-		await play();
+		fireEvent.click(screen.getByLabelText("Two or more players, each on their own device"));
+		await play("Get the invite link");
 		expect(await screen.findByRole("alert")).toHaveTextContent("at least 2 characters");
 		expect(created).toHaveLength(0);
 		fireEvent.change(screen.getByLabelText("Your name"), { target: { value: "Ada" } });
-		await play();
+		await play("Get the invite link");
 		await screen.findByText("Playing");
 		expect(created[0]).toMatchObject({ deviceMode: "multiple", hostName: "Ada" });
 		expect(created[0]).not.toHaveProperty("seats");

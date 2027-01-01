@@ -85,11 +85,11 @@ export function PlayersSetup({ mode, onModeChange, guestName, onGuestNameChange,
 					</div>
 					<div className="flex items-center gap-2">
 						<RadioGroupItem value="shared" id="players-shared" className="border-muted-foreground" />
-						<Label htmlFor="players-shared" className="font-normal leading-normal">Several players, taking turns on this device</Label>
+						<Label htmlFor="players-shared" className="font-normal leading-normal">Two or more players, taking turns on this device</Label>
 					</div>
 					<div className="flex items-center gap-2">
 						<RadioGroupItem value="devices" id="players-devices" className="border-muted-foreground" />
-						<Label htmlFor="players-devices" className="font-normal leading-normal">Several players, each on their own device</Label>
+						<Label htmlFor="players-devices" className="font-normal leading-normal">Two or more players, each on their own device</Label>
 					</div>
 				</RadioGroup>
 			</div>
@@ -97,7 +97,7 @@ export function PlayersSetup({ mode, onModeChange, guestName, onGuestNameChange,
 			{mode === "devices" && (
 				<div className="space-y-3">
 					<p className="text-sm text-muted-foreground">
-						You build one timeline together, and share the hearts. Next, you get a link to send to your friends.
+						You build one timeline together, and share the hearts. Choose a topic below and get a link to send to your friends. You start the game once they’ve joined.
 					</p>
 					{account ? (
 						<p className="text-sm">You play as <strong>{account.username}</strong>.</p>

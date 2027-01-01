@@ -264,7 +264,9 @@ export function NewGamePage() {
 	};
 
 	// The one start button's label: the preset's name while nothing changed.
-	const startLabel = isChangedFromPreset || !selectedPreset ? "Play custom game" : `Play ${selectedPreset}`;
+	// On several devices the game doesn't start yet, so the button names what comes next.
+	const inviteLabel = playersMode === "devices" ? "Get the invite link" : null;
+	const startLabel = inviteLabel ?? (isChangedFromPreset || !selectedPreset ? "Play custom game" : `Play ${selectedPreset}`);
 
 	const toggleTag = (tagId: string) => {
 		const newFilterTags = formData.filterTags.includes(tagId)
@@ -501,7 +503,7 @@ export function NewGamePage() {
 											Loading...
 										</>
 									) : (
-										selectedPreset ? `Play ${selectedPreset}` : "Play"
+										inviteLabel ?? (selectedPreset ? `Play ${selectedPreset}` : "Play")
 									)}
 								</Button>
 							)}
