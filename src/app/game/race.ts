@@ -1,0 +1,153 @@
+/**
+ * Competitive games ("races"): every player has their own timeline, missed
+ * cards and hearts, kept on their seat. The best score wins.
+ *
+ * The API owns the rules (game-phase-api `services/raceService.js`): it deals,
+ * counts, passes the turn and decides the ending. This is only about SHOWING
+ * such a game, plus the player limit, which the New Game page works out before
+ * there is a game. Plain functions, no React.
+ */
+
+import type { GameState } from "../types";
+
+/** One player's seat, as it is in a competitive game that has started. */
+export type Seat = NonNullable<GameState["seats"]>[number];
+
+/** Does every player build a timeline of their own? */
+export const isRace = (game: GameState): boolean => game.gameMode === "competitive" && Boolean(game.seats?.length);
+
+/** Where a player sits: the index in `seats`, or -1 for somebody who only watches. */
+export const seatIndexOf = (game: GameState, playerId: string | undefined): number =>
+	(playerId ? game.seats?.findIndex((seat) => seat.player === playerId) ?? -1 : -1);
+
+/**
+ * The game as one player sees their part of it: that player's timeline, missed
+ * cards and lost hearts, in the places where a game with one shared timeline
+ * has them. So the timeline, the hearts and the draw panel needn't know which
+ * kind of game it is.
+ *
+ * Any other kind of game comes back unchanged.
+ */
+export function gameOfSeat(game: GameState, seatIndex: number): GameState {
+	const seat = game.seats?.[seatIndex];
+	if (!isRace(game) || !seat) return game;
+	return {
+		...game,
+		state: {
+			...game.state,
+			timelineCollaborative: seat.timeline ?? [],
+			incorrectCardStack: seat.missed ?? [],
+			mistakeCount: seat.heartsLost ?? 0,
+		},
+	};
+}
+
+/** What is on the screen: whose cards, and which of them. */
+export interface SeatView {
+	seat: number;
+	pane: "timeline" | "missed";
+}
+
+/**
+ * The players for the tabs: yours first, then the others in turn order, starting
+ * with who comes after you. Somebody watching sees the turn order.
+ * @returns indexes in `seats`
+ */
+export function tabOrder(seatCount: number, mine: number): number[] {
+	// % (remainder) wraps around: after the last seat comes seat 0.
+	return Array.from({ length: seatCount }, (_, step) => (Math.max(0, mine) + step) % seatCount);
+}
+
+/** The most players in a competitive game: everybody waits for everybody else. */
+export const MAX_RACERS = 6;
+const STARTING_CARDS = 2;
+
+/**
+ * How many can play, so that the draw pile can't run out. One player uses at
+ * most the cards they start with, one per point, and one per heart, where the
+ * last point or the last heart ends their game.
+ * @param events - how many events the game could use (one per year)
+ */
+export function maxRacers(events: number, { targetScore, strikeLimit }: { targetScore: number; strikeLimit: number }): number {
+	return Math.min(MAX_RACERS, Math.floor(events / (STARTING_CARDS + targetScore + strikeLimit - 1)));
+}
+
+/** "Maximum 4 players with these settings", and what to do about it. */
+export function describeMaxRacers(max: number): string {
+	const more = "Add more topics or remove filters to increase available events, which will increase maximum players.";
+	if (max < 2) return `There aren’t enough events for two players with these settings. ${more}`;
+	return `Maximum ${max} players with these settings.${max < MAX_RACERS ? ` ${more}` : ""}`;
+}
+
+/** Names as a sentence: "Ada and Sam", "Ada, Sam, and Jo". */
+const listNames = (names: string[]) => new Intl.ListFormat("en").format(names);
+
+/** How a competitive game ended, for the player at this screen. */
+export interface RaceResult {
+	title: string;
+	description: string;
+	/** Is it this player's win (shared or not)? */
+	isMine: boolean;
+}
+
+/**
+ * The end screen's headline and sentence.
+ * @param mine - this player's seat, or -1
+ */
+export function raceResult(game: GameState, mine: number): RaceResult {
+	const seats = game.seats ?? [];
+	const winners = game.state.winners ?? [];
+	const isMine = winners.includes(mine);
+	const others = listNames(winners.filter((index) => index !== mine).map((index) => seats[index]?.name ?? "Somebody"));
+	const isShared = winners.length > 1;
+	const points = seats[winners[0]]?.score ?? 0;
+	const score = `${points} ${points === 1 ? "point" : "points"}`;
+	const who = isMine ? "You" : others;
+
+	let description: string;
+	if (isShared) {
+		description = `${isMine ? `You and ${others}` : others} share the win, with ${score} each and equally few mistakes.`;
+	} else if (game.endReason === "lastStanding") {
+		description = `${who} ${isMine ? "are" : "is"} the last player left.`;
+	} else {
+		const runnersUp = seats.filter((seat) => seat.place === 2 && seat.score === points && !seat.out);
+		description = `${who} ${isMine ? "win" : "wins"} with ${score}${runnersUp.length ? " and the fewest mistakes" : ""}.`;
+	}
+	return {
+		title: isMine ? (isShared ? "Shared win" : "You win!") : isShared ? "Shared win" : `${others} wins`,
+		description,
+		isMine,
+	};
+}
+
+/** Why a player doesn't play any more, or undefined while they do. */
+export const outText = (seat: Seat | undefined): string | undefined =>
+	(seat?.out === "hearts" ? "out of hearts" : seat?.out === "left" ? "left the game" : undefined);
+
+interface ShownViewInput {
+	game: GameState;
+	/** This player's seat, or -1 */
+	mine: number;
+	/** What they chose to look at, if anything */
+	chosen: SeatView | null;
+	/** The card somebody just placed: stay there for a moment, to see how it went */
+	lingering: SeatView | null;
+	/** What the current player has on their own screen, if it isn't their timeline */
+	followed: SeatView | null;
+}
+
+/**
+ * Whose cards to show. A choice always wins. Otherwise it's your own timeline
+ * when it's your turn (or the game is over), and the current player's screen
+ * while you wait.
+ */
+export function shownView({ game, mine, chosen, lingering, followed }: ShownViewInput): SeatView {
+	const timelineOf = (seat: number): SeatView => ({ seat, pane: "timeline" });
+	if (chosen) return chosen;
+	if (game.state.state === "complete") return timelineOf(mine >= 0 ? mine : game.state.winners?.[0] ?? 0);
+	// Your own missed cards are in the draw panel, so they need no view.
+	if (lingering) return lingering.seat === mine ? timelineOf(mine) : lingering;
+	const turn = game.state.currentTurn;
+	if (turn === mine) return timelineOf(mine);
+	return followed && followed.seat !== mine ? followed : timelineOf(followed?.seat ?? turn);
+}

@@ -11,6 +11,7 @@
  */
 
 import { getApiUrl } from "../config";
+import type { SeatView } from "../game/race";
 import type { GameState } from "../types";
 import { getToken } from "./auth";
 
@@ -35,9 +36,11 @@ export interface LiveReaction {
 
 /** What can arrive. The API's live/server.js has the same list. */
 export type LiveMessage =
-	| { type: "game"; game: GameState; gap?: Gap | null; move?: LiveMove; from?: string }
+	| { type: "game"; game: GameState; gap?: Gap | null; view?: SeatView | null; move?: LiveMove; from?: string }
 	| { type: "online"; players: string[] }
 	| { type: "considering"; gap: Gap | null }
+	// Competitive games: what the current player has on screen; null = their own timeline
+	| { type: "looking"; view: SeatView | null }
 	| ({ type: "reaction" } & LiveReaction)
 	| { type: "gone" };
 
@@ -57,6 +60,8 @@ const CONSIDER_EVERY_MS = 150;
 export interface LiveGame {
 	/** Show the others which gap this player is looking at (null = none). */
 	consider: (gap: Gap | null) => void;
+	/** Competitive games: show the others whose cards this player is looking at (null = their own timeline). */
+	look: (view: SeatView | null) => void;
 	/** Send the player whose turn it is an emoji, by its id. Lost without a connection. */
 	react: (id: string) => void;
 	close: () => void;
@@ -147,6 +152,11 @@ export function openLiveGame(
 		}, CONSIDER_EVERY_MS);
 	};
 
+	// Once per tap, so there's nothing to hold back.
+	const look = (view: SeatView | null) => {
+		if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "look", view }));
+	};
+
 	// Each click is sent at once, unlike the gaps: every one of them counts.
 	const react = (id: string) => {
 		if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "react", reaction: id }));
@@ -163,5 +173,5 @@ export function openLiveGame(
 	}
 
 	connect();
-	return { consider, react, close };
+	return { consider, look, react, close };
 }

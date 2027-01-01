@@ -145,6 +145,17 @@ describe("JoinGamePage", () => {
 		expect(sent).not.toHaveProperty("preset");
 	});
 
+	it("says how many can join a competitive game, and when it's full", async () => {
+		routes["GET /invites/123456789"] = [200, { ...make([host, sam]), gameMode: "competitive", maxPlayers: 3 }];
+		await open();
+		expect(await screen.findByRole("heading", { name: "Players (2 of 3)" })).toBeInTheDocument();
+		expect(screen.getByRole("button", { name: "Join the game" })).toBeInTheDocument();
+		expect(screen.getByText("The most points, once somebody has 10")).toBeInTheDocument();
+		act(() => FakeWebSocket.all.at(-1)!.receive({ type: "game", game: { ...make([host, sam], "lobby", "2027-01-01T00:01:00Z"), gameMode: "competitive", maxPlayers: 2 } }));
+		expect(screen.getByRole("status")).toHaveTextContent("This game is full. Ada can make room by changing the settings.");
+		expect(screen.queryByRole("button", { name: "Join the game" })).not.toBeInTheDocument();
+	});
+
 	it("sends a friend who opens the settings to the waiting list", async () => {
 		await open("/join-game/123456789/settings");
 		expect(await screen.findByRole("heading", { name: "Join Ada’s game" })).toBeInTheDocument();

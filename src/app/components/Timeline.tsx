@@ -121,6 +121,8 @@ interface TimelineProps {
 	watching?: Watching;
 	/** Several devices, this player's turn: called with the gap they're looking at */
 	onConsider?: (gap: Gap) => void;
+	/** Only the cards: somebody else's timeline, where nothing is being placed */
+	hideGaps?: boolean;
 }
 
 /** The player somebody is watching. */
@@ -198,7 +200,7 @@ function doNotDoAnything() {
 	console.log('nuttin doin')
 }
 
-export function Timeline({ events: eventIds, gameId, drawnCard, handleCorrectMove, handleIncorrectMove, newlyPlacedId, allExpanded, onExpandChange, guideClass = 'guide-5', gameState, watching, onConsider }: TimelineProps) {
+export function Timeline({ events: eventIds, gameId, drawnCard, handleCorrectMove, handleIncorrectMove, newlyPlacedId, allExpanded, onExpandChange, guideClass = 'guide-5', gameState, watching, onConsider, hideGaps = false }: TimelineProps) {
   const [events, setEvents] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 	const { container, ownScrollProps } = useFollowGap(watching);
@@ -329,7 +331,7 @@ export function Timeline({ events: eventIds, gameId, drawnCard, handleCorrectMov
 
 	
 	// add one more timeline card container with no content, to help with scroll positions.
-	items.push(
+	if (!hideGaps) items.push(
 		<div 
 			key={999991} 
 			className="timeline-card-container min-h-screen"
@@ -338,7 +340,7 @@ export function Timeline({ events: eventIds, gameId, drawnCard, handleCorrectMov
 		</div>
 	)
 
-	if(guideClass.indexOf('5') !== -1) {
+	if(guideClass.indexOf('5') !== -1 && !hideGaps) {
 		items.push(
 			<div
 				key={98989898}
@@ -350,7 +352,7 @@ export function Timeline({ events: eventIds, gameId, drawnCard, handleCorrectMov
 	}
 
 	
-	items.push(
+	if (!hideGaps) items.push(
 		<PlacementOption key={`po-1`} spliceStartIndex={0} before={events[0]} drawnCard={drawnCard} onPlace={drawnCard && correctPosition === 0 ? handleCorrectMove : onPlace} guideClass={guideClass} status={statuses[0]} watching={watching} onConsider={onConsider} />
 	)
 
@@ -373,13 +375,13 @@ export function Timeline({ events: eventIds, gameId, drawnCard, handleCorrectMov
 			// </div>
 		)
 		
-		items.push(
+		if (!hideGaps) items.push(
 			<PlacementOption key={`po${index}`} spliceStartIndex={index + 1} before={events[index + 1]} after={events[index]} drawnCard={drawnCard} onPlace={drawnCard && correctPosition === index + 1 ? handleCorrectMove : onPlace} guideClass={guideClass} status={statuses[index + 1]} watching={watching} onConsider={onConsider} />
 		)
 	})
 	
 	// add one more timeline card container with no content, to help with scroll positions.
-	items.push(
+	if (!hideGaps) items.push(
 		<div 
 			key={999919} 
 			className="timeline-card-container min-h-screen"
@@ -391,7 +393,7 @@ export function Timeline({ events: eventIds, gameId, drawnCard, handleCorrectMov
 	return (
 		// the height on this seems to be unimportant, but we may want it if we add a fixed footer.
 		// h-[calc(100vh-53px)]
-		<div ref={container} className="timeline space-y-4 overflow-y-auto px-4" {...ownScrollProps}>
+		<div ref={container} className={`timeline space-y-4 overflow-y-auto px-4 ${hideGaps ? "py-4" : ""}`} {...ownScrollProps}>
 			{items}
 		</div>
 	)

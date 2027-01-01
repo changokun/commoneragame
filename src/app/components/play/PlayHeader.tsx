@@ -35,6 +35,8 @@ interface PlayHeaderProps {
 	onToggleAll: () => void;
 	/** May this player give up? (Disabled, not hidden, for spectators.) */
 	maySurrender: boolean;
+	/** Competitive games: giving up takes out only this player */
+	isOnlyMe?: boolean;
 	/** Called once they have confirmed it */
 	onSurrender: () => void;
 }
@@ -48,7 +50,7 @@ interface PlayHeaderProps {
  */
 export function PlayHeader({
 	game, drawnCard, statusText, isStatusStrong, isSpectator, isGameOver, onShowResults, again,
-	mistakeGuide, onDismissMistakeGuide, allExpanded, onToggleAll, maySurrender, onSurrender,
+	mistakeGuide, onDismissMistakeGuide, allExpanded, onToggleAll, maySurrender, isOnlyMe = false, onSurrender,
 }: PlayHeaderProps) {
 	const [showSurrenderConfirm, setShowSurrenderConfirm] = useState(false);
 	const isMulti = isMultiDevice(game);
@@ -134,7 +136,9 @@ export function PlayHeader({
 							<AlertDialogHeader>
 								<AlertDialogTitle>Are you sure you want to surrender?</AlertDialogTitle>
 								<AlertDialogDescription>
-									This will immediately end the game in defeat{isMulti ? " for everybody" : ""}. You cannot undo this action.
+									{isOnlyMe
+										? "You stop playing, and the others play on. You can keep watching."
+										: `This will immediately end the game in defeat${isMulti ? " for everybody" : ""}.`} You cannot undo this action.
 								</AlertDialogDescription>
 							</AlertDialogHeader>
 							<AlertDialogFooter>

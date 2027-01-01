@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { SeatView } from "../game/race";
 import { openLiveGame, type Gap, type LiveGame, type LiveMessage, type LiveReaction } from "../services/live";
 
 /** A game that arrived, with what is known about the change. */
@@ -9,6 +10,8 @@ interface LiveState {
 	online: string[] | null;
 	/** The gap the current player is looking at */
 	gap: Gap | null;
+	/** Competitive games: whose cards they're looking at; null = their own timeline */
+	view: SeatView | null;
 	isConnected: boolean;
 }
 
@@ -22,8 +25,10 @@ interface LiveState {
  *   new connection, because the API asks who you are only when it opens.
  */
 export function useLiveGame(gameId: string | null, onGame: (update: LiveGameUpdate) => void, identity?: string) {
-	const [state, setState] = useState<LiveState>({ online: null, gap: null, isConnected: false });
+	const [state, setState] = useState<LiveState>({ online: null, gap: null, view: null, isConnected: false });
 	const live = useRef<LiveGame | null>(null);
+	// Whose turn it was in the latest game, to notice when it passes.
+	const turn = useRef<number | undefined>(undefined);
 	// Whoever wants to hear about emoji. Not state: an emoji is something that
 	// happens, not something the page shows from then on.
 	const reactionListeners = useRef(new Set<(reaction: LiveReaction) => void>());
@@ -43,16 +48,25 @@ export function useLiveGame(gameId: string | null, onGame: (update: LiveGameUpda
 			(message) => {
 				if (message.type === "online") setState((previous) => ({ ...previous, online: message.players }));
 				if (message.type === "considering") setState((previous) => ({ ...previous, gap: message.gap }));
+				if (message.type === "looking") setState((previous) => ({ ...previous, view: message.view }));
 				if (message.type === "reaction") reactionListeners.current.forEach((listener) => listener(message));
 				if (message.type === "game") {
 					// Without a connection (a fetched game) nobody can show a gap.
-					setState((previous) => ({ ...previous, gap: message.gap ?? null }));
+					// The view comes with the first game only. After that it stays until
+					// "looking" changes it, or somebody else gets the turn.
+					setState((previous) => ({
+						...previous,
+						gap: message.gap ?? null,
+						view: message.view !== undefined ? message.view
+							: message.game.state.currentTurn === turn.current ? previous.view : null,
+					}));
+					turn.current = message.game.state.currentTurn;
 					latestOnGame.current(message);
 				}
 			},
 			(isConnected) => setState((previous) => (
 				// Not connected: we don't know who's there, so don't claim they left.
-				isConnected ? { ...previous, isConnected } : { online: null, gap: null, isConnected }
+				isConnected ? { ...previous, isConnected } : { online: null, gap: null, view: null, isConnected }
 			)),
 		);
 		live.current = game;
@@ -63,11 +77,12 @@ export function useLiveGame(gameId: string | null, onGame: (update: LiveGameUpda
 	}, [gameId, identity]);
 
 	const consider = useCallback((gap: Gap | null) => live.current?.consider(gap), []);
+	const look = useCallback((view: SeatView | null) => live.current?.look(view), []);
 	const react = useCallback((id: string) => live.current?.react(id), []);
 	/** Call the listener for every emoji that arrives. Returns the function that stops it. */
 	const onReaction = useCallback((listener: (reaction: LiveReaction) => void) => {
 		reactionListeners.current.add(listener);
 		return () => { reactionListeners.current.delete(listener); };
 	}, []);
-	return { ...state, consider, react, onReaction };
+	return { ...state, consider, look, react, onReaction };
 }

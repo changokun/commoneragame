@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { EventCard } from "../EventCard";
 import { Timeline, type Watching } from "../Timeline";
 import { isMultiDevice } from "../../game/turns";
@@ -26,6 +27,14 @@ interface TimelineAreaProps {
 	waitingFor?: string;
 	/** Where that player is looking, in words */
 	lookingAt: string;
+	/** Competitive games: what's above the timeline, and says whose it is (SeatBar) */
+	bar?: ReactNode;
+	/** ... a grey table under somebody else's cards */
+	isOthers?: boolean;
+	/** ... no places for a card, because nobody is placing one here */
+	hideGaps?: boolean;
+	/** ... something else than the timeline: a pile of missed cards */
+	children?: ReactNode;
 }
 
 /**
@@ -34,7 +43,7 @@ interface TimelineAreaProps {
  */
 export function TimelineArea({
 	game, eventIds, drawnCard, isGameOver, onCorrectMove, onIncorrectMove, newlyPlacedId,
-	allExpanded, onExpandChange, guideClass, watching, onConsider, waitingFor, lookingAt,
+	allExpanded, onExpandChange, guideClass, watching, onConsider, waitingFor, lookingAt, bar, isOthers = false, hideGaps = false, children,
 }: TimelineAreaProps) {
 	const isMulti = isMultiDevice(game);
 	// What the card's earlier misses said about its date
@@ -47,40 +56,45 @@ export function TimelineArea({
 			className={`flex flex-col ${isMulti ? "h-[calc(100vh-89px-49px-41px)] lg:h-[calc(100vh-53px-41px)]" : "h-[calc(100vh-89px-49px)] lg:h-[calc(100vh-53px)]"} lg:max-w-[800px] lg:flex-1 lg:order-1 relative z-20 overflow-y-auto`}
 		>
 			<h2 id="timeline-heading" className="sr-only">Timeline</h2>
-			<Timeline
-				events={eventIds}
-				gameId={game._id}
-				// Giving up with a card in hand: it can't be placed any more
-				drawnCard={isGameOver ? null : drawnCard}
-				handleCorrectMove={onCorrectMove}
-				handleIncorrectMove={onIncorrectMove}
-				newlyPlacedId={newlyPlacedId}
-				allExpanded={allExpanded}
-				onExpandChange={onExpandChange}
-				guideClass={guideClass}
-				gameState={game}
-				watching={watching}
-				onConsider={onConsider}
-			/>
-
-			{/* Drawn Card - absolutely positioned over right middle of timeline */}
-			{drawnCard && (
-				<EventCard
-					variant="drawn"
-					event={drawnCard}
-					badRangeTexts={badRangeTexts}
+			{bar}
+			{/* relative: the drawn card's position starts here, under the bar */}
+			<div className={`relative flex min-h-0 flex-1 flex-col ${isOthers ? "bg-muted" : ""}`}>
+				{children ?? <Timeline
+					events={eventIds}
+					gameId={game._id}
+					// Giving up with a card in hand: it can't be placed any more
+					drawnCard={isGameOver ? null : drawnCard}
+					handleCorrectMove={onCorrectMove}
+					handleIncorrectMove={onIncorrectMove}
+					newlyPlacedId={newlyPlacedId}
 					allExpanded={allExpanded}
 					onExpandChange={onExpandChange}
-					isNewlyPlaced={false}
-					// guide-0: no "Where does this event go?" after the game
-					// ... nor while somebody else has to answer it
-					guideClass={isGameOver || watching ? 'guide-0' : guideClass}
+					guideClass={guideClass}
 					gameState={game}
-					isGameOver={isGameOver}
-					waitingFor={waitingFor}
-					lookingAt={lookingAt}
-				/>
-			)}
+					watching={watching}
+					onConsider={onConsider}
+					hideGaps={hideGaps}
+				/>}
+
+				{/* Drawn Card - absolutely positioned over right middle of timeline */}
+				{drawnCard && (
+					<EventCard
+						variant="drawn"
+						event={drawnCard}
+						badRangeTexts={badRangeTexts}
+						allExpanded={allExpanded}
+						onExpandChange={onExpandChange}
+						isNewlyPlaced={false}
+						// guide-0: no "Where does this event go?" after the game
+						// ... nor while somebody else has to answer it
+						guideClass={isGameOver || watching ? 'guide-0' : guideClass}
+						gameState={game}
+						isGameOver={isGameOver}
+						waitingFor={waitingFor}
+						lookingAt={lookingAt}
+					/>
+				)}
+			</div>
 		</section>
 	);
 }

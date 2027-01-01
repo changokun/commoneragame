@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { CircleUser, UserPlus, X } from "lucide-react";
 import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "./ui/dialog";
@@ -25,6 +25,8 @@ interface PlayersSetupProps {
 	account: Account | null;
 	/** What stopped the game from starting, if it's about the players */
 	problem: SeatProblem | null;
+	/** Several devices: the choice between playing together and against each other */
+	modeChoice?: ReactNode;
 }
 
 /**
@@ -35,7 +37,7 @@ interface PlayersSetupProps {
  * A "controlled" component: the page owns the list, because it sends it to the
  * API. This only shows it and reports changes through the on...Change props.
  */
-export function PlayersSetup({ mode, onModeChange, guestName, onGuestNameChange, seats, onSeatsChange, account, problem }: PlayersSetupProps) {
+export function PlayersSetup({ mode, onModeChange, guestName, onGuestNameChange, seats, onSeatsChange, account, problem, modeChoice }: PlayersSetupProps) {
 	// The row whose player is confirming their account; null = dialog closed.
 	const [linkingId, setLinkingId] = useState<number | null>(null);
 	const [linkError, setLinkError] = useState<string | null>(null);
@@ -97,8 +99,9 @@ export function PlayersSetup({ mode, onModeChange, guestName, onGuestNameChange,
 			{mode === "devices" && (
 				<div className="space-y-3">
 					<p className="text-sm text-muted-foreground">
-						You build one timeline together, and share the hearts. Choose a topic below and get a link to send to your friends. You start the game once they’ve joined.
+						Choose a topic below and get a link to send to your friends. You start the game once they’ve joined.
 					</p>
+					{modeChoice}
 					{account ? (
 						<p className="text-sm">You play as <strong>{account.username}</strong>.</p>
 					) : (

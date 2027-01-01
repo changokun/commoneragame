@@ -13,16 +13,19 @@ const bo = { _id: "p2", username: "Bo", email: "bo@example.com", emailVerified: 
 /** The bodies sent to POST /games, and what it answers. */
 let created: Record<string, unknown>[];
 let answer: { status: number; body: unknown };
+/** How many different years the matching events have. */
+let years: number;
 
 beforeEach(() => {
 	localStorage.clear();
 	created = [];
+	years = 200;
 	answer = { status: 201, body: { _id: "g1" } };
 	vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
 		const path = new URL(url).pathname.replace(/^\/common-era/, "");
 		const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 		if (path === "/presets") return json([{ name: "World", beginningFrom: "", upThrough: "", filterTags: [], isDefault: true }]);
-		if (path === "/stack") return json({ count: 300 });
+		if (path === "/stack") return json({ count: 300, years });
 		if (path === "/auth/anonymous") return json({ token: "ANON", playerId: "anon" });
 		if (path === "/auth/question") return json({ question: null });
 		if (path === "/auth/code") return json({ sent: true });
@@ -141,5 +144,32 @@ describe("NewGamePage players", () => {
 		expect(created[0]).toMatchObject({ deviceMode: "multiple", hostName: "Ada" });
 		expect(created[0]).not.toHaveProperty("seats");
 		expect(localStorage.getItem("CE-JWT")).toBe("GUEST");
+	});
+
+	it("makes a competitive game, and says how many can play", async () => {
+		years = 60; // 10 points + 3 hearts + 1 = 14 each
+		signIn();
+		answer = { status: 201, body: { _id: "g1", inviteHash: 123456789, you: { playerId: "p1", name: "Ada" } } };
+		await open();
+		expect(screen.queryByText("How do you play?")).not.toBeInTheDocument();
+		fireEvent.click(screen.getByLabelText("Two or more players, each on their own device"));
+		fireEvent.click(screen.getByLabelText(/Against each other/));
+		expect(await screen.findByText(/^Maximum 4 players with these settings\. Add more topics/, {}, { timeout: 2000 })).toBeInTheDocument();
+		await play("Get the invite link");
+		await screen.findByText("Playing");
+		expect(created[0]).toMatchObject({ gameMode: "competitive", deviceMode: "multiple" });
+	});
+
+	it("doesn't make a competitive game that's too small for two", async () => {
+		years = 20;
+		signIn();
+		await open();
+		fireEvent.click(screen.getByLabelText("Two or more players, each on their own device"));
+		fireEvent.click(screen.getByLabelText(/Against each other/));
+		expect(await screen.findByText(/^There aren’t enough events for two players/, {}, { timeout: 2000 })).toBeInTheDocument();
+		expect(screen.getByRole("button", { name: "Get the invite link" })).toBeDisabled();
+		// Together, the same settings are fine.
+		fireEvent.click(screen.getByLabelText(/Together/));
+		expect(screen.getByRole("button", { name: "Get the invite link" })).toBeEnabled();
 	});
 });

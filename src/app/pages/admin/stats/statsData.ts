@@ -7,7 +7,7 @@
  */
 
 /** Why a game ended, or the state it was left in (statsService OUTCOMES in the API). */
-export type Outcome = "target" | "allPlaced" | "outOfHearts" | "surrender" | "abandoned" | "inProgress" | "unknown";
+export type Outcome = "target" | "allPlaced" | "outOfHearts" | "surrender" | "abandoned" | "inProgress" | "unknown" | "lastStanding";
 
 /** One day of games, counted by outcome. */
 export type DayCounts = { date: string } & Record<Outcome, number>;
@@ -91,14 +91,15 @@ export interface DayGroups {
 }
 
 /**
- * Folds the seven outcomes into the groups the per-day chart shows.
- * Both ways of winning are one "won" series: the chart is about whether people
+ * Folds the outcomes into the groups the per-day chart shows.
+ * All ways of winning are one "won" series (a competitive game always has a
+ * winner, so it's one of them): the chart is about whether people
  * finish and how, and two shades of winning would crowd it.
  */
 export function groupDay(day: DayCounts): DayGroups {
 	return {
 		date: day.date,
-		won: day.target + day.allPlaced,
+		won: day.target + day.allPlaced + (day.lastStanding ?? 0), // ?? 0: an older API doesn't send it
 		outOfHearts: day.outOfHearts,
 		surrender: day.surrender,
 		abandoned: day.abandoned,

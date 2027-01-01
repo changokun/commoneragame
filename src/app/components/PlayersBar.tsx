@@ -6,6 +6,7 @@ import {
 	AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "./ui/alert-dialog";
 import { PlayerTabs } from "./play/PlayerTabs";
+import { isRace } from "../game/race";
 import { currentPlayerName, isHost } from "../game/turns";
 import { MultiplayerError, removePlayer, skipPlayer } from "../services/multiplayer";
 import type { GameState } from "../types";
@@ -21,6 +22,9 @@ interface PlayersBarProps {
 	/** Are the other players' emoji hidden on this device? */
 	isEmojiMuted: boolean;
 	onEmojiMutedChange: (isMuted: boolean) => void;
+	/** Competitive games: whose cards are on the screen, and how to change that (see PlayerTabs) */
+	shownSeat?: number;
+	onShowSeat?: (seat: number) => void;
 }
 
 /**
@@ -28,7 +32,7 @@ interface PlayersBarProps {
  * there. When the current player has gone away, it offers to pass over them: to
  * the host always, and to the others once that player is offline.
  */
-export function PlayersBar({ game, playerId, online, onChanged, isEmojiMuted, onEmojiMutedChange }: PlayersBarProps) {
+export function PlayersBar({ game, playerId, online, onChanged, isEmojiMuted, onEmojiMutedChange, shownSeat, onShowSeat }: PlayersBarProps) {
 	const [isBusy, setIsBusy] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const [isRemoving, setIsRemoving] = useState(false); // the "are you sure?" dialog
@@ -60,7 +64,7 @@ export function PlayersBar({ game, playerId, online, onChanged, isEmojiMuted, on
 
 	return (
 		<section aria-label="Players" className="h-[41px] flex-shrink-0 flex items-center gap-3 overflow-x-auto border-b border-border px-4 text-xs">
-			<PlayerTabs game={game} playerId={playerId} online={online} />
+			<PlayerTabs game={game} playerId={playerId} online={online} shownSeat={shownSeat} onShowSeat={onShowSeat} />
 			{canSkip && (
 				<div className="flex items-center gap-1.5">
 					<Button variant="outline" size="sm" className="h-7 text-xs" disabled={isBusy} onClick={() => run(skipPlayer)}>
@@ -95,7 +99,10 @@ export function PlayersBar({ game, playerId, online, onChanged, isEmojiMuted, on
 					<AlertDialogHeader>
 						<AlertDialogTitle>Remove {name} from the game?</AlertDialogTitle>
 						<AlertDialogDescription>
-							They can’t join this game again, only watch it. If they may come back, skip their turn instead.
+							{isRace(game)
+								? "They stop playing, and their timeline stays for the others to see."
+								: "They can’t join this game again, only watch it."}{" "}
+							If they may come back, skip their turn instead.
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					<AlertDialogFooter>

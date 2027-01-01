@@ -1,0 +1,75 @@
+import { ArrowLeft, Eye, Heart } from "lucide-react";
+import { Button } from "../ui/button";
+import { outText, type Seat, type SeatView } from "../../game/race";
+
+interface SeatBarProps {
+	/** Whose cards are on the screen */
+	seat: Seat;
+	isMine: boolean;
+	pane: SeatView["pane"];
+	onPaneChange: (pane: SeatView["pane"]) => void;
+	/** Hearts the game started with */
+	heartLimit: number;
+	/** Go to this player's own timeline; left out when they're there, or have none */
+	onBack?: () => void;
+	/** Look along with the current player again; left out when they already do */
+	follow?: { name: string; onClick: () => void };
+}
+
+/**
+ * SeatBar: says whose timeline is on the screen in a competitive game, above
+ * it, so nobody takes another player's for their own. It also switches between
+ * that player's timeline and missed cards, and leads back.
+ */
+export function SeatBar({ seat, isMine, pane, onPaneChange, heartLimit, onBack, follow }: SeatBarProps) {
+	const missedCount = seat.missed?.length ?? 0;
+	const heartsLeft = Math.max(0, heartLimit - (seat.heartsLost ?? 0));
+	const out = outText(seat);
+
+	return (
+		// flex-wrap: on a phone the switch goes to a second row
+		<div className="flex flex-shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-border bg-background px-4 py-2 text-sm">
+			<h3 className="min-w-0 truncate text-sm font-semibold">{isMine ? "Your" : `${seat.name}’s`} {pane === "missed" ? "missed cards" : "timeline"}</h3>
+			{!isMine && (
+				<span className="flex items-center gap-1 whitespace-nowrap text-xs text-muted-foreground">
+					{out ?? (
+						<>
+							<Heart aria-hidden="true" className="size-3.5 fill-current text-miss-text" />
+							<span aria-label={`${heartsLeft} of ${heartLimit} hearts left`}>{heartsLeft}</span>
+						</>
+					)}
+				</span>
+			)}
+			{!isMine && (
+				// aria-pressed: screen readers say which of the two is on
+				<div role="group" aria-label={`What to see of ${seat.name}`} className="order-last flex w-full rounded-md bg-muted p-0.5 sm:order-none sm:w-auto">
+					{(["timeline", "missed"] as const).map((option) => (
+						<button
+							key={option}
+							type="button"
+							aria-pressed={pane === option}
+							onClick={() => onPaneChange(option)}
+							className={`flex-1 cursor-pointer whitespace-nowrap rounded px-3 py-1 text-xs font-medium ${pane === option ? "bg-background" : "text-muted-foreground"}`}
+						>
+							{option === "timeline" ? "Timeline" : `Missed cards (${missedCount})`}
+						</button>
+					))}
+				</div>
+			)}
+			<div className="ml-auto flex items-center gap-2">
+				{follow && (
+					<Button variant="outline" size="sm" className="h-7 text-xs" onClick={follow.onClick}>
+						<Eye aria-hidden="true" className="size-3.5" />
+						Follow {follow.name}
+					</Button>
+				)}
+				{onBack && (
+					<Button variant="outline" size="sm" className="h-7 text-xs" onClick={onBack}>
+						<ArrowLeft aria-hidden="true" className="size-3.5" />
+						Back to mine
+					</Button>
+				)}
+			</div>
+		</div>
+	);
+}

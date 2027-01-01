@@ -42,6 +42,16 @@ export function describeCorrectMove(event: Event, timelineLength: number, target
 }
 
 /**
+ * Sentence for a correct placement in a competitive game, where it's a point for
+ * one player.
+ *
+ * @param score - that player's points now
+ */
+export function describePoint(event: Event, score: number, targetScore: number): string {
+	return `Correct. ${event.title}, ${formatEventDateForDisplay(event)}. Score: ${score} of ${targetScore}.`;
+}
+
+/**
  * Sentence for an incorrect placement. The year stays hidden (the card can be
  * tried again), so it repeats the new hint instead.
  *
@@ -50,12 +60,13 @@ export function describeCorrectMove(event: Event, timelineLength: number, target
  * @param event - the card that was misplaced, with the new strike already added
  * @param livesLost - lives lost so far, including this mistake (countMistakes)
  * @param limit - lives the game started with (settings.strikeLimit)
+ * @param whose - whose pile it went to: "their" in another player's move in a competitive game
  */
-export function describeIncorrectMove(event: Event, livesLost: number, limit: number): string {
+export function describeIncorrectMove(event: Event, livesLost: number, limit: number, whose = "your"): string {
 	const latest = event.strikes?.[event.strikes.length - 1]?.rangeKnownBad;
 	const hint = latest ? ` ${latest}.` : "";
 	const left = Math.max(0, limit - livesLost);
-	return `Not there. ${event.title} moved to your missed cards.${hint} ${left} of ${limit} ${limit === 1 ? "heart" : "hearts"} left.`;
+	return `Not there. ${event.title} moved to ${whose} missed cards.${hint} ${left} of ${limit} ${limit === 1 ? "heart" : "hearts"} left.`;
 }
 
 /**

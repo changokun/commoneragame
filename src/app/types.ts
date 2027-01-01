@@ -89,6 +89,7 @@ export interface GameState {
   state: {
     state: string;          // Current state: 'lobby', 'underway', 'over'
     victor?: string;        // Player ID of the winner (if game is over)
+    winners?: number[];     // Competitive games that are over: who won, as indexes in `seats`
     timelineCollaborative: any[];  // Array of event IDs in the timeline
     currentTurn: number;    // Whose turn it is: index into seats (several players) or players
     currentEventIndex: number;
@@ -110,7 +111,21 @@ export interface GameState {
 	// Games for several players: who is playing, in turn order. `player` is the
 	// account's or guest's id, or null for a name used once on a shared device.
 	// See src/app/game/turns.ts.
-	seats?: { name: string; player: string | null; isGuest?: boolean }[];
+	seats?: {
+		name: string;
+		player: string | null;
+		isGuest?: boolean;
+		// Competitive games, once started: this player's own cards and hearts.
+		// See src/app/game/race.ts.
+		timeline?: string[]; // ids of the events
+		missed?: any[]; // like incorrectCardStack
+		mistakes?: number; // every wrong placement
+		heartsLost?: number; // can be less, in fixable mode
+		score?: number; // cards placed
+		out?: "hearts" | "left"; // why they stopped playing
+		place?: number; // at the end: 1 = won
+	}[];
+	maxPlayers?: number; // Competitive games: how many can join with these settings
 	inviteHash?: number; // Several devices: the code in the invite link
 	updatedAt?: string; // When it last changed: tells which of two copies is newer
 	// Games for several players, once they're over: what each seat did, in the
@@ -118,7 +133,7 @@ export interface GameState {
 	seatStats?: SeatStats[];
 	// Several devices: the game somebody started with "Play again", and who
 	nextGame?: { _id: string; startedBy: string; name: string };
-	endReason?: "target" | "allPlaced" | "outOfHearts" | "surrender"; // Once it's over
+	endReason?: "target" | "allPlaced" | "outOfHearts" | "surrender" | "lastStanding"; // Once it's over
   remainingEventCount?: number;  // How many events are left to draw
 	viewData: {}; // snippets that the view layer uses that do not need to be sent to the api.
 }
