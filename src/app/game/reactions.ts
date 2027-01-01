@@ -9,6 +9,8 @@ export interface Reaction {
 	emoji: string;
 	/** What it means: the button's name and tooltip, and what screen readers say */
 	label: string;
+	/** It falls to the bottom edge instead of floating up from it */
+	falls?: boolean;
 }
 
 export const REACTIONS: Reaction[] = [
@@ -16,7 +18,7 @@ export const REACTIONS: Reaction[] = [
 	{ id: "unsure", emoji: "🤔", label: "Not sure about that" },
 	// The oldest events are at the top of the timeline, on every screen size.
 	{ id: "up", emoji: "⬆️", label: "Further up, earlier" },
-	{ id: "down", emoji: "⬇️", label: "Further down, later" },
+	{ id: "down", emoji: "⬇️", label: "Further down, later", falls: true },
 	{ id: "bravo", emoji: "👏", label: "Nice one" },
 	{ id: "laugh", emoji: "😂", label: "Ha!" },
 ];

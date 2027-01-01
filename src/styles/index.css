@@ -299,6 +299,9 @@
 	line-height: 1;
 	animation: reaction-float 2.5s ease-out forwards;
 }
+/* The same film played backwards: it fades in where the others fade out, and
+   falls to the bottom edge, faster and faster. */
+.reaction-falls { animation-direction: reverse; }
 @keyframes reaction-float {
 	0%   { opacity: 0; transform: translate(-50%, 100%) scale(0.6); }
 	12%  { opacity: 1; transform: translate(-50%, 0) scale(1); }

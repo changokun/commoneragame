@@ -12,17 +12,19 @@ interface FloatingReactionsProps {
 	nameOf: (playerId: string) => string;
 }
 
-/** One emoji on its way up. */
+/** One emoji on its way up, or down. */
 interface Floating {
 	key: number;
 	emoji: string;
+	falls?: boolean;
 	/** Where it starts along the bottom edge, in percent */
 	left: number;
 }
 
 /**
  * FloatingReactions: the emoji the other players send you. Each comes up from
- * somewhere along the bottom edge, floats up a little and fades away. Clicks
+ * somewhere along the bottom edge, floats up a little and fades away. The down
+ * arrow does the same in reverse. Clicks
  * go through to the timeline underneath.
  *
  * They're kept in this small component's own state, not in PlayPage, so that
@@ -42,17 +44,17 @@ export function FloatingReactions({ subscribe, nameOf }: FloatingReactionsProps)
 		// nobody looks at they'd pile up, and all come up at once later.
 		if (!reaction || document.hidden) return;
 		const key = nextKey.current++;
-		setFloating((current) => [...current, { key, emoji: reaction.emoji, left: 5 + Math.random() * 90 }]);
+		setFloating((current) => [...current, { key, emoji: reaction.emoji, falls: reaction.falls, left: 5 + Math.random() * 90 }]);
 		setLast({ reaction, player });
 	}), [subscribe]);
 
 	return (
 		<>
 			<div aria-hidden="true" className="reactions">
-				{floating.map(({ key, emoji, left }) => (
+				{floating.map(({ key, emoji, falls, left }) => (
 					<span
 						key={key}
-						className="reaction"
+						className={falls ? "reaction reaction-falls" : "reaction"}
 						style={{ left: `${left}%` }}
 						// The animation is over, so it's invisible: take it away.
 						onAnimationEnd={() => setFloating((current) => current.filter((other) => other.key !== key))}

@@ -269,9 +269,12 @@ describe("PlayPage on several devices", () => {
 		await receive({ type: "reaction", reaction: "unknown", player: "s" });
 		expect(container.querySelectorAll(".reaction")).toHaveLength(20);
 		expect(screen.getByText("Sam: Further up, earlier")).toBeInTheDocument();
+		expect(container.querySelector(".reaction-falls")).toBeNull();
+		await receive({ type: "reaction", reaction: "down", player: "s" });
+		expect(container.querySelector(".reaction-falls")).toHaveTextContent("⬇️");
 		// jsdom knows only the prefixed name of this event, so that's what React listens for here.
 		fireEvent(container.querySelector(".reaction")!, new Event("webkitAnimationEnd", { bubbles: true }));
-		expect(container.querySelectorAll(".reaction")).toHaveLength(19);
+		expect(container.querySelectorAll(".reaction")).toHaveLength(20);
 
 		const mute = screen.getByRole("button", { name: "Mute emoji chatter" });
 		fireEvent.click(mute);
