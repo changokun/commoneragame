@@ -21,7 +21,7 @@
  * WHAT IS KEPT AND WHAT IS NOT
  * | Kind          | Keys                                          | On a version change |
  * |---------------|-----------------------------------------------|---------------------|
- * | Identity      | CE-JWT, CE-PlayerId, CE-account, admin keys    | kept                |
+ * | Identity      | CE-JWT, CE-PlayerId, CE-guest, CE-account, admin keys | kept                |
  * | Player record | CE-myFeedback, games-created count, guide flags | kept (add a migration if its shape changes) |
  * | Cache         | CE-game-event-cache-*, CE-currentGameId, anything else starting CE- | deleted |
  *
@@ -61,10 +61,15 @@ import {
  */
 export const STORAGE_VERSION = 1;
 
+/** The token of a guest whose games the account is still to get (services/account.ts). */
+export const GUEST_TO_CLAIM_KEY = "CE-guestToClaim";
+
 /** Keys that survive a version change: they can't be rebuilt from the API. */
 const KEPT_KEYS = new Set<string>([
 	"CE-JWT", // player token (services/auth.ts)
 	"CE-PlayerId", // player id (services/auth.ts)
+	"CE-guest", // a guest's name (services/auth.ts)
+	GUEST_TO_CLAIM_KEY,
 	"CE-account", // signed-in account details (services/account.ts)
 	"CE-Admin-Token", // admin token (services/adminAuth.ts)
 	ADMIN_DEVICE_KEY,

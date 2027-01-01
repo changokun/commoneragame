@@ -6,6 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
+import { FakeWebSocket } from "../../test/fakeWebSocket";
 
 const account = { _id: "p1", username: "Ada", email: "ada@example.com", emailVerified: true, contributorBlocked: false };
 const events = ["e1", "e2", "e3"].map((_id, i) => ({ _id, title: `Event ${i + 1}`, date: `19${i}0-01-01T00:00:00.000Z`, tags: [] }));
@@ -195,5 +196,77 @@ describe("PlayPage", () => {
 			// Twice: the phone and desktop layouts are both in the page.
 			expect(await screen.findAllByText("X 1920")).toHaveLength(2);
 		});
+	});
+});
+
+describe("PlayPage on several devices", () => {
+	const seats = [{ name: "Ada", player: "p1" }, { name: "Sam", player: "s", isGuest: true }];
+	/** The game with Sam's turn, then as the API sends it after each change. */
+	const multi = (changes: object = {}, updatedAt = "2027-01-01T00:00:00Z") => ({
+		...game, deviceMode: "multiple", inviteHash: 123456789, seats, updatedAt,
+		players: [{ _id: "p1", username: "Ada" }, { _id: "s", username: "x" }],
+		state: { ...game.state, currentTurn: 1, ...changes },
+	});
+	const receive = (message: unknown) => act(async () => FakeWebSocket.all.at(-1)!.receive(message));
+	let current: ReturnType<typeof multi>;
+
+	beforeEach(() => {
+		FakeWebSocket.all = [];
+		vi.stubGlobal("WebSocket", FakeWebSocket);
+		current = multi();
+		const answer = globalThis.fetch;
+		vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+			if (url.endsWith("/games/g1")) return new Response(JSON.stringify(current));
+			if (url.endsWith("/skip")) {
+				calls.push("skip");
+				return new Response(JSON.stringify(multi({ currentTurn: 0 }, "2027-01-01T00:09:00Z")));
+			}
+			return answer(url, init);
+		}));
+		signIn();
+	});
+
+	it("follows the other player: their card, where they look, and their move", async () => {
+		await open();
+		expect((await screen.findAllByText("Sam’s turn")).length).toBeGreaterThan(0);
+		for (const button of screen.getAllByRole("button", { name: "Waiting for Sam" })) expect(button).toBeDisabled();
+
+		await receive({ type: "game", game: multi({ limbo: { _id: "e3" } }, "2027-01-01T00:01:00Z") });
+		expect(await screen.findByText("Event 3")).toBeInTheDocument();
+		await receive({ type: "considering", gap: { earlierEventId: "e2" } });
+		expect(screen.getByText("Sam is looking here: after 1910")).toBeInTheDocument();
+		expect(screen.queryByRole("button", { name: /^Place/ })).not.toBeInTheDocument();
+
+		await receive({
+			type: "game", from: "another page", move: { eventId: "e3", success: true, seat: 1 },
+			game: multi({ timelineCollaborative: ["e1", "e2", "e3"], currentTurn: 0 }, "2027-01-01T00:02:00Z"),
+		});
+		expect(await screen.findByText("Your turn")).toBeInTheDocument();
+		expect(screen.getByText(/^Sam placed a card\..*It’s your turn\.$/)).toBeInTheDocument();
+
+		// An older copy, overtaken on the way, changes nothing.
+		await receive({ type: "game", game: multi({}, "2027-01-01T00:01:30Z") });
+		expect(screen.getByText("Your turn")).toBeInTheDocument();
+	});
+
+	it("shows the ending the API decided, and doesn't report one itself", async () => {
+		await open();
+		await screen.findAllByText("Sam’s turn");
+		await receive({ type: "game", game: { ...multi({ state: "complete", victor: "s" }, "2027-01-01T00:03:00Z"), endReason: "target" } });
+		expect(await screen.findByText("Together you arranged 10 events in your timeline!")).toBeInTheDocument();
+		expect(calls.some((call) => call.includes("/state"))).toBe(false);
+	});
+
+	it("lets the host skip a player", async () => {
+		await open();
+		fireEvent.click(await screen.findByRole("button", { name: "Skip Sam" }));
+		expect(await screen.findByText("Your turn")).toBeInTheDocument();
+		expect(calls).toContain("skip");
+	});
+
+	it("goes back to the waiting list before the start", async () => {
+		current = multi({ state: "lobby" });
+		await open();
+		expect(await screen.findByText("at /join-game/123456789")).toBeInTheDocument();
 	});
 });

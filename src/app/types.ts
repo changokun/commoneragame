@@ -80,7 +80,7 @@ export interface GameState {
     state: string;          // Current state: 'lobby', 'underway', 'over'
     victor?: string;        // Player ID of the winner (if game is over)
     timelineCollaborative: any[];  // Array of event IDs in the timeline
-    currentTurn: number;    // Whose turn it is: index into seats (hot-seat) or players
+    currentTurn: number;    // Whose turn it is: index into seats (several players) or players
     currentEventIndex: number;
     agreedEvents: any[];   // Events that all players have agreed on
     incorrectCardStack: any[];
@@ -88,10 +88,13 @@ export interface GameState {
     limbo?: object;        // entire event object that has been drawn but not yet guessed at.
   };
   players: Player[];       // Array of Player objects in this game
-	// Hot-seat games only (several players on one device): who is playing, in
-	// turn order. `player` is the account's id, or null for a name used once.
+	// Games for several players: who is playing, in turn order. `player` is the
+	// account's or guest's id, or null for a name used once on a shared device.
 	// See src/app/game/turns.ts.
-	seats?: { name: string; player: string | null }[];
+	seats?: { name: string; player: string | null; isGuest?: boolean }[];
+	inviteHash?: number; // Several devices: the code in the invite link
+	updatedAt?: string; // When it last changed: tells which of two copies is newer
+	endReason?: "target" | "allPlaced" | "outOfHearts" | "surrender"; // Once it's over
   remainingEventCount?: number;  // How many events are left to draw
 	viewData: {}; // snippets that the view layer uses that do not need to be sent to the api.
 }

@@ -12,6 +12,7 @@
  * @param newlyIncorrectId - ID of the most recently added incorrect card (for glow effect)
  * @param allExpanded - Global expanded state for descriptions (undefined = use local state)
  * @param turnName - In a game shared by several players: whose turn it is
+ * @param waitingFor - On several devices: whose turn it is, when it isn't this player's. Nothing can be drawn then.
  * @param onExpandChange - Callback when a card's expand state changes
  */
 
@@ -31,6 +32,7 @@ interface DrawPanelVerticalProps {
 	guideClass?: string;
 	drawnCard?: Event | null;
 	gameState?: GameState;
+	waitingFor?: string;
 	turnName?: string;
 }
 
@@ -46,7 +48,8 @@ export function DrawPanelVertical({
 	guideClass = 'guide-0',
 	drawnCard,
 	gameState,
-	turnName
+	turnName,
+	waitingFor
 }: DrawPanelVerticalProps) {
   // ==========================================================================
   // This component renders the draw button and incorrect cards in a vertical
@@ -61,12 +64,12 @@ export function DrawPanelVertical({
       <div>
         {turnName && !isGameOver && <p className="mb-2 font-semibold">{turnName}, it’s your turn</p>}
         <Button
-					className={`whitespace-nowrap w-full cursor-pointer draw ${(! drawnCard && ! drawStackEmpty && ! isGameOver) ? guideClass : ''}`}
+					className={`whitespace-nowrap w-full cursor-pointer draw ${(! drawnCard && ! drawStackEmpty && ! isGameOver && ! waitingFor) ? guideClass : ''}`}
           size="lg"
           onClick={onDraw}
-          disabled={ !! drawnCard || isGameOver || drawStackEmpty}
+          disabled={ !! drawnCard || isGameOver || drawStackEmpty || Boolean(waitingFor)}
         >
-          {drawStackEmpty ? "Draw pile empty" : "Draw New Event…"}
+          {waitingFor && !isGameOver ? `Waiting for ${waitingFor}` : drawStackEmpty ? "Draw pile empty" : "Draw New Event…"}
         </Button>
       </div>
 
@@ -75,7 +78,9 @@ export function DrawPanelVertical({
       {/* ====================================================================== */}
       {incorrectCards.length > 0 && (
         <div>
-					{ ! isGameOver && (
+					{ ! isGameOver && (waitingFor ? (
+						<h3 className="text-sm font-semibold mb-2">Missed cards</h3>
+					) : (
 						<h3 className="text-sm font-semibold mb-2">
             {/* With the draw pile empty, the game is only won once every missed
                 card is placed correctly (see getGameEndResult in game/gameEnd.ts). */}
@@ -83,7 +88,7 @@ export function DrawPanelVertical({
               ? (incorrectCards.length > 1 ? "Place these correctly to win:" : "Place this correctly to win:")
               : incorrectCards.length > 1 ? "…or try one of these again:" : "…or try this one again:"}
 						</h3>
-					)}
+					))}
           <div className="space-y-2">
             {incorrectCards.map((card) => (
               <EventCard
@@ -91,7 +96,7 @@ export function DrawPanelVertical({
                 variant="incorrect"
                 event={card}
                 strikeCount={card.strikes?.length}
-                onClick={isGameOver? undefined : () => onRedraw(card)}
+                onClick={isGameOver || waitingFor ? undefined : () => onRedraw(card)}
                 isNewlyPlaced={newlyIncorrectId === card._id}
                 allExpanded={allExpanded}
                 onExpandChange={onExpandChange}

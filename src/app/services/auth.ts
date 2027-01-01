@@ -11,9 +11,13 @@
  */
 
 import { getApiUrl } from '../config';
+import { read } from './storage';
 
 const TOKEN_KEY = 'CE-JWT';
 const PLAYER_ID_KEY = 'CE-PlayerId';
+// Only there when the stored player is a guest: the name they typed to join a
+// game with friends (see services/multiplayer.ts).
+const GUEST_KEY = 'CE-guest';
 
 /**
  * Response from /auth/anonymous endpoint
@@ -43,11 +47,17 @@ export const getPlayerId = (): string | null => {
  * Store both JWT token and player ID in localStorage
  * @param token - The JWT token to store
  * @param playerId - The player ID to store
+ * @param guestName - only for a guest: their name
  */
-export const setAuth = (token: string, playerId: string) => {
+export const setAuth = (token: string, playerId: string, guestName?: string) => {
   localStorage.setItem(TOKEN_KEY, token);
   localStorage.setItem(PLAYER_ID_KEY, playerId);
+  if (guestName) localStorage.setItem(GUEST_KEY, guestName);
+  else localStorage.removeItem(GUEST_KEY);
 };
+
+/** The guest's name, or null when this player isn't a guest. */
+export const getGuestName = (): string | null => read(GUEST_KEY); // read() also works in the prerender, without a browser
 
 /**
  * Clear authentication data from localStorage
@@ -55,6 +65,7 @@ export const setAuth = (token: string, playerId: string) => {
 export const clearAuth = () => {
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(PLAYER_ID_KEY);
+  localStorage.removeItem(GUEST_KEY);
 };
 
 /**
@@ -133,7 +144,13 @@ const checkStoredToken = async (): Promise<void> => {
       headers: { Authorization: `Bearer ${token}` },
     });
     // Same guard as playerFetch: only discard the token that was checked
-    if (response.status === 401 && getToken() === token) discardRejectedToken();
+    if (getToken() !== token) return;
+    if (response.status === 401) discardRejectedToken();
+    // A guest gets a fresh token, so it doesn't run out while they still play.
+    if (response.ok && getGuestName()) {
+      const data: { guest?: { _id: string; name: string }; token?: string } = await response.json();
+      if (data.guest && data.token && getToken() === token) setAuth(data.token, data.guest._id, data.guest.name);
+    }
   } catch (error) {
     console.warn('Could not check the stored player token; using it as is.', error);
   }

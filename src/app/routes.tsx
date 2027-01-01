@@ -27,7 +27,7 @@ export const router = createBrowserRouter([
 		children: [
 			// Home, about, education...: the pages search engines may list
 			...PUBLIC_ROUTES,
-			{ path: "join-game", Component: JoinGamePage },
+			{ path: "join-game/:code?", Component: JoinGamePage },
 			{ path: "play/:gameId?", Component: PlayPage },
 			{ path: "sign-in", Component: SignInPage },
 			{ path: "account", Component: AccountPage },

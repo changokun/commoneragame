@@ -19,8 +19,8 @@
 import { useSyncExternalStore } from 'react';
 import { getApiUrl } from '../config';
 import { solveBotCheck } from './botCheck';
-import { forgetSavedGameId, getSavedGameId } from './storage';
-import { clearAuth, getToken, onTokenRejected, setAuth } from './auth';
+import { forgetSavedGameId, getSavedGameId, GUEST_TO_CLAIM_KEY, read, remove, write } from './storage';
+import { clearAuth, getGuestName, getToken, onTokenRejected, setAuth } from './auth';
 
 const ACCOUNT_KEY = 'CE-account';
 
@@ -153,11 +153,34 @@ export function useAccount(): Account | null {
  * effort: if it fails, the player can still start a new game.
  */
 async function signedIn(token: string, account: Account) {
+	// A guest's seats belong to the guest. Keep its token until the account has
+	// them, because setAuth() replaces it.
+	const guestToken = getGuestName() && getToken();
+	if (guestToken) write(GUEST_TO_CLAIM_KEY, guestToken);
 	setAuth(token, account._id);
 	storeAccount(account);
+	await claimGuest();
 	const gameId = getSavedGameId();
 	if (gameId) {
 		await post('/auth/claim-game', { gameId }, true).catch((err) => console.warn('Could not keep the current game:', err));
+	}
+}
+
+/**
+ * Give the account everything this browser's guest had: seats in games that are
+ * still going, and results. Does nothing without a guest waiting for it.
+ * main.tsx also calls this on every visit, in case it failed the first time.
+ */
+export async function claimGuest(): Promise<void> {
+	const guestToken = read(GUEST_TO_CLAIM_KEY);
+	if (!guestToken || !getStoredAccount()) return;
+	try {
+		await post('/auth/claim-guest', { guestToken }, true);
+		remove(GUEST_TO_CLAIM_KEY);
+	} catch (err) {
+		console.warn('Could not keep the guest’s games:', err);
+		// 400: the guest is gone, so trying again won't help.
+		if (err instanceof AccountError && err.status === 400) remove(GUEST_TO_CLAIM_KEY);
 	}
 }
 

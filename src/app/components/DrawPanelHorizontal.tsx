@@ -12,6 +12,7 @@
  * @param onRedraw - Handler for redrawing an incorrect card
  * @param newlyIncorrectId - ID of the most recently added incorrect card (for glow effect)
  * @param allExpanded - Global expanded state for descriptions (undefined = use local state)
+ * @param waitingFor - On several devices: whose turn it is, when it isn't this player's. Nothing can be drawn then.
  * @param onExpandChange - Callback when a card's expand state changes
  */
 
@@ -31,6 +32,7 @@ interface DrawPanelHorizontalProps {
 	guideClass?: string;
 	drawnCard?: Event | null;
 	gameState?: GameState;
+	waitingFor?: string;
 }
 
 export function DrawPanelHorizontal({
@@ -44,7 +46,8 @@ export function DrawPanelHorizontal({
   onExpandChange,
 	guideClass = 'guide-0',
 	drawnCard,
-	gameState
+	gameState,
+	waitingFor
 }: DrawPanelHorizontalProps) {
   // ==========================================================================
   // This component renders the draw button and incorrect cards in a single
@@ -58,12 +61,12 @@ export function DrawPanelHorizontal({
       {/* ====================================================================== */}
       {/* <div className="inline-block pr-4 h-full"> */}
         <Button
-          className={`whitespace-nowrap h-full draw cursor-pointer ${(! drawnCard && ! drawStackEmpty && ! isGameOver) ? guideClass : ''}`}
+          className={`whitespace-nowrap h-full draw cursor-pointer ${(! drawnCard && ! drawStackEmpty && ! isGameOver && ! waitingFor) ? guideClass : ''}`}
           size="sm"
           onClick={onDraw}
-          disabled={ !! drawnCard || isGameOver || drawStackEmpty}
+          disabled={ !! drawnCard || isGameOver || drawStackEmpty || Boolean(waitingFor)}
         >
-          {drawStackEmpty ? "Draw pile empty" : "Draw New Event…"}
+          {waitingFor && !isGameOver ? `Waiting for ${waitingFor}` : drawStackEmpty ? "Draw pile empty" : "Draw New Event…"}
         </Button>
       {/* </div> */}
 
@@ -81,7 +84,7 @@ export function DrawPanelHorizontal({
 					variant="incorrect"
 					event={card}
 					strikeCount={card.strikes?.length}
-					onClick={isGameOver? undefined : () => onRedraw(card)}
+					onClick={isGameOver || waitingFor ? undefined : () => onRedraw(card)}
 					isNewlyPlaced={newlyIncorrectId === card._id}
 					allExpanded={allExpanded}
 					onExpandChange={onExpandChange}

@@ -127,4 +127,19 @@ describe("NewGamePage players", () => {
 		await screen.findByText("Playing");
 		expect(created[0].seats).toEqual([{ isHost: true }, { token: "T2" }]);
 	});
+
+	it("makes a guest of a host without an account, and opens the waiting list", async () => {
+		answer = { status: 201, body: { _id: "g1", inviteHash: 123456789, you: { playerId: "guest1", name: "Ada", token: "GUEST" } } };
+		await open();
+		fireEvent.click(screen.getByLabelText("Several players, each on their own device"));
+		await play();
+		expect(await screen.findByRole("alert")).toHaveTextContent("at least 2 characters");
+		expect(created).toHaveLength(0);
+		fireEvent.change(screen.getByLabelText("Your name"), { target: { value: "Ada" } });
+		await play();
+		await screen.findByText("Playing");
+		expect(created[0]).toMatchObject({ deviceMode: "multiple", hostName: "Ada" });
+		expect(created[0]).not.toHaveProperty("seats");
+		expect(localStorage.getItem("CE-JWT")).toBe("GUEST");
+	});
 });

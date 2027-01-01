@@ -12,7 +12,7 @@
  */
 
 import { Event, GameState, MistakeMode, DEFAULT_MISTAKE_MODE } from "../types";
-import { isHotSeat } from "./turns";
+import { isTeamGame } from "./turns";
 
 /**
  * Count every strike currently in play.
@@ -100,6 +100,22 @@ export interface GameEndInput {
 	player: { _id: string; username: string };
 }
 
+const EVERY_EVENT_PLACED = "Every event is in its place, missed cards included!";
+
+/**
+ * The end screen's sentence for a game with several players. Players on other
+ * devices hear from the API that the game is over, and why, so this starts from
+ * the reason.
+ */
+export function describeTeamEnd(reason: GameEndReason, game: GameState): string {
+	switch (reason) {
+		case "surrender": return "The team gave up!";
+		case "outOfHearts": return "The team made too many mistakes";
+		case "target": return `Together you arranged ${game.settings.targetScore} events in your timeline!`;
+		case "allPlaced": return EVERY_EVENT_PLACED;
+	}
+}
+
 /**
  * Decide whether the game has just ended, and how.
  *
@@ -123,16 +139,16 @@ export function getGameEndResult(input: GameEndInput): GameEndResult | null {
 		return null;
 	}
 
-	// Players sharing a device win and lose together, so no one gets the blame.
-	const isTeam = isHotSeat(gameState);
-	const who = isTeam ? "The team" : player.username;
+	// A team wins and loses together, so no one gets the blame.
+	const isTeam = isTeamGame(gameState);
+	const who = player.username;
 
 	if (playerSurrendered) {
-		return { state: "complete", victor: "", description: `${who} gave up!`, endReason: "surrender" };
+		return { state: "complete", victor: "", description: isTeam ? describeTeamEnd("surrender", gameState) : `${who} gave up!`, endReason: "surrender" };
 	}
 
 	if (strikeCount >= gameState.settings.strikeLimit) {
-		return { state: "complete", victor: "", description: `${who} made too many mistakes`, endReason: "outOfHearts" };
+		return { state: "complete", victor: "", description: isTeam ? describeTeamEnd("outOfHearts", gameState) : `${who} made too many mistakes`, endReason: "outOfHearts" };
 	}
 
 	if (gameState.state.timelineCollaborative.length >= gameState.settings.targetScore) {
@@ -140,7 +156,7 @@ export function getGameEndResult(input: GameEndInput): GameEndResult | null {
 			state: "complete",
 			victor: player._id,
 			description: isTeam
-				? `Together you arranged ${gameState.settings.targetScore} events in your timeline!`
+				? describeTeamEnd("target", gameState)
 				: `${player.username} successfully arranged ${gameState.settings.targetScore} events in their timeline!`,
 			endReason: "target",
 		};
@@ -150,7 +166,7 @@ export function getGameEndResult(input: GameEndInput): GameEndResult | null {
 	// so the same check is repeated with the values passed in.
 	const drawPileEmpty = !gameState.remainingEventCount || gameState.remainingEventCount <= 0;
 	if (!drawnCard && drawPileEmpty && gameState.state.incorrectCardStack.length === 0) {
-		return { state: "complete", victor: player._id, description: `Every event is in its place, missed cards included!`, endReason: "allPlaced" };
+		return { state: "complete", victor: player._id, description: EVERY_EVENT_PLACED, endReason: "allPlaced" };
 	}
 
 	return null;

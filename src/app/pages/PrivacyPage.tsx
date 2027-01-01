@@ -64,7 +64,9 @@ export function PrivacyPage() {
               <li>
                 <strong>Game Data:</strong> When you create or join games, we may collect information such as 
                 your game preferences, scores, and gameplay statistics. If several people play on one device, we
-                store the names you enter for them with the game. Anyone with the game’s link can see those names.
+                store the names you enter for them with the game. If you join a game on your own device without an account,
+                we store the name you choose, and delete it 30 days after you last played. Anyone with the game’s link
+                can see the players’ names, and who is playing right now.
               </li>
               <li>
                 <strong>Account Information:</strong> If you create an account, we collect your username and email address.

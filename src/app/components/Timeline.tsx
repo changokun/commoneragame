@@ -1,13 +1,15 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Card } from "./ui/card";
 import { Button } from "./ui/button";
 import { readEventCache, cacheEvents } from "../services/storage";
 import { formatEventDateForComparison, formatEventDateForDisplay } from "../utils";
 import { EventCard } from "./EventCard";
 import { Event, GameState } from "../types";
+import { describeGap } from "../game/announcements";
 import { getApiUrl } from "../config";
 import { findCorrectPosition, gapStatuses, GapStatus, missDistance, sortEventsByDate } from "../game/placement";
-import { Ban } from "lucide-react";
+import type { Gap } from "../services/live";
+import { Ban, Eye } from "lucide-react";
 
 // interface TimelineCardProps {
 //   event: any;
@@ -22,8 +24,11 @@ import { Ban } from "lucide-react";
  * the event BEFORE the gap. `status` comes from gapStatuses(): a gap the
  * drawn card's earlier misses rule out is a disabled button, so it can't be
  * clicked and keyboard users skip it.
+ *
+ * `watching` is for a game on several devices, while somebody else has the
+ * card: no gap can be clicked, and the one they're looking at says so.
  */
-function PlacementOption({ spliceStartIndex, before, after, drawnCard, onPlace, guideClass, status = "open" }: PlacementOptionProps) {
+function PlacementOption({ spliceStartIndex, before, after, drawnCard, onPlace, guideClass, status = "open", watching, onConsider }: PlacementOptionProps) {
 	const b = before ? formatEventDateForComparison(before) : null
 	const a = after ? formatEventDateForComparison(after) : null
 	
@@ -31,20 +36,13 @@ function PlacementOption({ spliceStartIndex, before, after, drawnCard, onPlace, 
 	const aDisplay = after ? formatEventDateForDisplay(after) : null
 	
 	// Build placement description - one line, maybe two
-	let label = "Place card";
-	if (a && b) {
-		label = `Place between ${aDisplay} and ${bDisplay}`;
-	} else if (b) {
-		label = `Place before ${bDisplay}`;
-	} else if (a) {
-		label = `Place after ${aDisplay}`;
-	}
+	const where = describeGap(after, before);
+	const label = where ? `Place ${where}` : "Place card";
 
 	// A ruled-out gap, while a card is in hand: say why it can't be used.
 	// The visible text is short; the accessible name adds where the gap is.
 	if (drawnCard && status !== "open") {
 		const reason = status === "tried" ? "Already tried here" : "Ruled out by an earlier try";
-		const where = label.replace(/^Place /, "");
 		return (
 			<div className="snapper">
 				<Button
@@ -63,6 +61,21 @@ function PlacementOption({ spliceStartIndex, before, after, drawnCard, onPlace, 
 		)
 	}
 
+	if (watching) {
+		const isLooking = watching.gap !== null
+			&& watching.gap.earlierEventId === after?._id && watching.gap.laterEventId === before?._id;
+		return (
+			<div className="snapper" data-considered={isLooking || undefined}>
+				{/* Not a button: there's nothing to press. The Ink border keeps it apart
+				    from Guide Blue, which means "the game is helping you". */}
+				<div className={`flex h-10 items-center gap-2 rounded-md border px-6 text-sm font-medium ${isLooking ? "border-primary bg-secondary" : "opacity-20"}`}>
+					{isLooking && <Eye aria-hidden="true" className="size-4 shrink-0" />}
+					<span className="truncate">{isLooking ? `${watching.name} is looking here: ${where}` : label}</span>
+				</div>
+			</div>
+		)
+	}
+
 	// Determine placement position for the handler
 	// const placement = {
 	// 	after: a ? after._id : null,
@@ -76,6 +89,10 @@ function PlacementOption({ spliceStartIndex, before, after, drawnCard, onPlace, 
 				size="lg"
 				className={`w-full justify-start transition-none ${drawnCard ? `opacity-100 cursor-pointer ${guideClass} bg-sky-500/50` : "opacity-20 pointer-events-none text-muted-foreground/50"}`}
 				data-splicestartindex={spliceStartIndex}
+				// Several devices: the others see which gap the mouse or the
+				// keyboard is on. (On a phone it's the one in the middle; see useCentredGap.)
+				onMouseEnter={() => onConsider?.({ earlierEventId: after?._id, laterEventId: before?._id })}
+				onFocus={() => onConsider?.({ earlierEventId: after?._id, laterEventId: before?._id })}
 				// earlierEventId / laterEventId: the events either side of this gap,
 				// stored with a miss so later tries can skip ruled-out gaps.
 				// gap: which gap this is, so a miss can be measured (missDistance)
@@ -100,6 +117,16 @@ interface TimelineProps {
 	onExpandChange: (expanded: boolean, id: string) => void;
 	guideClass: string;
 	gameState?: GameState;
+	/** Several devices, somebody else's turn: who it is, and the gap they're looking at */
+	watching?: Watching;
+	/** Several devices, this player's turn: called with the gap they're looking at */
+	onConsider?: (gap: Gap) => void;
+}
+
+/** The player somebody is watching. */
+interface Watching {
+	name: string;
+	gap: Gap | null;
 }
 
 interface PlacementOptionProps {
@@ -111,15 +138,71 @@ interface PlacementOptionProps {
 	guideClass: string;
 	/** From gapStatuses(): open, or ruled out by the drawn card's earlier misses */
 	status?: GapStatus;
+	watching?: Watching;
+	onConsider?: (gap: Gap) => void;
+}
+
+/** Leave the timeline where it is for this long after the watcher scrolled it. */
+const OWN_SCROLL_MS = 5000;
+
+/**
+ * Scroll to the gap the current player is looking at, so the others follow along.
+ * Somebody who scrolls by themselves is reading, and is left alone for a while.
+ */
+function useFollowGap(watching: Watching | undefined) {
+	const container = useRef<HTMLDivElement>(null);
+	// A ref and not state: it changes while scrolling, and nothing on the screen
+	// depends on it, so React needn't render again.
+	const lastOwnScroll = useRef(0);
+	const gap = watching?.gap;
+
+	useEffect(() => {
+		if (!gap || Date.now() - lastOwnScroll.current < OWN_SCROLL_MS) return;
+		const isStill = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+		container.current?.querySelector("[data-considered]")
+			?.scrollIntoView?.({ block: "center", behavior: isStill ? "auto" : "smooth" });
+	}, [gap?.earlierEventId, gap?.laterEventId]);
+
+	// A "scroll" event also comes from scrollIntoView() above, so listen to what
+	// only a person does.
+	const noteOwnScroll = () => { lastOwnScroll.current = Date.now(); };
+	return { container, ownScrollProps: { onWheel: noteOwnScroll, onTouchMove: noteOwnScroll } };
+}
+
+/**
+ * Report the gap in the middle of the screen while this player has a card. The
+ * timeline snaps to the middle, so without a mouse that's the one they look at.
+ *
+ * @param isActive - does this player have a card to place, with others watching?
+ * @param events - the timeline; its gaps are observed again when it changes
+ */
+function useCentredGap(
+	container: React.RefObject<HTMLDivElement | null>, isActive: boolean, events: Event[], onConsider?: (gap: Gap) => void,
+) {
+	useEffect(() => {
+		// IntersectionObserver calls back when an element enters or leaves an
+		// area. The margins shrink that area to a band across the middle.
+		if (!isActive || !onConsider || typeof IntersectionObserver === "undefined") return;
+		const observer = new IntersectionObserver((entries) => {
+			const entered = entries.find((entry) => entry.isIntersecting);
+			if (!entered) return;
+			const index = Number((entered.target as HTMLElement).dataset.splicestartindex);
+			onConsider({ earlierEventId: events[index - 1]?._id, laterEventId: events[index]?._id });
+		}, { root: container.current, rootMargin: "-45% 0px -45% 0px" });
+		container.current?.querySelectorAll("button[data-splicestartindex]:not([disabled])").forEach((gap) => observer.observe(gap));
+		return () => observer.disconnect();
+	}, [isActive, events, onConsider]);
 }
 
 function doNotDoAnything() {
 	console.log('nuttin doin')
 }
 
-export function Timeline({ events: eventIds, gameId, drawnCard, handleCorrectMove, handleIncorrectMove, newlyPlacedId, allExpanded, onExpandChange, guideClass = 'guide-5', gameState }: TimelineProps) {
+export function Timeline({ events: eventIds, gameId, drawnCard, handleCorrectMove, handleIncorrectMove, newlyPlacedId, allExpanded, onExpandChange, guideClass = 'guide-5', gameState, watching, onConsider }: TimelineProps) {
   const [events, setEvents] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+	const { container, ownScrollProps } = useFollowGap(watching);
+	useCentredGap(container, Boolean(drawnCard) && !watching, events, onConsider);
 
   useEffect(() => {
     // Don't load if gameId is not available
@@ -268,7 +351,7 @@ export function Timeline({ events: eventIds, gameId, drawnCard, handleCorrectMov
 
 	
 	items.push(
-		<PlacementOption key={`po-1`} spliceStartIndex={0} before={events[0]} drawnCard={drawnCard} onPlace={drawnCard && correctPosition === 0 ? handleCorrectMove : onPlace} guideClass={guideClass} status={statuses[0]} />
+		<PlacementOption key={`po-1`} spliceStartIndex={0} before={events[0]} drawnCard={drawnCard} onPlace={drawnCard && correctPosition === 0 ? handleCorrectMove : onPlace} guideClass={guideClass} status={statuses[0]} watching={watching} onConsider={onConsider} />
 	)
 
 	events.forEach((event, index) => {
@@ -291,7 +374,7 @@ export function Timeline({ events: eventIds, gameId, drawnCard, handleCorrectMov
 		)
 		
 		items.push(
-			<PlacementOption key={`po${index}`} spliceStartIndex={index + 1} before={events[index + 1]} after={events[index]} drawnCard={drawnCard} onPlace={drawnCard && correctPosition === index + 1 ? handleCorrectMove : onPlace} guideClass={guideClass} status={statuses[index + 1]} />
+			<PlacementOption key={`po${index}`} spliceStartIndex={index + 1} before={events[index + 1]} after={events[index]} drawnCard={drawnCard} onPlace={drawnCard && correctPosition === index + 1 ? handleCorrectMove : onPlace} guideClass={guideClass} status={statuses[index + 1]} watching={watching} onConsider={onConsider} />
 		)
 	})
 	
@@ -308,7 +391,7 @@ export function Timeline({ events: eventIds, gameId, drawnCard, handleCorrectMov
 	return (
 		// the height on this seems to be unimportant, but we may want it if we add a fixed footer.
 		// h-[calc(100vh-53px)]
-		<div className="timeline space-y-4 overflow-y-auto px-4">
+		<div ref={container} className="timeline space-y-4 overflow-y-auto px-4" {...ownScrollProps}>
 			{items}
 		</div>
 	)
