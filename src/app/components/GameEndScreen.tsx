@@ -1,15 +1,29 @@
 import { Link } from "react-router";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { Button } from "./ui/button";
-import { PlusCircle, ScrollText } from "lucide-react";
-import type { Player } from "../types";
+import { Loader2, PlusCircle, RotateCcw, ScrollText } from "lucide-react";
+import { PlayerStats } from "./PlayerStats";
+import type { Player, SeatStats } from "../types";
+
+/** The "Play again" button, as the page wants it. */
+interface PlayAgainButton {
+	label: string;
+	onClick: () => void;
+	isBusy: boolean;
+	/** Why it didn't work, if it didn't */
+	error: string | null;
+}
 
 interface GameEndScreenProps {
   isVictory: boolean;
   gameMode: "collaborative" | "competitive";
   players: Player[];
-	/** Hot-seat games: everybody who played, in turn order */
+	/** Games for several players: everybody who played, in turn order */
 	seatNames?: string[];
+	/** ... and what each of them did, once the API has worked it out */
+	seatStats?: SeatStats[];
+	/** ... and the button for another game with the same players, if this player may */
+	again?: PlayAgainButton;
 	gameEndDescription: string;
   timelineLenth: number;
   incorrectCount: number;
@@ -32,6 +46,8 @@ export function GameEndScreen({
   gameMode,
   players,
 	seatNames = [],
+	seatStats,
+	again,
 	gameEndDescription,
   timelineLenth,
   incorrectCount,
@@ -64,7 +80,7 @@ export function GameEndScreen({
       )}
 
       {/* Content. On a defeat it "droops" in (game-end-content--defeat). */}
-      <div className={`relative z-10 flex flex-col items-center text-center px-6 max-w-md w-full gap-8 ${isVictory ? "" : "game-end-content--defeat"}`}>
+      <div className={`relative z-10 max-h-full overflow-y-auto py-6 flex flex-col items-center text-center px-6 max-w-md w-full gap-5 sm:gap-8 ${isVictory ? "" : "game-end-content--defeat"}`}>
 
         {/* Headline */}
         <div className="space-y-2">
@@ -88,7 +104,7 @@ export function GameEndScreen({
               : "The timeline could not be completed."}
           </DialogPrimitive.Description>
           {/* Intl.ListFormat is built into browsers: "Ada, Sam, and Jo" */}
-          {seatNames.length > 0 && (
+          {seatNames.length > 0 && !seatStats && (/* the table below has the names too */
             <p className="text-sm">Played by {new Intl.ListFormat("en").format(seatNames)}</p>
           )}
         </div>
@@ -108,6 +124,8 @@ export function GameEndScreen({
             <span className="font-semibold tabular-nums">{remainingEvents}</span>
           </div>
         </div>
+
+        {seatStats && <PlayerStats names={seatNames} stats={seatStats} />}
 
         {/* Competitive scoreboard */}
         {gameMode === "competitive" && players.length > 1 && (
@@ -134,14 +152,24 @@ export function GameEndScreen({
 
         {/* CTAs */}
         <div className="w-full flex flex-col gap-3">
+          {again && (
+            <>
+              <Button size="lg" className="w-full gap-2" disabled={again.isBusy} onClick={again.onClick}>
+                {again.isBusy ? <Loader2 aria-hidden="true" className="h-5 w-5 animate-spin" /> : <RotateCcw aria-hidden="true" className="h-5 w-5" />}
+                {again.label}
+              </Button>
+              {again.error && <p role="alert" className="text-sm text-destructive">{again.error}</p>}
+            </>
+          )}
           <Button variant="outline" size="lg" className="w-full gap-2" onClick={onViewTimeline}>
             <ScrollText className="h-5 w-5" />
             View Timeline
           </Button>
-          <Button asChild size="lg" className="w-full gap-2">
+          {/* One Ink button at a time: the other one is for a different game. */}
+          <Button asChild size="lg" variant={again ? "outline" : "default"} className="w-full gap-2">
             <Link to="/new-game">
               <PlusCircle className="h-5 w-5" />
-              New Game
+              {again ? "New game with other players" : "New Game"}
             </Link>
           </Button>
         </div>

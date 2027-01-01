@@ -59,6 +59,17 @@ export async function joinGame(code: string, name?: string): Promise<GameState> 
 	return game;
 }
 
+/**
+ * Play another game with the same players and settings. On several devices the
+ * first player to ask makes the game, and this gives the others a seat in it.
+ * On one device play starts at once.
+ */
+export const playAgain = (gameId: string) => send<GameState & { you?: Seated }>("POST", `/games/${gameId}/again`);
+
+/** Where to go for a game: its waiting list, or the game itself. */
+export const gameAddress = (game: GameState) =>
+	(game.state.state === "lobby" ? `/join-game/${game.inviteHash}` : `/play/${game._id}`);
+
 /** Host only. */
 export const startGame = (gameId: string) => send<GameState>("POST", `/games/${gameId}/start`);
 

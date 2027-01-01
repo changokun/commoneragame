@@ -269,4 +269,52 @@ describe("PlayPage on several devices", () => {
 		await open();
 		expect(await screen.findByText("at /join-game/123456789")).toBeInTheDocument();
 	});
+
+	it("shows what each player did, and joins the game another player started", async () => {
+		await open();
+		await screen.findAllByText("Sam’s turn");
+		const over = {
+			...multi({ state: "complete", victor: "s" }, "2027-01-01T00:03:00Z"), endReason: "target",
+			seatStats: [{ placed: 3, missed: 1, bestStreak: 2, secondsPerCard: 65 }, { placed: 0, missed: 0, bestStreak: 0, secondsPerCard: null }],
+		};
+		await receive({ type: "game", game: over });
+		expect(await screen.findByRole("row", { name: "Ada 3 1 2 1 min 5 s" })).toBeInTheDocument();
+		expect(screen.getByRole("row", { name: "Sam 0 0 0 –" })).toBeInTheDocument();
+		expect(screen.getByRole("button", { name: "Play again with the same players" })).toBeInTheDocument();
+
+		await receive({ type: "game", game: { ...over, updatedAt: "2027-01-01T00:04:00Z", nextGame: { _id: "g2", startedBy: "s", name: "Sam" } } });
+		const answer = globalThis.fetch;
+		vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => (url.endsWith("/games/g1/again")
+			? new Response(JSON.stringify({ ...multi({ state: "lobby" }), _id: "g2", inviteHash: 987654321 }))
+			: answer(url, init))));
+		fireEvent.click(await screen.findByRole("button", { name: "Join Sam’s new game" }));
+		expect(await screen.findByText("at /join-game/987654321")).toBeInTheDocument();
+	});
+});
+
+describe("PlayPage after a game on one device", () => {
+	it("fetches the stats once every move is counted, and starts again with the same players", async () => {
+		signIn();
+		const stats = [{ placed: 1, missed: 0, bestStreak: 1, secondsPerCard: 4 }, { placed: 0, missed: 0, bestStreak: 0, secondsPerCard: null }];
+		const over = {
+			...game, seats: [{ name: "Ada", player: "p1" }, { name: "Jo", player: null }], endReason: "target",
+			state: { ...game.state, state: "complete", victor: "p1", timelineCollaborative: ["e1", "e2", "e3"] },
+		};
+		let reads = 0;
+		const answer = globalThis.fetch;
+		vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+			// First without stats (the page opens), then with the last move missing, then complete.
+			if (url.endsWith("/games/g1")) {
+				reads += 1;
+				return new Response(JSON.stringify(reads === 1 ? over : { ...over, seatStats: reads === 2 ? [stats[1], stats[1]] : stats }));
+			}
+			if (url.endsWith("/games/g1/again")) return new Response(JSON.stringify({ message: "This game was a while ago." }), { status: 409 });
+			return answer(url, init);
+		}));
+		await open();
+		expect(await screen.findByRole("row", { name: "Ada 1 0 1 4 s" }, { timeout: 3000 })).toBeInTheDocument();
+		expect(reads).toBe(3);
+		fireEvent.click(screen.getByRole("button", { name: "Play again with the same players" }));
+		expect(await screen.findByText("This game was a while ago.")).toBeInTheDocument();
+	});
 });

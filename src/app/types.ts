@@ -67,6 +67,16 @@ export type MistakeMode = "permanent" | "fixable";
 /** The mode a new game gets unless a preset or the setup form says otherwise. */
 export const DEFAULT_MISTAKE_MODE: MistakeMode = "permanent";
 
+/** What one player did in a game for several players. */
+export interface SeatStats {
+	placed: number;
+	missed: number;
+	/** Most cards placed right one after another, over their own turns */
+	bestStreak: number;
+	/** Median time from drawing a card to placing it; null if they placed none */
+	secondsPerCard: number | null;
+}
+
 export interface GameState {
   gameMode: "competitive" | "collaborative";
   deviceMode: "single" | "multiple";
@@ -94,6 +104,11 @@ export interface GameState {
 	seats?: { name: string; player: string | null; isGuest?: boolean }[];
 	inviteHash?: number; // Several devices: the code in the invite link
 	updatedAt?: string; // When it last changed: tells which of two copies is newer
+	// Games for several players, once they're over: what each seat did, in the
+	// order of `seats`. Missing on older hot-seat games.
+	seatStats?: SeatStats[];
+	// Several devices: the game somebody started with "Play again", and who
+	nextGame?: { _id: string; startedBy: string; name: string };
 	endReason?: "target" | "allPlaced" | "outOfHearts" | "surrender"; // Once it's over
   remainingEventCount?: number;  // How many events are left to draw
 	viewData: {}; // snippets that the view layer uses that do not need to be sent to the api.

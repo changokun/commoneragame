@@ -30,6 +30,7 @@ import { ensureVerifiedAuth, getGuestName, playerFetch } from "../services/auth"
 import { PAGE_ID } from "../services/live";
 import { useLiveGame, type LiveGameUpdate } from "../hooks/useLiveGame";
 import { PlayersBar } from "../components/PlayersBar";
+import { becomeGuest, gameAddress, playAgain } from "../services/multiplayer";
 import { getStoredAccount, useAccount } from "../services/account";
 import { getApiUrl } from "../config";
 import { countMistakes, mistakeModeOf, getGameEndResult, describeTeamEnd } from "../game/gameEnd";
@@ -97,7 +98,9 @@ export function PlayPage() {
 	// this address out of the history, so Back doesn't lead here again.
 	if (!gameId) return <Navigate to="/" replace />;
 
-	return <GameScreen gameId={gameId} />;
+	// key: another game is another screen. Without it, "Play again" would show
+	// the new game with the old one's leftovers, because React keeps the state.
+	return <GameScreen key={gameId} gameId={gameId} />;
 }
 
 /** The game itself: owns the game's state and every move the player makes. */
@@ -567,6 +570,59 @@ function GameScreen({ gameId }: GameScreenProps) {
 		}
 	};
 
+	// ==========================================================================
+	// AFTER A GAME FOR SEVERAL PLAYERS: what each did, and playing again
+	// ==========================================================================
+
+	// useEffect: on one device this page decides that the game is over, so the
+	// API's stats have to be fetched. They come with the game on several devices,
+	// and after a reload. The last move may still be on its way, so try until
+	// every card is counted, a few times at most.
+	const needsStats = Boolean(isGameOver && gameState && isHotSeat(gameState) && !gameState.seatStats);
+	useEffect(() => {
+		if (!needsStats || !gameState) return;
+		const { timelineCollaborative, mistakeCount = 0 } = gameState.state;
+		const moves = timelineCollaborative.length - 2 + mistakeCount; // it starts with 2 events
+		let timer: ReturnType<typeof setTimeout>;
+		let ignore = false; // set when the page closes or the stats are there
+		const load = async (triesLeft: number) => {
+			const stats = await fetch(`${getApiUrl()}/games/${gameId}`)
+				.then(async (response) => (response.ok ? ((await response.json()) as GameState).seatStats : undefined))
+				.catch(() => undefined);
+			if (ignore) return;
+			const counted = stats?.reduce((sum, player) => sum + player.placed + player.missed, 0);
+			if (counted === moves) setGameState((game) => game && { ...game, seatStats: stats });
+			else if (triesLeft > 0) timer = setTimeout(() => load(triesLeft - 1), 700);
+		};
+		load(5);
+		return () => { ignore = true; clearTimeout(timer); };
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [needsStats, gameId]);
+
+	const [isStartingAgain, setIsStartingAgain] = useState(false);
+	const [againError, setAgainError] = useState<string | null>(null);
+
+	/** The same players, another game. On several devices: start it, or join the one somebody started. */
+	const handlePlayAgain = async () => {
+		setIsStartingAgain(true);
+		setAgainError(null);
+		try {
+			const next = await playAgain(gameId);
+			if (next.you) becomeGuest(next.you); // the same guest, with a fresh token
+			navigate(gameAddress(next));
+		} catch (error) {
+			setAgainError((error as Error).message);
+			setIsStartingAgain(false);
+		}
+	};
+
+	// useEffect: tell screen readers when another player starts the next game.
+	const nextGame = gameState?.nextGame;
+	useEffect(() => {
+		if (nextGame && nextGame.startedBy !== userSession?._id) announce(`${nextGame.name} wants to play again.`);
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [nextGame?._id, announce]);
+
 	// A guest whose token no longer works has lost their seat (auth.ts replaced
 	// the token), so say why they can only watch now.
 	const [guestAtStart] = useState(getGuestName);
@@ -636,6 +692,12 @@ function GameScreen({ gameId }: GameScreenProps) {
 	if (isMulti && gameState.state.state === "lobby") return <Navigate to={`/join-game/${gameState.inviteHash}`} replace />;
 
 	const isShared = isHotSeat(gameState);
+	const again = isGameOver && isTeamGame(gameState) && !isSpectator ? {
+		label: nextGame && nextGame.startedBy !== userSession?._id ? `Join ${nextGame.name}’s new game` : "Play again with the same players",
+		onClick: handlePlayAgain,
+		isBusy: isStartingAgain,
+		error: againError,
+	} : undefined;
 	// Several devices, and somebody else has to play.
 	const isWatching = isMulti && !isGameOver && !isUserTurn;
 	const turnName = currentPlayerName(gameState);
@@ -1080,6 +1142,10 @@ function GameScreen({ gameId }: GameScreenProps) {
 								Results
 							</Button>
 						)}
+						{/* Looking at the timeline when another player starts the next game */}
+						{isGameOver && !showEndScreen && again && nextGame && (
+							<Button size="sm" disabled={again.isBusy} onClick={again.onClick}>{again.label}</Button>
+						)}
 						{/* <Button variant="ghost" size="icon">
 							<Settings className="h-4 w-4" />
 						</Button> */}
@@ -1294,6 +1360,8 @@ function GameScreen({ gameId }: GameScreenProps) {
 					gameMode={gameState.gameMode}
 					players={gameState.players}
 					seatNames={gameState.seats?.map((seat) => seat.name)}
+					seatStats={gameState.seatStats}
+					again={again}
 					gameEndDescription={gameEndDescription}
 					timelineLenth={gameState.state.timelineCollaborative.length}
 					// Every wrong guess, also on cards that were placed right later. Older
