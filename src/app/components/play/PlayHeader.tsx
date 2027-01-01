@@ -37,6 +37,8 @@ interface PlayHeaderProps {
 	maySurrender: boolean;
 	/** Competitive games: giving up takes out only this player */
 	isOnlyMe?: boolean;
+	/** ... and on a shared device, this is who gives up */
+	quitter?: string;
 	/** Called once they have confirmed it */
 	onSurrender: () => void;
 }
@@ -50,7 +52,7 @@ interface PlayHeaderProps {
  */
 export function PlayHeader({
 	game, drawnCard, statusText, isStatusStrong, isSpectator, isGameOver, onShowResults, again,
-	mistakeGuide, onDismissMistakeGuide, allExpanded, onToggleAll, maySurrender, isOnlyMe = false, onSurrender,
+	mistakeGuide, onDismissMistakeGuide, allExpanded, onToggleAll, maySurrender, isOnlyMe = false, quitter, onSurrender,
 }: PlayHeaderProps) {
 	const [showSurrenderConfirm, setShowSurrenderConfirm] = useState(false);
 	const isMulti = isMultiDevice(game);
@@ -134,7 +136,7 @@ export function PlayHeader({
 					<AlertDialog open={showSurrenderConfirm} onOpenChange={setShowSurrenderConfirm}>
 						<AlertDialogContent>
 							<AlertDialogHeader>
-								<AlertDialogTitle>Are you sure you want to surrender?</AlertDialogTitle>
+								<AlertDialogTitle>{quitter ? `${quitter}, are` : "Are"} you sure you want to surrender?</AlertDialogTitle>
 								<AlertDialogDescription>
 									{isOnlyMe
 										? "You stop playing, and the others play on. You can keep watching."

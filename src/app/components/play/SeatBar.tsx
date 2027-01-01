@@ -12,6 +12,8 @@ interface SeatBarProps {
 	heartLimit: number;
 	/** Go to this player's own timeline; left out when they're there, or have none */
 	onBack?: () => void;
+	/** On a shared device "mine" says nothing, so this is whose turn it is */
+	backTo?: string;
 	/** Look along with the current player again; left out when they already do */
 	follow?: { name: string; onClick: () => void };
 }
@@ -21,7 +23,7 @@ interface SeatBarProps {
  * it, so nobody takes another player's for their own. It also switches between
  * that player's timeline and missed cards, and leads back.
  */
-export function SeatBar({ seat, isMine, pane, onPaneChange, heartLimit, onBack, follow }: SeatBarProps) {
+export function SeatBar({ seat, isMine, pane, onPaneChange, heartLimit, onBack, backTo, follow }: SeatBarProps) {
 	const missedCount = seat.missed?.length ?? 0;
 	const heartsLeft = Math.max(0, heartLimit - (seat.heartsLost ?? 0));
 	const out = outText(seat);
@@ -66,7 +68,7 @@ export function SeatBar({ seat, isMine, pane, onPaneChange, heartLimit, onBack, 
 				{onBack && (
 					<Button variant="outline" size="sm" className="h-7 text-xs" onClick={onBack}>
 						<ArrowLeft aria-hidden="true" className="size-3.5" />
-						Back to mine
+						Back to {backTo ? `${backTo}’s` : "mine"}
 					</Button>
 				)}
 			</div>

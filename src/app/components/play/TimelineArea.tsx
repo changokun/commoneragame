@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { EventCard } from "../EventCard";
 import { Timeline, type Watching } from "../Timeline";
 import { isMultiDevice } from "../../game/turns";
+import { isRace } from "../../game/race";
 import type { Gap } from "../../services/live";
 import type { Event, GameState } from "../../types";
 
@@ -45,15 +46,15 @@ export function TimelineArea({
 	game, eventIds, drawnCard, isGameOver, onCorrectMove, onIncorrectMove, newlyPlacedId,
 	allExpanded, onExpandChange, guideClass, watching, onConsider, waitingFor, lookingAt, bar, isOthers = false, hideGaps = false, children,
 }: TimelineAreaProps) {
-	const isMulti = isMultiDevice(game);
+	const hasPlayersBar = isMultiDevice(game) || isRace(game);
 	// What the card's earlier misses said about its date
 	const badRangeTexts = (drawnCard?.strikes ?? []).flatMap((strike) => strike.rangeKnownBad ?? []);
 
 	return (
 		<section
 			aria-labelledby="timeline-heading"
-			// On several devices the PlayersBar takes another 41px
-			className={`flex flex-col ${isMulti ? "h-[calc(100vh-89px-49px-41px)] lg:h-[calc(100vh-53px-41px)]" : "h-[calc(100vh-89px-49px)] lg:h-[calc(100vh-53px)]"} lg:max-w-[800px] lg:flex-1 lg:order-1 relative z-20 overflow-y-auto`}
+			// The bar with the players takes another 41px
+			className={`flex flex-col ${hasPlayersBar ? "h-[calc(100vh-89px-49px-41px)] lg:h-[calc(100vh-53px-41px)]" : "h-[calc(100vh-89px-49px)] lg:h-[calc(100vh-53px)]"} lg:max-w-[800px] lg:flex-1 lg:order-1 relative z-20 overflow-y-auto`}
 		>
 			<h2 id="timeline-heading" className="sr-only">Timeline</h2>
 			{bar}

@@ -34,7 +34,7 @@ export function PlayerStats({ names, stats, race }: PlayerStatsProps) {
 						<th scope="col" className="py-2 pl-5 pr-2 text-left font-normal">Player</th>
 						<th scope="col" className="px-2 py-2 text-right font-normal">{race ? "Points" : "Placed"}</th>
 						<th scope="col" className="px-2 py-2 text-right font-normal">Missed</th>
-						<th scope="col" className="px-2 py-2 text-right font-normal">Best streak</th>
+						<th scope="col" className="px-2 py-2 text-right font-normal">{race ? "Stolen" : "Best streak"}</th>
 						<th scope="col" className="py-2 pl-2 pr-5 text-right font-normal">Time per card</th>
 					</tr>
 				</thead>
@@ -52,7 +52,7 @@ export function PlayerStats({ names, stats, race }: PlayerStatsProps) {
 							</th>
 							<td className="px-2 text-right font-semibold tabular-nums">{race ? race.seats[index]?.score ?? 0 : player.placed}</td>
 							<td className="px-2 text-right font-semibold tabular-nums">{player.missed}</td>
-							<td className="px-2 text-right font-semibold tabular-nums">{player.bestStreak}</td>
+							<td className="px-2 text-right font-semibold tabular-nums">{race ? player.stolen ?? 0 : player.bestStreak}</td>
 							<td className="pl-2 pr-5 text-right font-semibold tabular-nums whitespace-nowrap">{formatSeconds(player.secondsPerCard)}</td>
 						</tr>
 						);

@@ -75,6 +75,8 @@ export interface SeatStats {
 	bestStreak: number;
 	/** Median time from drawing a card to placing it; null if they placed none */
 	secondsPerCard: number | null;
+	/** Competitive games: cards they placed right that somebody else had missed */
+	stolen?: number;
 }
 
 export interface GameState {

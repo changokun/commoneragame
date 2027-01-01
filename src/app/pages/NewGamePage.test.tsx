@@ -172,4 +172,23 @@ describe("NewGamePage players", () => {
 		fireEvent.click(screen.getByLabelText(/Together/));
 		expect(screen.getByRole("button", { name: "Get the invite link" })).toBeEnabled();
 	});
+
+	it("makes a competitive game on one device, unless the list is too long", async () => {
+		years = 30; // enough for 2
+		signIn();
+		await open();
+		fireEvent.click(screen.getByLabelText("Two or more players, taking turns on this device"));
+		fireEvent.click(screen.getByLabelText(/Against each other/));
+		await screen.findByText(/^Maximum 2 players/, {}, { timeout: 2000 });
+		fireEvent.change(screen.getByLabelText("Name of player 2"), { target: { value: "Sam" } });
+		fireEvent.click(screen.getByRole("button", { name: "Add a player" }));
+		fireEvent.change(screen.getByLabelText("Name of player 3"), { target: { value: "Jo" } });
+		await play("Play World");
+		expect(screen.getByRole("alert")).toHaveTextContent(/You have 3\.$/);
+		expect(created).toEqual([]);
+		fireEvent.click(screen.getByRole("button", { name: "Remove Jo" }));
+		await play("Play World");
+		await screen.findByText("Playing");
+		expect(created[0]).toMatchObject({ gameMode: "competitive", deviceMode: "single", seats: [{ isHost: true }, { name: "Sam" }] });
+	});
 });

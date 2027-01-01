@@ -25,7 +25,7 @@ interface PlayersSetupProps {
 	account: Account | null;
 	/** What stopped the game from starting, if it's about the players */
 	problem: SeatProblem | null;
-	/** Several devices: the choice between playing together and against each other */
+	/** Several players: the choice between playing together and against each other */
 	modeChoice?: ReactNode;
 }
 
@@ -124,9 +124,8 @@ export function PlayersSetup({ mode, onModeChange, guestName, onGuestNameChange,
 
 			{mode === "shared" && (
 				<div className="space-y-3">
-					<p className="text-sm text-muted-foreground">
-						You build one timeline together, and share the hearts. Turns go in this order.
-					</p>
+					{modeChoice}
+					<p className="text-sm text-muted-foreground">Turns go in this order.</p>
 					{/* A numbered list, because the order matters */}
 					<ol className="space-y-2">
 						{seats.map((seat, index) => {

@@ -227,9 +227,9 @@ export function NewGamePage({ editing }: NewGamePageProps) {
 	const playersMode: PlayersMode = formData.playerType !== "multiple" ? "alone"
 		: formData.deviceMode === "multiple" ? "devices" : "shared";
 
-	// Only friends on their own devices can play against each other. The choice
-	// itself stays in the form, for when they switch back.
-	const gameMode = playersMode === "devices" ? formData.gameMode : "collaborative";
+	// Nobody to play against? The choice itself stays in the form, for when they
+	// switch back.
+	const gameMode = playersMode !== "alone" ? formData.gameMode : "collaborative";
 	const isCompetitive = gameMode === "competitive";
 	const maxPlayers = isCompetitive && availableYears !== null ? maxRacers(availableYears, formData) : undefined;
 	const canStart = !isSubmitting && (availableEvents ?? 0) >= MIN_EVENTS_TO_PLAY && !(maxPlayers !== undefined && maxPlayers < 2);
@@ -427,6 +427,10 @@ export function NewGamePage({ editing }: NewGamePageProps) {
 		const isShared = playersMode === "shared";
 		const isOnDevices = playersMode === "devices";
 		let problem = isShared ? seatProblem(seats) : null;
+		// On their own devices, the waiting list keeps too many players out.
+		if (isShared && !problem && maxPlayers !== undefined && filledSeats(seats).length > maxPlayers) {
+			problem = { message: `${describeMaxRacers(maxPlayers)} You have ${filledSeats(seats).length}.` };
+		}
 		if (isOnDevices && !account && guestName.trim().length < 2) problem = { message: "Please type a name of at least 2 characters." };
 		setPlayersProblem(problem);
 		if (problem) return;

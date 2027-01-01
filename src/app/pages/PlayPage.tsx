@@ -14,6 +14,8 @@ import { ensureVerifiedAuth, getGuestName, playerFetch } from "../services/auth"
 import { PAGE_ID } from "../services/live";
 import { useLiveGame, type LiveGameUpdate } from "../hooks/useLiveGame";
 import { PlayersBar } from "../components/PlayersBar";
+import { HandoverScreen } from "../components/play/HandoverScreen";
+import { PlayerTabs } from "../components/play/PlayerTabs";
 import { CardStrip } from "../components/play/CardStrip";
 import { EmojiLayer } from "../components/play/EmojiLayer";
 import { MissedCards } from "../components/play/MissedCards";
@@ -287,6 +289,10 @@ function GameScreen({ gameId }: GameScreenProps) {
 	}, [account?._id])
 
 
+	// Competitive games on one shared device: the seat of whoever holds it. null =
+	// nobody has said so yet, when the page has just opened.
+	const [holder, setHolder] = useState<number | null>(null);
+
 	/**
 	 * Whenever gameState or userSession changes, update isSpectator and isUserTurn flags
 	 */
@@ -304,13 +310,16 @@ function GameScreen({ gameId }: GameScreenProps) {
 		// Remember the player's own unfinished game, so /play and "Resume" come
 		// back to it. Not one they only watch.
 		// Nor a competitive game they're out of: the others play on without them.
-		const isOut = Boolean(gameState.seats?.[seatIndexOf(gameState, userSession._id)]?.out);
+		// (On a shared device the others need it, so there it stays.)
+		const isOut = isMultiDevice(gameState) && Boolean(gameState.seats?.[seatIndexOf(gameState, userSession._id)]?.out);
 		if (isOut) forgetSavedGameId(gameState._id);
 		else if (isPlayer && gameState.state.state !== 'complete') saveGameId(gameState._id);
 
-		setIsUserTurn(isTurnOf(gameState, userSession._id));
+		// A competitive game on one device waits for the next player to take it.
+		const isPassing = isRace(gameState) && isHotSeat(gameState) && holder !== gameState.state.currentTurn;
+		setIsUserTurn(isTurnOf(gameState, userSession._id) && !isPassing);
 
-	}, [gameState, userSession]);
+	}, [gameState, userSession, holder]);
 
 
 	// ==========================================================================
@@ -319,7 +328,11 @@ function GameScreen({ gameId }: GameScreenProps) {
 	// Everybody has their own timeline (see ../game/race.ts). `myGame` is the game
 	// with this player's cards in it, and in any other game it's just the game.
 	const isCompetitive = Boolean(gameState && isRace(gameState));
-	const mySeatIndex = gameState ? seatIndexOf(gameState, userSession?._id) : -1;
+	// On one shared device, "I" am whoever holds it.
+	const isSharedRace = Boolean(gameState && isCompetitive && isHotSeat(gameState));
+	const mySeatIndex = !gameState ? -1
+		: isSharedRace ? (gameState.state.state === "complete" ? -1 : holder ?? gameState.state.currentTurn)
+		: seatIndexOf(gameState, userSession?._id);
 	// What this player chose to look at; null = their own on their turn, and
 	// otherwise along with the current player.
 	const [chosenView, setChosenView] = useState<SeatView | null>(null);
@@ -339,6 +352,16 @@ function GameScreen({ gameId }: GameScreenProps) {
 	useEffect(() => { setChosenView(null); }, [isUserTurn]);
 
 	const myGame = gameState && gameOfSeat(gameState, mySeatIndex);
+
+	// useEffect: the turn has passed on. Leave a moment to see how the last move
+	// went, and then ask to pass the device.
+	const [isHandover, setIsHandover] = useState(false);
+	const isPassing = isSharedRace && gameState?.state.state === "underway" && holder !== gameState.state.currentTurn;
+	useEffect(() => {
+		if (!isPassing) return setIsHandover(false);
+		const timer = setTimeout(() => setIsHandover(true), holder === null ? 0 : LINGER_MS);
+		return () => clearTimeout(timer);
+	}, [isPassing, holder]);
 
 	// This player has placed a card, and may now steal one or end their turn.
 	const isStealTime = Boolean(isCompetitive && isUserTurn && gameState?.state.canSteal && !drawnCard && gameState.state.state === "underway");
@@ -394,7 +417,7 @@ function GameScreen({ gameId }: GameScreenProps) {
 
 			// On several devices the API decides, so that everybody sees the same
 			// ending. It arrives with the game (see handleLiveGame).
-			if (isMultiDevice(prevGameState)) return prevGameState;
+			if (isMultiDevice(prevGameState) || isRace(prevGameState)) return prevGameState;
 
 			console.log('currentGameState.remainingEventCount', currentGameState.remainingEventCount)
 
@@ -600,7 +623,8 @@ function GameScreen({ gameId }: GameScreenProps) {
 		if (!move) {
 			// Somebody ended their turn without stealing, or was skipped.
 			const isNewTurn = turnBefore !== undefined && turnBefore !== game.state.currentTurn;
-			if (isNewTurn && game.state.state === "underway") announce(whoIsNext.trim());
+			// (On a shared device the handover screen says so.)
+			if (isNewTurn && isMultiDevice(game) && game.state.state === "underway") announce(whoIsNext.trim());
 			return;
 		}
 		if (from === PAGE_ID) return; // ours: shown and announced already
@@ -657,7 +681,7 @@ function GameScreen({ gameId }: GameScreenProps) {
 	// API's stats have to be fetched. They come with the game on several devices,
 	// and after a reload. The last move may still be on its way, so try until
 	// every card is counted, a few times at most.
-	const needsStats = Boolean(isGameOver && gameState && isHotSeat(gameState) && !gameState.seatStats);
+	const needsStats = Boolean(isGameOver && gameState && isHotSeat(gameState) && !isRace(gameState) && !gameState.seatStats);
 	useEffect(() => {
 		if (!needsStats || !gameState) return;
 		const { timelineCollaborative, mistakeCount = 0 } = gameState.state;
@@ -771,13 +795,20 @@ function GameScreen({ gameId }: GameScreenProps) {
 	if (isMulti && gameState.state.state === "lobby") return <Navigate to={`/join-game/${gameState.inviteHash}`} replace />;
 
 	const isShared = isHotSeat(gameState);
-	const view = shownView({ game: gameState, mine: mySeatIndex, chosen: chosenView, lingering: lingeringView, followed: live.view });
+	// The API decides what happens next, so its game replaces ours after each move.
+	const isServerLed = isMulti || isCompetitive;
+	const view = shownView({
+		game: gameState, mine: mySeatIndex,
+		// On a shared device there's nobody to follow: stay with who holds it.
+		chosen: chosenView ?? (isSharedRace && !isGameOver ? { seat: mySeatIndex, pane: "timeline" } : null),
+		lingering: lingeringView, followed: live.view,
+	});
 	// The header and the draw panel are about you. Somebody who only watches gets
 	// those of the player on the screen.
 	const panelGame = mySeatIndex >= 0 ? gameOfSeat(gameState, mySeatIndex) : gameOfSeat(gameState, view.seat);
 	const shownGame = gameOfSeat(gameState, view.seat);
 	const mySeat = gameState.seats?.[mySeatIndex];
-	const amOut = isCompetitive && Boolean(mySeat?.out);
+	const amOut = isCompetitive && !isShared && Boolean(mySeat?.out);
 	const again = isGameOver && isTeamGame(gameState) && !isSpectator ? {
 		label: nextGame && nextGame.startedBy !== userSession?._id ? `Join ${nextGame.name}’s new game` : "Play again with the same players",
 		onClick: handlePlayAgain,
@@ -848,9 +879,9 @@ function GameScreen({ gameId }: GameScreenProps) {
 			const response = await gameFetch('/draw');
 			// Not our game (any more): gameFetch opened the sign-in dialog.
 			// 409: on several devices, the host passed us over just now.
-			if (response.status === 403 || (isMulti && !response.ok)) {
+			if (response.status === 403 || (isServerLed && !response.ok)) {
 				setIsPaused(false);
-				if (isMulti) await reloadGame();
+				if (isServerLed) await reloadGame();
 				return;
 			}
 			let data = await response.json();
@@ -977,11 +1008,11 @@ function GameScreen({ gameId }: GameScreenProps) {
 				body: JSON.stringify({ eventId, success, a, b, aDisplay, bDisplay, earlierEventId, laterEventId, missGaps, missYears })
 			});
 			// Several devices: if it was refused, show what the others see.
-			if (isMulti && (!response.ok || !live.isConnected)) await reloadGame();
+			if (isServerLed && (!response.ok || !live.isConnected)) await reloadGame();
 			return response;
 		} catch (error) {
 			console.error("Failed to report move:", error);
-			if (isMulti) await reloadGame();
+			if (isServerLed) await reloadGame();
 			return null;
 		}
 	};
@@ -1017,7 +1048,9 @@ function GameScreen({ gameId }: GameScreenProps) {
 		if (isCompetitive) {
 			const newGame = withMySeat((seat) => ({ timeline: [...(seat.timeline ?? []), drawnCardId], score: (seat.score ?? 0) + 1 }));
 			showMyMove(newGame, setNewlyPlacedId, drawnCardId);
-			announce(describePoint(drawnCard, newGame.seats![mySeatIndex].score!, gameState.settings.targetScore));
+			const result = describePoint(drawnCard, newGame.seats![mySeatIndex].score!, gameState.settings.targetScore);
+			// On a shared device the next player reads it too (HandoverScreen).
+			announce(isShared ? describeTheirMove(turnName, result) : result);
 			await reportMove(drawnCardId, true);
 			return;
 		}
@@ -1133,7 +1166,9 @@ function GameScreen({ gameId }: GameScreenProps) {
 	const announceMiss = (after: GameState, andThen = "") => {
 		if (!drawnCard || !gameState) return;
 		const livesLostNow = countMistakes(after, null);
-		let spoken = describeIncorrectMove(drawnCard, livesLostNow, gameState.settings.strikeLimit);
+		// "your" would be the wrong player on the next one's handover screen.
+		let spoken = describeIncorrectMove(drawnCard, livesLostNow, gameState.settings.strikeLimit, isSharedRace ? "their" : "your");
+		if (isSharedRace) spoken = describeTheirMove(turnName, spoken);
 
 		// First mistake in this mode for this player (remembered in
 		// localStorage): explain the lost heart once, by the hearts.
@@ -1141,7 +1176,8 @@ function GameScreen({ gameId }: GameScreenProps) {
 		const livesLeft = Math.max(0, gameState.settings.strikeLimit - livesLostNow);
 		// markMistakeGuideSeen is true only the first time (and only asked
 		// while lives are left, so the last life's miss doesn't use it up).
-		if (livesLeft > 0 && markMistakeGuideSeen(mode)) {
+		// On a shared device the next player would get to read it.
+		if (!isSharedRace && livesLeft > 0 && markMistakeGuideSeen(mode)) {
 			const guide = mistakeGuideText(mode);
 			setMistakeGuide(guide);
 			spoken = `${spoken} ${guide}`;
@@ -1187,7 +1223,7 @@ function GameScreen({ gameId }: GameScreenProps) {
 			const response = await gameFetch(`/draw/${card._id}`, {
 				method: 'POST'
 			});
-			if (isMulti && (!response.ok || !live.isConnected)) await reloadGame();
+			if (isServerLed && (!response.ok || !live.isConnected)) await reloadGame();
 		} catch (error) {
 			console.error("Failed to redraw card:", error);
 		}
@@ -1204,6 +1240,7 @@ function GameScreen({ gameId }: GameScreenProps) {
 	const handleEndTurn = async () => {
 		if (isPaused) return;
 		setIsPaused(true);
+		if (isSharedRace) announce(""); // nothing new for the handover screen
 		const response = await gameFetch("/end-turn", { method: "POST" }).catch((error) => {
 			console.error("Failed to end the turn:", error);
 			return null;
@@ -1218,11 +1255,12 @@ function GameScreen({ gameId }: GameScreenProps) {
 	 */
 	const confirmSurrender = async () => {
 		if (!gameId || !userSession || isSpectator || isGameOver) return;
-		if (isMulti) {
+		if (isServerLed) {
 			// The API ends the game for everybody, or takes only this player out of a
 			// competitive one, and tells us with the others.
 			await gameFetch(`/player/${userSession._id}/surrender`, { method: "POST" })
 				.catch((error) => console.error("Failed to surrender:", error));
+			if (isSharedRace) announce(`${turnName} left the game.`);
 			if (!live.isConnected) await reloadGame();
 			return;
 		}
@@ -1243,7 +1281,7 @@ function GameScreen({ gameId }: GameScreenProps) {
 		guideClass,
 		drawnCard,
 		gameState,
-		waitingFor: isWatching ? turnName : undefined,
+		waitingFor: isWatching || isPassing ? turnName : undefined,
 	};
 
 	const stealProps = {
@@ -1273,6 +1311,7 @@ function GameScreen({ gameId }: GameScreenProps) {
 			onPaneChange={(pane) => showView({ seat: view.seat, pane })}
 			heartLimit={gameState.settings.strikeLimit}
 			onBack={mySeatIndex >= 0 && !isMyView ? () => showView({ seat: mySeatIndex, pane: "timeline" }) : undefined}
+			backTo={isShared ? gameState.seats[mySeatIndex]?.name : undefined}
 			follow={isWatching && !isFollowing ? { name: turnName, onClick: () => showView(null) } : undefined}
 		/>
 	);
@@ -1319,8 +1358,9 @@ function GameScreen({ gameId }: GameScreenProps) {
 				onToggleAll={handleToggleAll}
 				// On several devices, only the host can give up for everybody.
 				// In a competitive game it's only about yourself.
-				maySurrender={isCompetitive ? mySeatIndex >= 0 && !amOut : !isMulti || isHost(gameState, userSession?._id)}
+				maySurrender={isCompetitive ? mySeatIndex >= 0 && !amOut && (!isShared || isUserTurn) : !isMulti || isHost(gameState, userSession?._id)}
 				isOnlyMe={isCompetitive}
+				quitter={isSharedRace ? turnName : undefined}
 				onSurrender={confirmSurrender}
 			/>
 
@@ -1337,9 +1377,17 @@ function GameScreen({ gameId }: GameScreenProps) {
 				/>
 			)}
 
+			{isSharedRace && (
+				// Everybody's points, in turn order. Nobody is "You" here, and nobody
+				// can be offline: that's what the two empty props say.
+				<section aria-label="Players" className="h-[41px] flex-shrink-0 flex items-center overflow-x-auto border-b border-border px-4 text-xs">
+					<PlayerTabs game={gameState} playerId={undefined} online={null} shownSeat={view.seat} onShowSeat={(seat) => showView({ seat, pane: "timeline" })} />
+				</section>
+			)}
+
 			{/* Mobile: Draw + Incorrect Stack Row - shown below header on small screens */}
 			{/* Not when it's time to steal: StealBar has the buttons for that. */}
-			{(isUserTurn || isGameOver || isMulti) && !isStealTime && (
+			{(isUserTurn || isGameOver || isServerLed) && !isStealTime && (
 				<section aria-labelledby="hand-heading-mobile" className={`lg:hidden flex-shrink-0 border-b border-border ${isPaused && !isGameOver ? "opacity-50 pointer-events-none" : ""}`}>
 					<h2 id="hand-heading-mobile" className="sr-only">Draw pile and missed cards</h2>
 					<DrawPanelHorizontal {...drawPanelProps} />
@@ -1355,7 +1403,7 @@ function GameScreen({ gameId }: GameScreenProps) {
 					{/* Mobile Waiting: Stacked section */}
 					{/* h-[calc(100vh-120px)] */}
 					{/* Once the game is over, spectators see the missed cards and their years too. */}
-					{(isUserTurn || isGameOver || isMulti) && (
+					{(isUserTurn || isGameOver || isServerLed) && (
 						<section aria-labelledby="hand-heading" className={`hidden lg:block lg:max-w-[400px] lg:flex-shrink-0 lg:order-2 border-l border-border p-4 overflow-y-auto ${isPaused && !isGameOver ? "opacity-50 pointer-events-none" : ""}`}>
 							<h2 id="hand-heading" className="sr-only">Draw pile and missed cards</h2>
 							{isStealTime
@@ -1411,7 +1459,7 @@ function GameScreen({ gameId }: GameScreenProps) {
 
 					{/* Looking around with a card in hand */}
 					{isCompetitive && isUserTurn && drawnCard && !showsCard && (
-						<CardStrip card={drawnCard} onBack={() => showView(null)} />
+						<CardStrip card={drawnCard} onBack={() => showView(null)} owner={isShared ? turnName : undefined} />
 					)}
 
 					{isStealTime && (
@@ -1437,9 +1485,23 @@ function GameScreen({ gameId }: GameScreenProps) {
 					)}
 				</div> {/* end 1200px container */}
 			</div> {/* end main game area */}
+			{isPassing && isHandover && (
+				<HandoverScreen
+					name={turnName}
+					// What was announced last is how the move went.
+					lastMove={holder === null ? undefined : announcement.text}
+					onReady={() => {
+						setNewlyPlacedId(null);
+						setNewlyIncorrectId(null);
+						setChosenView(null);
+						setHolder(gameState.state.currentTurn);
+					}}
+				/>
+			)}
 			{isGameOver && showEndScreen && (
 				<GameEndScreen
-					isVictory={result ? result.isMine : isVictory}
+					// On a shared device the winner is there, so that's worth a celebration.
+					isVictory={result ? result.isMine || isShared : isVictory}
 					race={result && { title: result.title, seats: gameState.seats ?? [], mine: mySeatIndex }}
 					seatNames={gameState.seats?.map((seat) => seat.name)}
 					seatStats={gameState.seatStats}

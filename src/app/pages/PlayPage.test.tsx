@@ -199,6 +199,54 @@ describe("PlayPage", () => {
 	});
 });
 
+describe("a competitive game on one shared device", () => {
+	/** Ada and Sam, neither with an account; the signed-in p1 owns the device. */
+	const race = (state: object = {}, seats: object[] = [{}, {}], updatedAt = "2027-01-01T00:00:00Z") => ({
+		...game, gameMode: "competitive", updatedAt,
+		seats: [{ name: "Ada", timeline: ["e1"] }, { name: "Sam", timeline: ["e2"] }].map((seat, index) => ({ player: null, missed: [], mistakes: 0, heartsLost: 0, score: 0, ...seat, ...seats[index] })),
+		state: { ...game.state, timelineCollaborative: [], ...state },
+	});
+	let current: ReturnType<typeof race>;
+
+	beforeEach(() => {
+		current = race();
+		const answer = globalThis.fetch;
+		vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+			if (url.endsWith("/games/g1")) return new Response(JSON.stringify(current));
+			if (url.endsWith("/surrender")) {
+				current = race({ currentTurn: 1 }, [{ out: "left" }, {}], "2027-01-01T00:01:00Z");
+				return new Response(null, { status: 204 });
+			}
+			return answer(url, init);
+		}));
+		signIn();
+	});
+
+	it("asks to pass the device, and starts the next player on their own timeline", async () => {
+		await open();
+		fireEvent.click(await screen.findByRole("button", { name: "I’m Ada, show my timeline" }));
+		expect(await screen.findByText("Event 1")).toBeInTheDocument();
+		// Names, in turn order: there's no "You" on a shared device.
+		expect(screen.getAllByRole("button", { name: /points/ }).map((tab) => tab.getAttribute("aria-label"))).toEqual(["Ada, 0 points, whose turn it is", "Sam, 0 points"]);
+
+		fireEvent.click(screen.getByRole("button", { name: "Surrender" }));
+		expect(screen.getByRole("alertdialog", { name: /^Ada, are you sure/ })).toBeInTheDocument();
+		fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Surrender" }));
+		// A moment later, for the last player to see how it went
+		const handover = await screen.findByRole("dialog", { name: "Pass to Sam" }, { timeout: 4000 });
+		expect(handover).toHaveAccessibleDescription("Ada left the game.");
+		fireEvent.click(within(handover).getByRole("button", { name: /^I’m Sam/ }));
+		expect(await screen.findByText("Event 2")).toBeInTheDocument();
+		expect(screen.queryByText("Event 1")).not.toBeInTheDocument();
+	});
+
+	it("celebrates the winner by name", async () => {
+		current = race({ state: "complete", winners: [1] }, [{ place: 2 }, { place: 1, score: 10 }]);
+		await open();
+		expect((await screen.findByRole("dialog", { name: "Sam wins" })).className).toContain("victory");
+	});
+});
+
 describe("PlayPage on several devices", () => {
 	const seats = [{ name: "Ada", player: "p1" }, { name: "Sam", player: "s", isGuest: true }];
 	/** The game with Sam's turn, then as the API sends it after each change. */
