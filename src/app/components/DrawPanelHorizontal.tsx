@@ -17,7 +17,7 @@
  */
 
 import { Button } from "./ui/button";
-import { EventCard } from "./EventCard";
+import { MissedCards } from "./play/MissedCards";
 import { Event, GameState } from "../types";
 
 interface DrawPanelHorizontalProps {
@@ -78,22 +78,17 @@ export function DrawPanelHorizontal({
       {drawStackEmpty && !isGameOver && incorrectCards.length > 0 && (
         <span className="self-center text-sm font-semibold whitespace-nowrap">Place these to win:</span>
       )}
-      {incorrectCards.map((card) => (
-				<EventCard
-					key={card._id}
-					variant="incorrect"
-					event={card}
-					strikeCount={card.strikes?.length}
-					onClick={isGameOver || waitingFor ? undefined : () => onRedraw(card)}
-					isNewlyPlaced={newlyIncorrectId === card._id}
-					allExpanded={allExpanded}
-					onExpandChange={onExpandChange}
-					className="w-64"
-					gameState={gameState}
-					guideClass={guideClass}
-					isGameOver={isGameOver}
-				/>
-      ))}
+      <MissedCards
+        cards={incorrectCards}
+        onPick={isGameOver || waitingFor ? undefined : onRedraw}
+        newlyIncorrectId={newlyIncorrectId}
+        allExpanded={allExpanded}
+        onExpandChange={onExpandChange}
+        gameState={gameState}
+        guideClass={guideClass}
+        isGameOver={isGameOver}
+        cardClassName="w-64"
+      />
     </div>
   );
 }
