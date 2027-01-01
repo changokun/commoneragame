@@ -70,6 +70,9 @@ export const playAgain = (gameId: string) => send<GameState & { you?: Seated }>(
 export const gameAddress = (game: GameState) =>
 	(game.state.state === "lobby" ? `/join-game/${game.inviteHash}` : `/play/${game._id}`);
 
+/** Host only, before the start: new settings, in the shape POST /games takes them. */
+export const changeSettings = (gameId: string, settings: object) => send<GameState>("PATCH", `/games/${gameId}/setup`, settings);
+
 /** Host only. */
 export const startGame = (gameId: string) => send<GameState>("POST", `/games/${gameId}/start`);
 

@@ -13,6 +13,7 @@ const sam = { name: "Sam", player: "s", isGuest: true };
 const make = (seats: { name: string; player: string }[], state = "lobby", updatedAt = "2027-01-01T00:00:00Z") => ({
 	_id: "g1", gameMode: "collaborative", deviceMode: "multiple", inviteHash: 123456789, updatedAt, seats,
 	players: seats.map((seat) => ({ _id: seat.player, username: seat.name })),
+	stack: { from: "-4000", to: "2027", fromText: "4000 BCE", toText: "2027 CE", difficultyMin: 2, difficultyMax: 3, tags: ["t1"], tagNames: ["Science"] },
 	settings: { targetScore: 10, strikeLimit: 3 }, state: { state, currentTurn: 0 },
 });
 
@@ -41,10 +42,12 @@ function Address() {
 async function open(address = "/join-game/123456789") {
 	vi.resetModules();
 	const { JoinGamePage } = await import("./JoinGamePage");
+	const { GameSettingsPage } = await import("./GameSettingsPage");
 	render(
 		<MemoryRouter initialEntries={[address]}>
 			<Routes>
 				<Route path="/join-game/:code?" element={<JoinGamePage />} />
+				<Route path="/join-game/:code/settings" element={<GameSettingsPage />} />
 				<Route path="*" element={<Address />} />
 			</Routes>
 		</MemoryRouter>,
@@ -109,6 +112,42 @@ describe("JoinGamePage", () => {
 		expect(start).toBeEnabled();
 		fireEvent.click(screen.getByRole("button", { name: "Remove Sam" }));
 		await waitFor(() => expect(screen.queryByText("Sam")).not.toBeInTheDocument());
+	});
+
+	it("shows everybody the settings, and follows a change", async () => {
+		await open();
+		expect(await screen.findByText("4000 BCE to 2027 CE")).toBeInTheDocument();
+		expect(screen.getByText("Science")).toBeInTheDocument();
+		expect(screen.queryByRole("link", { name: "Change settings" })).not.toBeInTheDocument(); // not the host
+		act(() => FakeWebSocket.all.at(-1)!.receive({ type: "game", game: { ...make([host], "lobby", "2027-01-01T00:01:00Z"), settings: { targetScore: 20, strikeLimit: 3 } } }));
+		expect(screen.getByText("20 events in the timeline")).toBeInTheDocument();
+	});
+
+	it("lets the host change the settings, starting from the game's own", async () => {
+		beGuest("a", "Ada");
+		routes["GET /presets"] = [200, [{ name: "World", beginningFrom: "", upThrough: "", filterTags: [], isDefault: true }]];
+		routes["GET /tags"] = [200, []];
+		routes["POST /stack"] = [200, { count: 300 }];
+		routes["PATCH /games/g1/setup"] = [200, make([host])];
+		await open();
+		fireEvent.click(await screen.findByRole("link", { name: "Change settings" }));
+		expect(await screen.findByRole("heading", { name: "Change the game settings" })).toBeInTheDocument();
+		await screen.findByText("Custom game"); // the default preset doesn't replace the game's settings
+		expect(screen.getByLabelText("Beginning from")).toHaveValue("4000");
+		expect(screen.queryByText("Who’s playing?")).not.toBeInTheDocument();
+		fireEvent.click(screen.getByLabelText(/Can be fixed/));
+		const save = screen.getByRole("button", { name: "Save settings" });
+		await waitFor(() => expect(save).toBeEnabled(), { timeout: 2000 });
+		fireEvent.click(save);
+		expect(await screen.findByRole("heading", { name: "Waiting for players" })).toBeInTheDocument();
+		const sent = JSON.parse(calls.find((call) => call.startsWith("PATCH"))!.replace("PATCH /games/g1/setup ", ""));
+		expect(sent).toMatchObject({ beginningFrom: "4000 BCE", upThrough: "2027 CE", filterTags: ["t1"], mistakeMode: "fixable", strikeLimit: 3, targetScore: 10, difficultyMin: 2, difficultyMax: 3 });
+		expect(sent).not.toHaveProperty("preset");
+	});
+
+	it("sends a friend who opens the settings to the waiting list", async () => {
+		await open("/join-game/123456789/settings");
+		expect(await screen.findByRole("heading", { name: "Join Ada’s game" })).toBeInTheDocument();
 	});
 
 	it("offers latecomers to watch", async () => {

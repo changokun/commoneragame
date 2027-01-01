@@ -2,6 +2,7 @@ import { createBrowserRouter } from "react-router";
 import { RootLayout } from "./components/RootLayout";
 import { PUBLIC_ROUTES } from "./publicRoutes";
 import { AdminLayout } from "./components/AdminLayout";
+import { GameSettingsPage } from "./pages/GameSettingsPage";
 import { JoinGamePage } from "./pages/JoinGamePage";
 import { AdminPage } from "./pages/admin/AdminPage";
 import { AdminLoginPage } from "./pages/admin/AdminLoginPage";
@@ -28,6 +29,7 @@ export const router = createBrowserRouter([
 			// Home, about, education...: the pages search engines may list
 			...PUBLIC_ROUTES,
 			{ path: "join-game/:code?", Component: JoinGamePage },
+			{ path: "join-game/:code/settings", Component: GameSettingsPage },
 			{ path: "play/:gameId?", Component: PlayPage },
 			{ path: "sign-in", Component: SignInPage },
 			{ path: "account", Component: AccountPage },

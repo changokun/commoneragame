@@ -98,6 +98,15 @@ export interface GameState {
     limbo?: object;        // entire event object that has been drawn but not yet guessed at.
   };
   players: Player[];       // Array of Player objects in this game
+	preset?: string; // The ready-made setup it was made with, if nothing was changed
+	// What the cards are drawn from. from/to are years, negative for BCE;
+	// fromText/toText are the same as the player typed them ("13.8 billion years
+	// ago"). tagNames goes with tags (ids), in the same order.
+	stack?: {
+		from?: string; to?: string; fromText?: string; toText?: string;
+		difficultyMin?: number; difficultyMax?: number;
+		tags?: string[]; tagNames?: string[];
+	};
 	// Games for several players: who is playing, in turn order. `player` is the
 	// account's or guest's id, or null for a name used once on a shared device.
 	// See src/app/game/turns.ts.
