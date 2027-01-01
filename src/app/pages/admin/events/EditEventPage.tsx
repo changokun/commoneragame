@@ -7,14 +7,15 @@ import { Card } from "../../../components/ui/card";
 import { Button } from "../../../components/ui/button";
 import { ArrowLeft, ArrowRight, Check, Loader2, X, Calendar, Heart, Flag, MessageSquare } from "lucide-react";
 import { Event, Feedback } from "../../../types";
-import { TagPicker, DatePicker, TimePicker } from 'rsuite';
+import { TagPicker, TimePicker } from 'rsuite';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../../components/ui/select";
 import { adminFetch, setContributorBlocked } from "../../../services/adminAuth";
 import { DIFFICULTY_LABELS, STATUS_LABELS } from "../../../constants";
 import { DuplicateNotice } from "./DuplicateNotice";
+import { DATE_FIELD_ID, EventDateField } from "./EventDateField";
 import { SourcesEditor } from "./SourcesEditor";
 import { finishRollingEdit, readRollingEdit, recordRollingResult, rollingEditPath, type RollingResult } from "./rollingEdit";
-import { wallClockToPickerDate, pickerDateToWallClock, formatEventDateLabel } from "../../../eventDates";
+import { wallClockToPickerDate, pickerDateToWallClock, formatEventDateLabel, type StoredDate } from "../../../eventDates";
 
 
 interface TagOption {
@@ -64,8 +65,7 @@ interface EventEditorProps {
  * - description
  * - tags
  * - date precision
- * - date (CE)
- * - dateBCE
+ * - date, CE or BCE (EventDateField)
  * - sources (SourcesEditor)
  * An event flagged as a duplicate can also be deleted (DuplicateNotice).
  * 
@@ -98,6 +98,9 @@ function EventEditor({ id }: EventEditorProps) {
 	// Publish straight after typing starts two saves; both must work before
 	// the page moves on. A ref, as changing it needs no re-render.
 	const pendingSaves = useRef(new Set<Promise<boolean>>());
+	// False while the date field holds text that can't be saved. A ref, as only
+	// moveOn() reads it and the field shows the problem itself.
+	const isDateValid = useRef(true);
 	
 	// Event data state
 	const [event, setEvent] = useState<Event | null>(null);
@@ -115,7 +118,6 @@ function EventEditor({ id }: EventEditorProps) {
 		tags: 'idle' | 'saving' | 'success' | 'error';
 		datePrecision: 'idle' | 'saving' | 'success' | 'error';
 		date: 'idle' | 'saving' | 'success' | 'error';
-		dateBCE: 'idle' | 'saving' | 'success' | 'error';
 		difficulty: 'idle' | 'saving' | 'success' | 'error';
 		status: 'idle' | 'saving' | 'success' | 'error';
 		sources: 'idle' | 'saving' | 'success' | 'error';
@@ -125,7 +127,6 @@ function EventEditor({ id }: EventEditorProps) {
 		tags: 'idle',
 		datePrecision: 'idle',
 		date: 'idle',
-		dateBCE: 'idle',
 		difficulty: 'idle',
 		status: 'idle',
 		sources: 'idle',
@@ -139,9 +140,9 @@ function EventEditor({ id }: EventEditorProps) {
 		datePrecision: string;
 		// The API's wall-clock ISO string, kept as a string on purpose:
 		// turning it into a Date would shift it by the browser's timezone.
-		// It is converted only at the picker (see ../../../eventDates.ts).
+		// It is converted only at the time picker (see ../../../eventDates.ts).
 		date: string | null;
-		dateBCE: number;
+		dateBCE: number | null; // null for CE events
 		difficulty: number;
 		status: string;
 		sources: string[];
@@ -151,7 +152,7 @@ function EventEditor({ id }: EventEditorProps) {
 		tags: [],
 		datePrecision: 'year',
 		date: null,
-		dateBCE: 0,
+		dateBCE: null,
 		difficulty: 3,
 		status: '',
 		sources: []
@@ -160,7 +161,7 @@ function EventEditor({ id }: EventEditorProps) {
 	// State for rsuite TagPicker
 	const [tagOptions, setTagOptions] = useState<TagOption[]>([]);
 
-	// Load rsuite CSS dynamically for the date and tag pickers. The no-reset
+	// Load rsuite CSS dynamically for the time and tag pickers. The no-reset
 	// version: the other one restyles every button on the site (no borders,
 	// square corners), which beats Tailwind's classes.
 	useEffect(() => {
@@ -202,7 +203,7 @@ function EventEditor({ id }: EventEditorProps) {
 					tags: normalizedTags,
 					datePrecision: data.event.datePrecision || 'year',
 					date: data.event.date || null,
-					dateBCE: data.event.dateBCE || 0,
+					dateBCE: data.event.dateBCE || null,
 					difficulty: data.event.difficulty || 3,
 					status: data.event.status || '',
 					sources: data.event.sources ?? [],
@@ -233,15 +234,17 @@ function EventEditor({ id }: EventEditorProps) {
 	 * Only updates if the value has changed from the original
 	 * @returns true if it's saved (or there was nothing to save)
 	 */
-	const saveField = (...args: Parameters<typeof patchField>): Promise<boolean> => {
-		const save = patchField(...args);
+	const saveField = (...args: Parameters<typeof patchField>): Promise<boolean> => trackSave(patchField(...args));
+
+	/** Remember a save until it's done, so moveOn() can wait for it. */
+	const trackSave = (save: Promise<boolean>): Promise<boolean> => {
 		pendingSaves.current.add(save);
 		save.finally(() => pendingSaves.current.delete(save));
 		return save;
 	};
 
 	/** The request behind saveField, which also keeps track of it. */
-	const patchField = async (field: 'title' | 'description' | 'tags' | 'datePrecision' | 'date' | 'dateBCE' | 'difficulty' | 'status' | 'sources', value: string | string[] | number | Date): Promise<boolean> => {
+	const patchField = async (field: 'title' | 'description' | 'tags' | 'datePrecision' | 'date' | 'difficulty' | 'status' | 'sources', value: string | string[] | number | Date): Promise<boolean> => {
 		// Check if value actually changed (use JSON.stringify for array comparison)
 		const originalValue = originalValues[field];
 		const stringifiedValue = JSON.stringify(value);
@@ -250,20 +253,26 @@ function EventEditor({ id }: EventEditorProps) {
 		if (stringifiedValue === stringifiedOriginal) {
 			return true;
 		}
-		
+
+		return sendPatch(field, { [field]: value });
+	};
+
+	/**
+	 * Send changes to the API in one request, so they're saved together or not
+	 * at all, and keep them on this page once saved.
+	 * @param field - whose save status to show
+	 * @param changes - the event's fields with their new values
+	 */
+	const sendPatch = async (field: keyof typeof saveStatus, changes: Record<string, unknown>): Promise<boolean> => {
 		setSaveStatus(prev => ({ ...prev, [field]: 'saving' }));
 		
 		try {
-			const payload: Record<string, any> = {
-				[field]: value
-			};
-			
 			const response = await adminFetch(`/events/${id}`, {
 				method: 'PATCH',
 				headers: {
 					'Content-Type': 'application/json',
 				},
-				body: JSON.stringify(payload),
+				body: JSON.stringify(changes),
 			});
 			
 			if (!response.ok) {
@@ -271,8 +280,8 @@ function EventEditor({ id }: EventEditorProps) {
 			}
 			
 			// Update original values and event state on success
-			setOriginalValues(prev => ({ ...prev, [field]: value }));
-			setEvent(prev => ({ ...prev!, [field]: value }));
+			setOriginalValues(prev => ({ ...prev, ...changes }));
+			setEvent(prev => ({ ...prev!, ...changes }));
 			setSaveStatus(prev => ({ ...prev, [field]: 'success' }));
 			
 			// Clear success status after 8 seconds
@@ -346,6 +355,11 @@ function EventEditor({ id }: EventEditorProps) {
 		leave: () => void = () => openRolling(rollingIndex + 1),
 	) => {
 		if (isMovingRef.current) return;
+		// A date that can't be saved would be lost, so go back to it instead.
+		if (!isDateValid.current) {
+			document.getElementById(DATE_FIELD_ID)?.focus();
+			return;
+		}
 		isMovingRef.current = true;
 		setIsMoving(true);
 		const earlierSaves = [...pendingSaves.current];
@@ -400,41 +414,21 @@ function EventEditor({ id }: EventEditorProps) {
 	};
 
 	/**
-	 * Handle date picker change - called when user selects a date or time.
-	 * The picker returns a Date in the browser's timezone; convert it back to
-	 * the API's wall-clock string so the numbers the admin picked are the
-	 * numbers stored, wherever the admin is.
+	 * Save what was typed in the date field. The parts go in one request: a
+	 * change from CE to BCE must never be half saved.
 	 */
-	const handleDateChange = (newDate: Date | null) => {
-		if (newDate) {
-			saveField('date', pickerDateToWallClock(newDate));
-		}
+	const handleDateSave = (date: StoredDate) => {
+		trackSave(sendPatch('date', { ...date }));
 	};
 
 	/**
-	 * Handle BCE date input change
-	 * Accepts positive or negative numbers, but always stores as negative (abs(x) * -1)
+	 * Handle a new time of day. The picker returns a Date in the browser's
+	 * timezone; convert it back to the API's wall-clock string so the numbers
+	 * the admin picked are the numbers stored, wherever the admin is.
 	 */
-	const handleDateBCEChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-		const rawValue = e.target.value;
-		// Only allow digits and optional leading minus sign
-		const sanitized = rawValue.replace(/[^\d-]/g, '');
-		// Ensure it's a valid number or empty
-		const finalValue = sanitized === '-' ? '' : sanitized;
-		
-		// Always store as negative: abs(x) * -1
-		// User can type positive or negative, but we store as negative internally
-		const numericValue = finalValue === '' ? 0 : Math.abs(parseInt(finalValue, 10)) * -1;
-		
-		// Update local state immediately for responsiveness
-		setEvent(prev => prev ? { ...prev, dateBCE: numericValue } : null);
-		
-		// Save to API on blur (handled by handleDateBCEBlur)
-	};
-
-	const handleDateBCEBlur = () => {
-		if (event) {
-			saveField('dateBCE', event.dateBCE);
+	const handleTimeChange = (newDate: Date | null) => {
+		if (newDate) {
+			saveField('date', pickerDateToWallClock(newDate));
 		}
 	};
 
@@ -782,65 +776,33 @@ function EventEditor({ id }: EventEditorProps) {
 			{/* Form Card */}
 			<Card className="p-6 space-y-4">
 
-				{/* Date fields - BCE input and CE date picker side by side */}
-				<div className="space-y-2">
-					<Label>Date</Label>
-					<div className="flex items-center gap-4">
-						{/* BCE Date Input - left side, digits only (negative numbers) */}
-						{/* Shown for events that are BCE (as saved), so the input stays on screen
-						    while its value is cleared and retyped. `? :` instead of `&&`,
-						    because `0 && ...` renders a literal "0" in React. */}
-						{originalValues.dateBCE ? (
-
-							<div className="flex-1">
-							<Label className="text-sm font-normal text-muted-foreground">BCE (integer)</Label>
-							<Input
-								type="text"
-								value={event.dateBCE && event.dateBCE !== 0 ? String(event.dateBCE) : ''}
-								onChange={handleDateBCEChange}
-								onBlur={handleDateBCEBlur}
-								placeholder="Year BCE"
-								className="mt-1"
-								/>
-							</div>
-						) : null}
-						
-						{/* CE Date Picker - right side, calendar picker */}
-						<div className="flex-1">
-						<Label className="text-sm font-normal text-muted-foreground">
-							{/* formatEventDateLabel prints the stored wall-clock parts in UTC, so the
-							    label never shifts with the admin's timezone. BCE events show their
-							    dateBCE year instead of the meaningless year inside `date`. */}
-							{event.date ? formatEventDateLabel(event.date, event.datePrecision, event.dateBCE) : 'CE'}
-						</Label>
-							{['hour', 'minute', 'exact'].includes(event.datePrecision) ? (
-								<div className="flex gap-2">
-									<DatePicker
-										value={event.date ? wallClockToPickerDate(event.date) : null}
-										onChange={handleDateChange}
-										format="yyyy-MM-dd"
-										className="mt-1"
-									/>
-									<TimePicker
-										value={event.date ? wallClockToPickerDate(event.date) : null}
-										onChange={handleDateChange}
-										format="HH:mm"
-										className="mt-1"
-									/>
-								</div>
-							) : (
-								<DatePicker
-									value={event.date ? wallClockToPickerDate(event.date) : null}
-									onChange={handleDateChange}
-									format="yyyy-MM-dd"
-									className="mt-1 w-full"
-									placeholder="Select CE date"
-								/>
-							)}
+				{/* The date, and the time of day for events known that precisely */}
+				<div className="flex items-start gap-4">
+					<EventDateField
+						stored={{ date: originalValues.date, dateBCE: originalValues.dateBCE, datePrecision: originalValues.datePrecision }}
+						onSave={handleDateSave}
+						onValidChange={(isValid) => { isDateValid.current = isValid; }}
+					/>
+					{['hour', 'minute', 'exact'].includes(event.datePrecision) && (
+						<div className="space-y-2">
+							<Label>Time</Label>
+							{/* Without a date the picker would save today's, so it waits for one */}
+							<TimePicker
+								value={event.date ? wallClockToPickerDate(event.date) : null}
+								onChange={handleTimeChange}
+								disabled={!event.date}
+								format="HH:mm"
+							/>
 						</div>
-					</div>
+					)}
 				</div>
-
+				{/* The date in words, as far as the precision goes. The year of a BCE
+				    event comes from dateBCE, never from `date`. */}
+				{event.date && (
+					<p className="text-sm text-muted-foreground">
+						With this precision: {formatEventDateLabel(event.date, event.datePrecision, event.dateBCE)}
+					</p>
+				)}
 
 				{/* Title Field */}
 				<div className="space-y-2">

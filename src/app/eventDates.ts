@@ -1,5 +1,6 @@
 /**
- * Helpers for an event's `date` field in the admin editor.
+ * Helpers for an event's date in the admin editor: the time picker, labels,
+ * and the date's text field (at the end of this file).
  *
  * THE PROBLEM THESE SOLVE:
  * `date` is a wall-clock value with no timezone ("15 March, 00:00, wherever
@@ -64,7 +65,7 @@ export function pickerDateToWallClock(local: Date): string {
  * @param datePrecision - The event's precision
  * @param dateBCE - The event's BCE year, if it has one (e.g. -44)
  */
-export function formatEventDateLabel(iso: string, datePrecision: string, dateBCE?: number): string {
+export function formatEventDateLabel(iso: string, datePrecision: string, dateBCE?: number | null): string {
 	const date = new Date(iso);
 	if (Number.isNaN(date.getTime())) {
 		return iso; // unparseable: show it raw rather than "Invalid Date"
@@ -90,4 +91,117 @@ export function formatEventDateLabel(iso: string, datePrecision: string, dateBCE
 		default: // year, decade, century, millennium, million-years
 			return year;
 	}
+}
+
+// ============================================================================
+// THE EVENT EDITOR'S DATE FIELD
+// Plain text: YYYY, YYYY-MM or YYYY-MM-DD. A minus in front means BCE, as in
+// the API's dateBCE: "-44" is 44 BCE, "-44-03-15" is 15 March 44 BCE.
+// ============================================================================
+
+/** The parts of an event that make up its date, as the API stores them. */
+export interface StoredDate {
+	/** Wall-clock ISO string. For BCE events only its month, day and time count. */
+	date: string | null;
+	/** Negative year for BCE events, null for CE events */
+	dateBCE: number | null;
+	datePrecision: string;
+}
+
+/** What parseDateText() returns: the parts that were typed, or what's wrong. */
+export type ParsedDateText = { year: number; month?: number; day?: number } | { error: string };
+
+// The year inside a BCE event's `date` means nothing. The API uses 2000 too: a
+// leap year, so 29 February fits.
+const BCE_PLACEHOLDER_YEAR = 2000;
+
+const DAY_PRECISIONS = ['exact', 'minute', 'hour', 'day'];
+
+/** 1 -> "01"; years get four digits */
+const pad = (value: number, length = 2) => String(value).padStart(length, '0');
+
+/**
+ * The text to show in the date field for a stored date.
+ *
+ * The API always stores a month and day for CE events, and 1 January stands
+ * for "only the year is known". So 1 January is shown as just the year,
+ * unless datePrecision says the day (or month) is known. Any other month or
+ * day is always shown, even with a precision like "century": hiding it would
+ * hide what's really stored.
+ */
+export function storedDateToText({ date, dateBCE, datePrecision }: StoredDate): string {
+	const stored = date ? new Date(date) : null;
+	const isUsable = stored !== null && !Number.isNaN(stored.getTime());
+	if (!dateBCE && !isUsable) return '';
+
+	const year = dateBCE ? String(dateBCE) : pad(stored!.getUTCFullYear(), 4);
+	if (!isUsable) return year; // a BCE event with only a year
+
+	const month = stored.getUTCMonth() + 1;
+	const day = stored.getUTCDate();
+	if (day !== 1 || DAY_PRECISIONS.includes(datePrecision)) return `${year}-${pad(month)}-${pad(day)}`;
+	if (month !== 1 || datePrecision === 'month') return `${year}-${pad(month)}`;
+	return year;
+}
+
+/**
+ * Read what was typed in the date field.
+ *
+ * CE years need all four digits (0476), so a year with a digit missing is
+ * caught instead of saved. BCE years can have any length, because some events
+ * are millions of years old.
+ */
+export function parseDateText(text: string): ParsedDateText {
+	const match = /^(?:(\d{4})|-(\d{1,11}))(?:-(\d{2})(?:-(\d{2}))?)?$/.exec(text.trim());
+	if (!match) {
+		return { error: 'Use YYYY, YYYY-MM or YYYY-MM-DD, with a minus in front for BCE (-44-03-15).' };
+	}
+	const [, ceYear, bceYear, monthText, dayText] = match;
+	const year = ceYear ? Number(ceYear) : -Number(bceYear);
+	if (year === 0) return { error: 'There is no year 0: 1 BCE is followed by 1 CE.' };
+	if (year > new Date().getUTCFullYear()) return { error: `The year ${year} is in the future.` };
+	if (monthText === undefined) return { year };
+
+	const month = Number(monthText);
+	if (month < 1 || month > 12) return { error: `There is no month ${monthText}.` };
+	if (dayText === undefined) return { year, month };
+
+	const day = Number(dayText);
+	// Day 0 of the next month is the last day of this one. setUTCFullYear,
+	// because Date.UTC() would read the years 0-99 as 1900-1999.
+	const lastDay = new Date(0);
+	lastDay.setUTCFullYear(year < 0 ? BCE_PLACEHOLDER_YEAR : year, month, 0);
+	if (day < 1 || day > lastDay.getUTCDate()) return { error: `There is no day ${dayText} in that month.` };
+	return { year, month, day };
+}
+
+/**
+ * Turn typed parts into what the API stores.
+ *
+ * - A missing month or day is stored as 1. For a BCE year alone there's no
+ *   `date` at all, as in the API's own contributions.
+ * - A precision finer than what was typed is made coarser: with only "1945"
+ *   typed, the precision can't stay "day". It's never made finer, because a
+ *   conventional full date can still be disputed by decades.
+ * - The time of day is kept when the full date is given (it has its own field).
+ */
+export function typedDateToStored(typed: { year: number; month?: number; day?: number }, before: StoredDate): StoredDate {
+	const { year, month, day } = typed;
+	const isBCE = year < 0;
+
+	let datePrecision = before.datePrecision;
+	if (!month && [...DAY_PRECISIONS, 'month'].includes(datePrecision)) datePrecision = 'year';
+	else if (!day && DAY_PRECISIONS.includes(datePrecision)) datePrecision = 'month';
+
+	if (isBCE && !month) return { date: null, dateBCE: year, datePrecision };
+
+	const date = new Date(0); // midnight; the date parts are set below
+	date.setUTCFullYear(isBCE ? BCE_PLACEHOLDER_YEAR : year, (month ?? 1) - 1, day ?? 1);
+	if (day && before.date) {
+		const old = new Date(before.date);
+		if (!Number.isNaN(old.getTime())) {
+			date.setUTCHours(old.getUTCHours(), old.getUTCMinutes(), old.getUTCSeconds(), old.getUTCMilliseconds());
+		}
+	}
+	return { date: date.toISOString(), dateBCE: isBCE ? year : null, datePrecision };
 }
