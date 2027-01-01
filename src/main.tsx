@@ -4,6 +4,7 @@ import App from './app/App';
 import { applyPageMeta } from './app/applyPageMeta';
 import { getApiUrl } from './app/config';
 import { router } from './app/routes';
+import { claimGuest } from './app/services/account';
 import { prepareStorage } from './app/services/storage';
 import './styles/index.css';
 
@@ -32,6 +33,10 @@ try {
 // them. Identity (player token) and player records (hearts, flags) are kept.
 // See src/app/services/storage.ts. It never throws.
 prepareStorage();
+
+// If the player signed in and their guest's games couldn't be moved to the account
+// then, try again. `void` says we don't wait for it on purpose.
+void claimGuest();
 
 // Keep the tab's title and the tags search engines read in step with the page.
 // subscribe() calls back every time the router moves; the first call covers

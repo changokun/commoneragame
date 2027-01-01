@@ -21,8 +21,8 @@
  * WHAT IS KEPT AND WHAT IS NOT
  * | Kind          | Keys                                          | On a version change |
  * |---------------|-----------------------------------------------|---------------------|
- * | Identity      | CE-JWT, CE-PlayerId, CE-account, admin keys    | kept                |
- * | Player record | CE-myFeedback, games-created count, guide flags | kept (add a migration if its shape changes) |
+ * | Identity      | CE-JWT, CE-PlayerId, CE-guest, CE-account, admin keys | kept                |
+ * | Player record | CE-myFeedback, games-created count, guide flags, CE-emojiMuted | kept (add a migration if its shape changes) |
  * | Cache         | CE-game-event-cache-*, CE-currentGameId, anything else starting CE- | deleted |
  *
  * The rule is an allow-list (KEPT_KEYS / KEPT_PREFIXES), so a cache key added
@@ -61,15 +61,24 @@ import {
  */
 export const STORAGE_VERSION = 1;
 
+/** The token of a guest whose games the account is still to get (services/account.ts). */
+export const GUEST_TO_CLAIM_KEY = "CE-guestToClaim";
+
+/** "1" when this player doesn't want to see the others' emoji. */
+const EMOJI_MUTED_KEY = "CE-emojiMuted";
+
 /** Keys that survive a version change: they can't be rebuilt from the API. */
 const KEPT_KEYS = new Set<string>([
 	"CE-JWT", // player token (services/auth.ts)
 	"CE-PlayerId", // player id (services/auth.ts)
+	"CE-guest", // a guest's name (services/auth.ts)
+	GUEST_TO_CLAIM_KEY,
 	"CE-account", // signed-in account details (services/account.ts)
 	"CE-Admin-Token", // admin token (services/adminAuth.ts)
 	ADMIN_DEVICE_KEY,
 	MY_FEEDBACK_KEY,
 	GAMES_CREATED_COUNT_KEY,
+	EMOJI_MUTED_KEY,
 	STORAGE_VERSION_KEY,
 ]);
 
@@ -317,6 +326,15 @@ export function forgetGame(gameId: string): void {
 // ---------------------------------------------------------------------------
 // Small player records
 // ---------------------------------------------------------------------------
+
+/** Has this player muted the emoji of the others? */
+export const isEmojiMuted = (): boolean => read(EMOJI_MUTED_KEY) === "1";
+
+/** Remember it for the next games too. */
+export function saveEmojiMuted(isMuted: boolean): void {
+	if (isMuted) write(EMOJI_MUTED_KEY, "1");
+	else remove(EMOJI_MUTED_KEY);
+}
 
 /** How many games this browser has created (0 if unknown or unreadable). */
 export function getGamesCreatedCount(): number {

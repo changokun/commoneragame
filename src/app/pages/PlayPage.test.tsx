@@ -6,6 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
+import { FakeWebSocket } from "../../test/fakeWebSocket";
 
 const account = { _id: "p1", username: "Ada", email: "ada@example.com", emailVerified: true, contributorBlocked: false };
 const events = ["e1", "e2", "e3"].map((_id, i) => ({ _id, title: `Event ${i + 1}`, date: `19${i}0-01-01T00:00:00.000Z`, tags: [] }));
@@ -48,7 +49,7 @@ function Address() {
 async function open(address = "/play/g1") {
 	vi.resetModules();
 	const { PlayPage } = await import("./PlayPage");
-	render(
+	return render(
 		<MemoryRouter initialEntries={[address]}>
 			<Routes>
 				<Route path="/play/:gameId?" element={<PlayPage />} />
@@ -195,5 +196,160 @@ describe("PlayPage", () => {
 			// Twice: the phone and desktop layouts are both in the page.
 			expect(await screen.findAllByText("X 1920")).toHaveLength(2);
 		});
+	});
+});
+
+describe("PlayPage on several devices", () => {
+	const seats = [{ name: "Ada", player: "p1" }, { name: "Sam", player: "s", isGuest: true }];
+	/** The game with Sam's turn, then as the API sends it after each change. */
+	const multi = (changes: object = {}, updatedAt = "2027-01-01T00:00:00Z") => ({
+		...game, deviceMode: "multiple", inviteHash: 123456789, seats, updatedAt,
+		players: [{ _id: "p1", username: "Ada" }, { _id: "s", username: "x" }],
+		state: { ...game.state, currentTurn: 1, ...changes },
+	});
+	const receive = (message: unknown) => act(async () => FakeWebSocket.all.at(-1)!.receive(message));
+	let current: ReturnType<typeof multi>;
+
+	beforeEach(() => {
+		FakeWebSocket.all = [];
+		vi.stubGlobal("WebSocket", FakeWebSocket);
+		current = multi();
+		const answer = globalThis.fetch;
+		vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+			if (url.endsWith("/games/g1")) return new Response(JSON.stringify(current));
+			if (url.endsWith("/skip")) {
+				calls.push("skip");
+				return new Response(JSON.stringify(multi({ currentTurn: 0 }, "2027-01-01T00:09:00Z")));
+			}
+			return answer(url, init);
+		}));
+		signIn();
+	});
+
+	it("follows the other player: their card, where they look, and their move", async () => {
+		await open();
+		expect((await screen.findAllByText("Sam’s turn")).length).toBeGreaterThan(0);
+		for (const button of screen.getAllByRole("button", { name: "Waiting for Sam" })) expect(button).toBeDisabled();
+
+		await receive({ type: "game", game: multi({ limbo: { _id: "e3" } }, "2027-01-01T00:01:00Z") });
+		expect(await screen.findByText("Event 3")).toBeInTheDocument();
+		await receive({ type: "considering", gap: { earlierEventId: "e2" } });
+		expect(screen.getByText("Sam is looking here: after 1910")).toBeInTheDocument();
+		expect(screen.queryByRole("button", { name: /^Place/ })).not.toBeInTheDocument();
+
+		await receive({
+			type: "game", from: "another page", move: { eventId: "e3", success: true, seat: 1 },
+			game: multi({ timelineCollaborative: ["e1", "e2", "e3"], currentTurn: 0 }, "2027-01-01T00:02:00Z"),
+		});
+		expect(await screen.findByText("Your turn")).toBeInTheDocument();
+		expect(screen.getByText(/^Sam placed a card\..*It’s your turn\.$/)).toBeInTheDocument();
+
+		// An older copy, overtaken on the way, changes nothing.
+		await receive({ type: "game", game: multi({}, "2027-01-01T00:01:30Z") });
+		expect(screen.getByText("Your turn")).toBeInTheDocument();
+	});
+
+	it("sends an emoji for every click while waiting", async () => {
+		await open();
+		const agree = await screen.findByRole("button", { name: "I agree" });
+		expect(agree).toBeDisabled(); // no connection yet
+		act(() => FakeWebSocket.all.at(-1)!.open());
+		await receive({ type: "game", game: current });
+		for (let i = 0; i < 20; i++) fireEvent.click(agree);
+		const sent = FakeWebSocket.all.at(-1)!.sent.filter((message) => message.type === "react");
+		expect(sent).toEqual(Array(20).fill({ type: "react", reaction: "agree" }));
+	});
+
+	it("shows every emoji that arrives on your turn, until you mute them", async () => {
+		current = multi({ currentTurn: 0 });
+		const { container } = await open();
+		await screen.findByText("Your turn");
+		expect(screen.queryByRole("button", { name: "I agree" })).not.toBeInTheDocument();
+		for (let i = 0; i < 20; i++) await receive({ type: "reaction", reaction: "up", player: "s" });
+		await receive({ type: "reaction", reaction: "unknown", player: "s" });
+		expect(container.querySelectorAll(".reaction")).toHaveLength(20);
+		expect(screen.getByText("Sam: Further up, earlier")).toBeInTheDocument();
+		expect(container.querySelector(".reaction-falls")).toBeNull();
+		await receive({ type: "reaction", reaction: "down", player: "s" });
+		expect(container.querySelector(".reaction-falls")).toHaveTextContent("⬇️");
+		// jsdom knows only the prefixed name of this event, so that's what React listens for here.
+		fireEvent(container.querySelector(".reaction")!, new Event("webkitAnimationEnd", { bubbles: true }));
+		expect(container.querySelectorAll(".reaction")).toHaveLength(20);
+
+		const mute = screen.getByRole("button", { name: "Mute emoji chatter" });
+		fireEvent.click(mute);
+		expect(mute).toHaveAttribute("aria-pressed", "true");
+		await receive({ type: "reaction", reaction: "up", player: "s" });
+		expect(container.querySelectorAll(".reaction")).toHaveLength(0);
+		expect(localStorage.getItem("CE-emojiMuted")).toBe("1");
+	});
+
+	it("shows the ending the API decided, and doesn't report one itself", async () => {
+		await open();
+		await screen.findAllByText("Sam’s turn");
+		await receive({ type: "game", game: { ...multi({ state: "complete", victor: "s" }, "2027-01-01T00:03:00Z"), endReason: "target" } });
+		expect(await screen.findByText("Together you arranged 10 events in your timeline!")).toBeInTheDocument();
+		expect(calls.some((call) => call.includes("/state"))).toBe(false);
+	});
+
+	it("lets the host skip a player", async () => {
+		await open();
+		fireEvent.click(await screen.findByRole("button", { name: "Skip Sam" }));
+		expect(await screen.findByText("Your turn")).toBeInTheDocument();
+		expect(calls).toContain("skip");
+	});
+
+	it("goes back to the waiting list before the start", async () => {
+		current = multi({ state: "lobby" });
+		await open();
+		expect(await screen.findByText("at /join-game/123456789")).toBeInTheDocument();
+	});
+
+	it("shows what each player did, and joins the game another player started", async () => {
+		await open();
+		await screen.findAllByText("Sam’s turn");
+		const over = {
+			...multi({ state: "complete", victor: "s" }, "2027-01-01T00:03:00Z"), endReason: "target",
+			seatStats: [{ placed: 3, missed: 1, bestStreak: 2, secondsPerCard: 65 }, { placed: 0, missed: 0, bestStreak: 0, secondsPerCard: null }],
+		};
+		await receive({ type: "game", game: over });
+		expect(await screen.findByRole("row", { name: "Ada 3 1 2 1 min 5 s" })).toBeInTheDocument();
+		expect(screen.getByRole("row", { name: "Sam 0 0 0 –" })).toBeInTheDocument();
+		expect(screen.getByRole("button", { name: "Play again with the same players" })).toBeInTheDocument();
+
+		await receive({ type: "game", game: { ...over, updatedAt: "2027-01-01T00:04:00Z", nextGame: { _id: "g2", startedBy: "s", name: "Sam" } } });
+		const answer = globalThis.fetch;
+		vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => (url.endsWith("/games/g1/again")
+			? new Response(JSON.stringify({ ...multi({ state: "lobby" }), _id: "g2", inviteHash: 987654321 }))
+			: answer(url, init))));
+		fireEvent.click(await screen.findByRole("button", { name: "Join Sam’s new game" }));
+		expect(await screen.findByText("at /join-game/987654321")).toBeInTheDocument();
+	});
+});
+
+describe("PlayPage after a game on one device", () => {
+	it("fetches the stats once every move is counted, and starts again with the same players", async () => {
+		signIn();
+		const stats = [{ placed: 1, missed: 0, bestStreak: 1, secondsPerCard: 4 }, { placed: 0, missed: 0, bestStreak: 0, secondsPerCard: null }];
+		const over = {
+			...game, seats: [{ name: "Ada", player: "p1" }, { name: "Jo", player: null }], endReason: "target",
+			state: { ...game.state, state: "complete", victor: "p1", timelineCollaborative: ["e1", "e2", "e3"] },
+		};
+		let reads = 0;
+		const answer = globalThis.fetch;
+		vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+			// First without stats (the page opens), then with the last move missing, then complete.
+			if (url.endsWith("/games/g1")) {
+				reads += 1;
+				return new Response(JSON.stringify(reads === 1 ? over : { ...over, seatStats: reads === 2 ? [stats[1], stats[1]] : stats }));
+			}
+			if (url.endsWith("/games/g1/again")) return new Response(JSON.stringify({ message: "This game was a while ago." }), { status: 409 });
+			return answer(url, init);
+		}));
+		await open();
+		expect(await screen.findByRole("row", { name: "Ada 1 0 1 4 s" }, { timeout: 3000 })).toBeInTheDocument();
+		expect(reads).toBe(3);
+		fireEvent.click(screen.getByRole("button", { name: "Play again with the same players" }));
+		expect(await screen.findByText("This game was a while ago.")).toBeInTheDocument();
 	});
 });

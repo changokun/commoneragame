@@ -147,3 +147,33 @@ describe("account service", () => {
 		expect(getStoredAccount()).toBeNull();
 	});
 });
+
+describe("a guest who signs in", () => {
+	const guest = () => {
+		localStorage.setItem("CE-JWT", "GUEST");
+		localStorage.setItem("CE-PlayerId", "g");
+		localStorage.setItem("CE-guest", "Sam");
+	};
+
+	it("gives the account the guest's games", async () => {
+		const { verifyCode } = await load();
+		guest();
+		const fetchMock = fakeApi({ "/auth/verify": { body: { token: "T", account } }, "/auth/claim-guest": { body: { claimed: 1 } } });
+		await verifyCode(account.email, "CODE");
+		const claim = fetchMock.mock.calls.find(([url]) => url.endsWith("/claim-guest")) as unknown as [string, RequestInit];
+		expect(JSON.parse(String(claim[1].body))).toEqual({ guestToken: "GUEST" });
+		expect([localStorage.getItem("CE-JWT"), localStorage.getItem("CE-guest"), localStorage.getItem("CE-guestToClaim")]).toEqual(["T", null, null]);
+	});
+
+	it("tries again later when that fails", async () => {
+		const { verifyCode, claimGuest } = await load();
+		guest();
+		vi.spyOn(console, "warn").mockImplementation(() => {});
+		fakeApi({ "/auth/verify": { body: { token: "T", account } }, "/auth/claim-guest": { status: 500, body: {} } });
+		await verifyCode(account.email, "CODE");
+		expect(localStorage.getItem("CE-guestToClaim")).toBe("GUEST");
+		fakeApi({ "/auth/claim-guest": { body: { claimed: 1 } } });
+		await claimGuest();
+		expect(localStorage.getItem("CE-guestToClaim")).toBeNull();
+	});
+});

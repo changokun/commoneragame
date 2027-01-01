@@ -242,7 +242,8 @@ Everything else (panels, header, inputs, end-screen stats) has no shadow. The en
 *The card in your hand.* Built on the shadcn `Card` (`EventCard.tsx`). Every card has the same anatomy: the year chip, the title (card title style), an expandable description with "Sources…", and on expanded cards, small feedback icons in the bottom-right corner (heart, flag, comment; red, amber and blue when used). A chevron in the top-right corner toggles the description; its hitbox is the whole 16px corner padding.
 
 Three variants:
-- **Drawn:** floating, `shadow-2xl`, framed in Guide Blue, up to 600px wide. The year chip is blank until the game ends, then shows the year, as every card does (after the strikes, if any). Strikes are Miss Red here too, when the card comes from the missed pile. In a game with several players, an Ink badge on its bottom edge says "Waiting for Bruce".
+- **Drawn:** floating, `shadow-2xl`, framed in Guide Blue, up to 600px wide. The year chip is blank until the game ends, then shows the year, as every card does (after the strikes, if any). Strikes are Miss Red here too, when the card comes from the missed pile. In a game with several players, an Ink badge on its bottom edge says "Waiting for Bruce", or "Bruce: before 1920?" on several devices.
+- **Somebody else's turn** (several devices): gaps aren't buttons. The one the current player looks at gets an Ink border, Soft Lavender Grey, an eye icon and their name, never Guide Blue, which is help for you. Presence is a dot in the text colour: filled = online, hollow = offline.
 - **Timeline:** full width, `shadow-lg`, year shown.
 - **Incorrect:** full width, the year chip shows the strikes (`X`, `XX`) in Miss Red; clickable to redraw until the game ends, with a light grey hover. The title is a real `<button>` so the card can be redrawn by keyboard; its click bubbles to the card's own handler.
 
@@ -274,8 +275,12 @@ The first mistake in each mode (once per player, `CE-mistake-guide-seen-{mode}` 
 
 *Superseded:* `StrikePlaceholderCard` (dashed cards with crosses and skulls) is not rendered and can be deleted.
 
+### Emoji between players
+
+Games on several devices. A waiting player has six round 44px buttons in a hairline pill at the bottom of the timeline (`ReactionBar`). Each click floats one emoji (36px) up from a random point on the bottom edge of the current player's timeline: 20% of its height in 2.5s, fading over the last part (`FloatingReactions`). The down arrow runs the same animation in reverse: it fades in at that height and falls to the edge. There's no limit, and they never block a click. Under reduced motion they fade in and out in place. "Mute emoji chatter" is at the right end of the players bar.
+
 ### Game End Screen
-Full-screen overlay. Victory: a gold radial wash and a slowly turning sunburst at 35% opacity. Defeat: an overcast sky (grey gradient with a pale glow behind the text, `--sky-*` tokens), clouds drifting over 90s, slanting CSS rain thinned behind the text, and the content "droops" in (sinks, dips slightly past, settles). Under reduced motion the defeat sky is still and the rain is hidden. Then the end title, a description, and a translucent stats panel with rows divided by hairlines. It is a Radix dialog: focus moves into it, Escape means "View Timeline", and its title and description are read out.
+Full-screen overlay. Victory: a gold radial wash and a slowly turning sunburst at 35% opacity. Defeat: an overcast sky (grey gradient with a pale glow behind the text, `--sky-*` tokens), clouds drifting over 90s, slanting CSS rain thinned behind the text, and the content "droops" in (sinks, dips slightly past, settles). Under reduced motion the defeat sky is still and the rain is hidden. Then the end title, a description, and a translucent stats panel with rows divided by hairlines. Games for several players add a table with what each player did, in turn order and without a ranking, because they won or lost together. Their Ink button is "Play again with the same players" (or "Join Ada's new game"), and "New game with other players" becomes an outline. The content scrolls when it's taller than the screen. It is a Radix dialog: focus moves into it, Escape means "View Timeline", and its title and description are read out.
 
 ### Buttons, inputs, dialogs and the rest
 Use the shadcn primitives in `src/app/components/ui/` (Radix-based). Buttons: `default` (Ink), `outline`, `secondary`, `ghost`, `link`, `destructive`; sizes 32, 36 and 40px high and a 36px square icon button; focus is a 3px ring at 50% of the focus-ring colour; disabled is 50% opacity.

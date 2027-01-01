@@ -9,7 +9,7 @@
  */
 
 import { DIFFICULTY_LABELS } from "../constants";
-import { DEFAULT_MISTAKE_MODE, MistakeMode, Preset } from "../types";
+import { DEFAULT_MISTAKE_MODE, GameState, MistakeMode, Preset } from "../types";
 
 /** A game can't be started with fewer matching events than this. */
 export const MIN_EVENTS_TO_PLAY = 10;
@@ -85,6 +85,39 @@ export function settingsFromPreset(preset: Preset): PresetSetup {
 		difficultyRange: [
 			preset.difficultyMin ?? DEFAULT_DIFFICULTY_RANGE[0],
 			preset.difficultyMax ?? DEFAULT_DIFFICULTY_RANGE[1],
+		],
+	};
+}
+
+/** A game's first or last year as text: as it was typed, or else from the year. */
+function gameDate(text: string | undefined, year: string | undefined): string {
+	if (text) return text;
+	const number = Number(year);
+	return number < 0 ? `${-number} BCE` : `${number} CE`;
+}
+
+/** The years a game's events come from, as text: "4000 BCE" and "2027 CE". */
+export function gameDates({ stack }: Pick<GameState, "stack">): { from: string; to: string } {
+	return { from: gameDate(stack?.fromText, stack?.from), to: gameDate(stack?.toText, stack?.to) };
+}
+
+/** A game's settings in the form's shape, to change them before it starts. */
+export function settingsFromGame(game: GameState): GameSetup {
+	const dates = gameDates(game);
+	const from = splitPresetDate(dates.from);
+	const to = splitPresetDate(dates.to);
+	return {
+		beginningFromNumber: from.number,
+		beginningFromSuffix: from.suffix,
+		upThroughNumber: to.number,
+		upThroughSuffix: to.suffix,
+		filterTags: [...(game.stack?.tags ?? [])],
+		mistakeMode: game.settings.mistakeMode ?? DEFAULT_MISTAKE_MODE,
+		strikeLimit: game.settings.strikeLimit,
+		targetScore: game.settings.targetScore,
+		difficultyRange: [
+			game.stack?.difficultyMin ?? DEFAULT_DIFFICULTY_RANGE[0],
+			game.stack?.difficultyMax ?? DEFAULT_DIFFICULTY_RANGE[1],
 		],
 	};
 }

@@ -67,6 +67,16 @@ export type MistakeMode = "permanent" | "fixable";
 /** The mode a new game gets unless a preset or the setup form says otherwise. */
 export const DEFAULT_MISTAKE_MODE: MistakeMode = "permanent";
 
+/** What one player did in a game for several players. */
+export interface SeatStats {
+	placed: number;
+	missed: number;
+	/** Most cards placed right one after another, over their own turns */
+	bestStreak: number;
+	/** Median time from drawing a card to placing it; null if they placed none */
+	secondsPerCard: number | null;
+}
+
 export interface GameState {
   gameMode: "competitive" | "collaborative";
   deviceMode: "single" | "multiple";
@@ -80,7 +90,7 @@ export interface GameState {
     state: string;          // Current state: 'lobby', 'underway', 'over'
     victor?: string;        // Player ID of the winner (if game is over)
     timelineCollaborative: any[];  // Array of event IDs in the timeline
-    currentTurn: number;    // Whose turn it is: index into seats (hot-seat) or players
+    currentTurn: number;    // Whose turn it is: index into seats (several players) or players
     currentEventIndex: number;
     agreedEvents: any[];   // Events that all players have agreed on
     incorrectCardStack: any[];
@@ -88,10 +98,27 @@ export interface GameState {
     limbo?: object;        // entire event object that has been drawn but not yet guessed at.
   };
   players: Player[];       // Array of Player objects in this game
-	// Hot-seat games only (several players on one device): who is playing, in
-	// turn order. `player` is the account's id, or null for a name used once.
+	preset?: string; // The ready-made setup it was made with, if nothing was changed
+	// What the cards are drawn from. from/to are years, negative for BCE;
+	// fromText/toText are the same as the player typed them ("13.8 billion years
+	// ago"). tagNames goes with tags (ids), in the same order.
+	stack?: {
+		from?: string; to?: string; fromText?: string; toText?: string;
+		difficultyMin?: number; difficultyMax?: number;
+		tags?: string[]; tagNames?: string[];
+	};
+	// Games for several players: who is playing, in turn order. `player` is the
+	// account's or guest's id, or null for a name used once on a shared device.
 	// See src/app/game/turns.ts.
-	seats?: { name: string; player: string | null }[];
+	seats?: { name: string; player: string | null; isGuest?: boolean }[];
+	inviteHash?: number; // Several devices: the code in the invite link
+	updatedAt?: string; // When it last changed: tells which of two copies is newer
+	// Games for several players, once they're over: what each seat did, in the
+	// order of `seats`. Missing on older hot-seat games.
+	seatStats?: SeatStats[];
+	// Several devices: the game somebody started with "Play again", and who
+	nextGame?: { _id: string; startedBy: string; name: string };
+	endReason?: "target" | "allPlaced" | "outOfHearts" | "surrender"; // Once it's over
   remainingEventCount?: number;  // How many events are left to draw
 	viewData: {}; // snippets that the view layer uses that do not need to be sent to the api.
 }

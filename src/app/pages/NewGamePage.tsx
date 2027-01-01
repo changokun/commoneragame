@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { Button } from "../components/ui/button";
 import { Card } from "../components/ui/card";
 import { Alert, AlertDescription } from "../components/ui/alert";
@@ -18,13 +18,15 @@ import { CURRENT_GAME_KEY, DIFFICULTY_LABELS } from "../constants";
 // The games-created counter lives with the rest of local storage (services/storage.ts)
 import { getGamesCreatedCount, incrementGamesCreatedCount } from "../services/storage";
 import { ResumeGameButton } from "../components/ResumeGameButton";
-import { Preset, MistakeMode, DEFAULT_MISTAKE_MODE } from "../types";
+import { Preset, MistakeMode, DEFAULT_MISTAKE_MODE, type GameState } from "../types";
 import { getApiUrl } from "../config";
-import { changedFromPreset, DEFAULT_DIFFICULTY_RANGE, difficultyRangeLabel, MIN_EVENTS_TO_PLAY, openDates, settingsFromPreset } from "../game/presets";
+import { changedFromPreset, DEFAULT_DIFFICULTY_RANGE, difficultyRangeLabel, MIN_EVENTS_TO_PLAY, openDates, settingsFromGame, settingsFromPreset } from "../game/presets";
 import { CompositeDateInput } from "../components/CompositeDateInput";
-import { PlayersSetup } from "../components/PlayersSetup";
+import { PlayersSetup, type PlayersMode } from "../components/PlayersSetup";
 import { filledSeats, newSeat, seatProblem, seatsForApi, withHost, type SeatDraft, type SeatProblem } from "../game/seats";
 import { useAccount } from "../services/account";
+import { getGuestName } from "../services/auth";
+import { becomeGuest, changeSettings } from "../services/multiplayer";
 
 
 type GameMode = "competitive" | "collaborative" | null;
@@ -93,10 +95,29 @@ function presetFormData(preset: Preset): Pick<FormData, "strikeLimit" | "targetS
  */
 let lastSeats: SeatDraft[] | null = null;
 
-export function NewGamePage() {
+interface NewGamePageProps {
+	/**
+	 * A game in its waiting list, to change its settings (GameSettingsPage).
+	 * Left out on /new-game. The form is filled from it once, at the start.
+	 */
+	editing?: GameState;
+}
+
+/** The form as it opens for a game that exists already. */
+function gameFormData(game: GameState): FormData {
+	return { ...INITIAL_FORM_DATA, playerType: "multiple", deviceMode: "multiple", ...settingsFromGame(game) };
+}
+
+/**
+ * NewGamePage (/new-game): who plays, and the settings of the game. With
+ * `editing`, only the settings, saved to that game.
+ */
+export function NewGamePage({ editing }: NewGamePageProps) {
 	const navigate = useNavigate();
-	const [formData, setFormData] = useState<FormData>(
-		lastSeats ? { ...INITIAL_FORM_DATA, playerType: "multiple" } : INITIAL_FORM_DATA,
+	// The function form of useState: it runs only for the first render.
+	const [formData, setFormData] = useState<FormData>(() =>
+		editing ? gameFormData(editing)
+		: lastSeats ? { ...INITIAL_FORM_DATA, playerType: "multiple" } : INITIAL_FORM_DATA,
 	);
 
 	// The players of a shared game. `seats` is derived from what's in state, so
@@ -104,6 +125,8 @@ export function NewGamePage() {
 	const account = useAccount();
 	const [seatDrafts, setSeatDrafts] = useState<SeatDraft[]>(lastSeats ?? []);
 	const seats = withHost(seatDrafts, account);
+	// A guest keeps the name they used last.
+	const [guestName, setGuestName] = useState(() => getGuestName() ?? "");
 	const [playersProblem, setPlayersProblem] = useState<SeatProblem | null>(null);
 
 	const [isSubmitting, setIsSubmitting] = useState(false);
@@ -120,7 +143,7 @@ export function NewGamePage() {
 	const [gamesCreatedCount, setGamesCreatedCount] = useState<number>(0);
 
 	// Controls whether new users see the full form or the simple intro
-	const [showFullForm, setShowFullForm] = useState<boolean>(false);
+	const [showFullForm, setShowFullForm] = useState<boolean>(Boolean(editing));
 
 	// useEffect: load the games-created count once, on mount
 	useEffect(() => {
@@ -137,6 +160,12 @@ export function NewGamePage() {
 				const data: Preset[] = (await response.json()).map((preset: Preset) => ({ ...preset, ...openDates(preset) }));
 				// console.log('data', data)
 				setPresets(data);
+				if (editing) {
+					// The form already has the game's own settings; only say which
+					// preset they came from, if any.
+					setSelectedPreset(data.find((p) => p.name === editing.preset)?.name);
+					return;
+				}
 				// todo look at browser language, ip location, or just ask? then make the default preset match their continent?
 				// Admins choose the default on /admin/presets.
 				const defaultPreset = data.find(p => p.isDefault) ?? data[0];
@@ -196,12 +225,19 @@ export function NewGamePage() {
 		setError(null);
 	};
 
-	/** "Just me" or several players on this device. */
-	const handleSharedChange = (isShared: boolean) => {
-		setFormData({ ...formData, playerType: isShared ? "multiple" : "justMe", deviceMode: "single" });
+	const playersMode: PlayersMode = formData.playerType !== "multiple" ? "alone"
+		: formData.deviceMode === "multiple" ? "devices" : "shared";
+
+	/** "Just me", several players on this device, or each on their own. */
+	const handlePlayersModeChange = (mode: PlayersMode) => {
+		setFormData({
+			...formData,
+			playerType: mode === "alone" ? "justMe" : "multiple",
+			deviceMode: mode === "devices" ? "multiple" : "single",
+		});
 		// The first time: the signed-in player, if any, and room for a friend.
 		// Switching to "Just me" and back keeps the names.
-		if (isShared && seats.length === 0) {
+		if (mode === "shared" && seats.length === 0) {
 			setSeatDrafts([newSeat(account ? { isHost: true, name: account.username } : {}), newSeat()]);
 		}
 		setPlayersProblem(null);
@@ -211,11 +247,6 @@ export function NewGamePage() {
 	const handleSeatsChange = (newSeats: SeatDraft[]) => {
 		setSeatDrafts(newSeats);
 		setPlayersProblem(null); // it was about the list as it was
-	};
-
-	const handleDeviceModeSelect = (mode: DeviceMode) => {
-		setFormData({ ...formData, deviceMode: mode });
-		setError(null);
 	};
 
 	const handlePresetSelect = (presetName: string) => {
@@ -258,7 +289,10 @@ export function NewGamePage() {
 	};
 
 	// The one start button's label: the preset's name while nothing changed.
-	const startLabel = isChangedFromPreset || !selectedPreset ? "Play custom game" : `Play ${selectedPreset}`;
+	// On several devices the game doesn't start yet, so the button names what comes next.
+	const inviteLabel = playersMode === "devices" ? "Get the invite link" : null;
+	const lobbyAddress = `/join-game/${editing?.inviteHash}`; // only used while editing
+	const startLabel = editing ? "Save settings" : inviteLabel ?? (isChangedFromPreset || !selectedPreset ? "Play custom game" : `Play ${selectedPreset}`);
 
 	const toggleTag = (tagId: string) => {
 		const newFilterTags = formData.filterTags.includes(tagId)
@@ -347,8 +381,38 @@ export function NewGamePage() {
 			return;
 		}
 
-		const isShared = formData.playerType === "multiple" && formData.deviceMode === "single";
-		const problem = isShared ? seatProblem(seats) : null;
+		// The settings as the API takes them, for a new game and for a changed one.
+		const settings = {
+			strikeLimit: formData.strikeLimit,
+			mistakeMode: formData.mistakeMode,
+			targetScore: formData.targetScore,
+			beginningFrom: formData.beginningFrom,
+			upThrough: formData.upThrough,
+			filterTags: formData.filterTags,
+			difficultyMin: formData.difficultyRange[0],
+			difficultyMax: formData.difficultyRange[1],
+			// Usage tracking: timezone, admin-browser flag, and the preset's
+			// name only if the game is exactly that preset (not edited)
+			...gameTrackingFields(isChangedFromPreset ? undefined : selectedPreset),
+		};
+
+		if (editing) {
+			setIsSubmitting(true);
+			setError(null);
+			try {
+				await changeSettings(editing._id, settings);
+				navigate(lobbyAddress);
+			} catch (err) {
+				setError((err as Error).message);
+				setIsSubmitting(false);
+			}
+			return;
+		}
+
+		const isShared = playersMode === "shared";
+		const isOnDevices = playersMode === "devices";
+		let problem = isShared ? seatProblem(seats) : null;
+		if (isOnDevices && !account && guestName.trim().length < 2) problem = { message: "Please type a name of at least 2 characters." };
 		setPlayersProblem(problem);
 		if (problem) return;
 
@@ -370,18 +434,9 @@ export function NewGamePage() {
 					deviceMode: formData.deviceMode,
 					// undefined (one player) is left out of the JSON
 					seats: isShared ? seatsForApi(seats) : undefined,
+					hostName: isOnDevices && !account ? guestName.trim() : undefined,
 					// maxEvents: formData.maxEvents,
-					strikeLimit: formData.strikeLimit,
-					mistakeMode: formData.mistakeMode,
-					targetScore: formData.targetScore,
-					beginningFrom: formData.beginningFrom,
-					upThrough: formData.upThrough,
-					filterTags: formData.filterTags,
-					difficultyMin: formData.difficultyRange[0],
-					difficultyMax: formData.difficultyRange[1],
-					// Usage tracking: timezone, admin-browser flag, and the preset's
-					// name only if the game is exactly that preset (not edited)
-					...gameTrackingFields(isChangedFromPreset ? undefined : selectedPreset),
+					...settings,
 				}),
 			}));
 
@@ -391,6 +446,7 @@ export function NewGamePage() {
 				const message = data.message || data.error || "Failed to create game. Please try again.";
 				// `seat` says which player it's about, counted in the list we sent.
 				if (data.seat !== undefined) setPlayersProblem({ message, seatId: filledSeats(seats)[data.seat]?.id });
+				else if (data.code === "PLAYERS_PROBLEM") setPlayersProblem({ message });
 				else setError(message);
 				setIsSubmitting(false);
 				return;
@@ -402,6 +458,11 @@ export function NewGamePage() {
 			// This tracks user experience to simplify UI for new users
 			setGamesCreatedCount(incrementGamesCreatedCount());
 
+			if (isOnDevices) {
+				becomeGuest(data.you); // without an account, the API made a guest of us
+				navigate(`/join-game/${data.inviteHash}`);
+				return;
+			}
 			navigate(`/play/${data._id}`);
 		} catch (err) {
 			setError("Server is not available. Please try again later.");
@@ -426,8 +487,13 @@ export function NewGamePage() {
 			<div className="max-w-2xl mx-auto w-full space-y-6">
 
 				<div className="space-y-2">
-					<h1 className="text-3xl font-bold">Create New Game</h1>
+					<h1 className="text-3xl font-bold">{editing ? "Change the game settings" : "Create New Game"}</h1>
+					{editing && <p className="text-muted-foreground">The invite link and the players stay the same.</p>}
 				</div>
+
+				{/* Everything about starting another game, or who plays it, is left out
+				    while editing. <>...</> groups elements without adding one. */}
+				{!editing && <>
 
 				{/* Show me how to play button - always visible */}
 				<Button onClick={startSimpleGame} size="lg" disabled={isSubmitting} className="w-full sm:w-auto">
@@ -443,26 +509,30 @@ export function NewGamePage() {
 
 				{/* Resume Game Button - appears if user has a game in progress */}
 				<ResumeGameButton />
+				</>}
 
 				{/* Quick start section with preset selector */}
 				<Card className="p-6 space-y-4">
 
-					<PlayersSetup
-						isShared={formData.playerType === "multiple"}
-						onSharedChange={handleSharedChange}
+					{!editing && <PlayersSetup
+						mode={playersMode}
+						onModeChange={handlePlayersModeChange}
+						guestName={guestName}
+						onGuestNameChange={(name) => { setGuestName(name); setPlayersProblem(null); }}
 						seats={seats}
 						onSeatsChange={handleSeatsChange}
 						account={account}
 						problem={playersProblem}
-					/>
+					/>}
 
 					<div className="space-y-2">
-						<Label className="text-lg font-semibold">Quick Start</Label>
+						<Label className="text-lg font-semibold">{editing ? "Ready-made game" : "Quick Start"}</Label>
 						{/* flex-wrap: on a phone, a long button goes below the list instead of off the card */}
 						<div className="flex flex-wrap gap-2">
-							<Select value={selectedPreset} onValueChange={handlePresetSelect}>
+							{/* ?? "": tells Select that nothing is chosen, so it shows the placeholder */}
+							<Select value={selectedPreset ?? ""} onValueChange={handlePresetSelect}>
 								<SelectTrigger className="flex-1 min-w-48">
-									<SelectValue placeholder={isLoadingPresets ? "Loading Topics…" : "Select a topic"} />
+									<SelectValue placeholder={isLoadingPresets ? "Loading Topics…" : editing ? "Custom game" : "Select a topic"} />
 								</SelectTrigger>
 								<SelectContent>
 									{presets.map((preset) => (
@@ -484,7 +554,7 @@ export function NewGamePage() {
 											Loading...
 										</>
 									) : (
-										selectedPreset ? `Play ${selectedPreset}` : "Play"
+										inviteLabel ?? (selectedPreset ? `Play ${selectedPreset}` : "Play")
 									)}
 								</Button>
 							)}
@@ -498,7 +568,8 @@ export function NewGamePage() {
 						</Alert>
 					)}
 
-					<div className="space-y-2">
+					{/* While editing, the settings are always open. */}
+					{!editing && <div className="space-y-2">
 						<div className="flex items-center justify-between gap-2">
 							<Label className="text-lg font-semibold">Detailed Start</Label>
 							{/* aria-expanded / aria-controls: tell screen readers this
@@ -515,7 +586,7 @@ export function NewGamePage() {
 								I want to explore the game setup
 							</Button>
 						)}
-					</div>
+					</div>}
 
 					{showFullForm && (
 					<div id="detailed-start" className="space-y-6">
@@ -552,42 +623,6 @@ export function NewGamePage() {
 											<h3 className="font-semibold text-lg mb-2">Play to Build</h3>
 											<p className="text-sm text-muted-foreground">
 												Work together with others to build a single&nbsp;timeline
-											</p>
-										</button>
-									</div>
-								</Card>
-							)}
-
-							{false && formData.gameMode && formData.playerType === "multiple" && (
-								<Card className="p-6 space-y-4">
-									<h2 className="text-xl font-semibold">
-										Do you want to play on only this device or have other players join on their own&nbsp;devices?
-									</h2>
-
-									<div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-										<button
-											onClick={() => handleDeviceModeSelect("single")}
-											className={`p-6 border-2 rounded-lg text-left transition-all hover:border-primary ${formData.deviceMode === "single"
-													? "border-primary bg-primary/5"
-													: "border-border"
-												}`}
-										>
-											<h3 className="font-semibold text-lg mb-2">Only this Device</h3>
-											<p className="text-sm text-muted-foreground">
-												All players will share this screen and take&nbsp;turns
-											</p>
-										</button>
-
-										<button
-											onClick={() => handleDeviceModeSelect("multiple")}
-											className={`p-6 border-2 rounded-lg text-left transition-all hover:border-primary ${formData.deviceMode === "multiple"
-													? "border-primary bg-primary/5"
-													: "border-border"
-												}`}
-										>
-											<h3 className="font-semibold text-lg mb-2">They got their own devices</h3>
-											<p className="text-sm text-muted-foreground">
-												Players will join from their own&nbsp;devices
 											</p>
 										</button>
 									</div>
@@ -840,6 +875,7 @@ export function NewGamePage() {
 
 						{allQuestionsAnswered && (
 							<div className="flex flex-wrap items-center justify-end gap-2">
+								{editing && <Button asChild variant="ghost"><Link to={lobbyAddress}>Back without saving</Link></Button>}
 								{/* Only offered once something changed: puts the preset's
 								    settings back, so the button reads the preset's name again. */}
 								{isChangedFromPreset && (
@@ -856,7 +892,7 @@ export function NewGamePage() {
 									{isSubmitting ? (
 										<>
 											<Loader2 className="mr-2 h-4 w-4 animate-spin" />
-											Creating...
+											{editing ? "Saving..." : "Creating..."}
 										</>
 									) : (
 										startLabel

@@ -66,3 +66,11 @@ export function formatEventDateForComparison(event: Event): number {
 	// todo figure out months and days for compare. initial thoughts, put the month as .01 thru 0.12 and the same for the day. easy float comparison.
 	return eventYear(event);
 }
+
+/** A short time for a table: "8 s", "1 min 5 s", or a dash when it's unknown. */
+export function formatSeconds(seconds: number | null): string {
+	if (seconds === null) return "–";
+	if (seconds < 60) return `${seconds} s`;
+	const rest = seconds % 60;
+	return `${Math.floor(seconds / 60)} min${rest ? ` ${rest} s` : ""}`;
+}

@@ -9,10 +9,15 @@ import { SignInForm } from "./SignInForm";
 import { MAX_SEATS, newSeat, type SeatDraft, type SeatProblem } from "../game/seats";
 import type { Account } from "../services/account";
 
+/** One player; several taking turns on this device; or each on their own. */
+export type PlayersMode = "alone" | "shared" | "devices";
+
 interface PlayersSetupProps {
-	/** True when several players share this device */
-	isShared: boolean;
-	onSharedChange: (isShared: boolean) => void;
+	mode: PlayersMode;
+	onModeChange: (mode: PlayersMode) => void;
+	/** Your name in a game on several devices, if you have no account */
+	guestName: string;
+	onGuestNameChange: (name: string) => void;
 	/** The players in turn order (see game/seats.ts) */
 	seats: SeatDraft[];
 	onSeatsChange: (seats: SeatDraft[]) => void;
@@ -23,13 +28,14 @@ interface PlayersSetupProps {
 }
 
 /**
- * PlayersSetup: "Who's playing?" on the New Game page. One person, or several
- * taking turns on this device, each with a name or an account.
+ * PlayersSetup: "Who's playing?" on the New Game page. One person; several
+ * taking turns on this device, each with a name or an account; or several on
+ * their own devices, who join later with a link.
  *
  * A "controlled" component: the page owns the list, because it sends it to the
  * API. This only shows it and reports changes through the on...Change props.
  */
-export function PlayersSetup({ isShared, onSharedChange, seats, onSeatsChange, account, problem }: PlayersSetupProps) {
+export function PlayersSetup({ mode, onModeChange, guestName, onGuestNameChange, seats, onSeatsChange, account, problem }: PlayersSetupProps) {
 	// The row whose player is confirming their account; null = dialog closed.
 	const [linkingId, setLinkingId] = useState<number | null>(null);
 	const [linkError, setLinkError] = useState<string | null>(null);
@@ -68,8 +74,8 @@ export function PlayersSetup({ isShared, onSharedChange, seats, onSeatsChange, a
 				<Label id="players-label" className="text-lg font-semibold">Who’s playing?</Label>
 				<RadioGroup
 					aria-labelledby="players-label"
-					value={isShared ? "shared" : "alone"}
-					onValueChange={(value) => onSharedChange(value === "shared")}
+					value={mode}
+					onValueChange={(value) => onModeChange(value as PlayersMode)}
 				>
 					{/* border-muted-foreground: the theme's --input border is transparent,
 					    which would make an unchecked radio invisible. */}
@@ -79,12 +85,41 @@ export function PlayersSetup({ isShared, onSharedChange, seats, onSeatsChange, a
 					</div>
 					<div className="flex items-center gap-2">
 						<RadioGroupItem value="shared" id="players-shared" className="border-muted-foreground" />
-						<Label htmlFor="players-shared" className="font-normal leading-normal">Several players, taking turns on this device</Label>
+						<Label htmlFor="players-shared" className="font-normal leading-normal">Two or more players, taking turns on this device</Label>
+					</div>
+					<div className="flex items-center gap-2">
+						<RadioGroupItem value="devices" id="players-devices" className="border-muted-foreground" />
+						<Label htmlFor="players-devices" className="font-normal leading-normal">Two or more players, each on their own device</Label>
 					</div>
 				</RadioGroup>
 			</div>
 
-			{isShared && (
+			{mode === "devices" && (
+				<div className="space-y-3">
+					<p className="text-sm text-muted-foreground">
+						You build one timeline together, and share the hearts. Choose a topic below and get a link to send to your friends. You start the game once they’ve joined.
+					</p>
+					{account ? (
+						<p className="text-sm">You play as <strong>{account.username}</strong>.</p>
+					) : (
+						<div className="space-y-2">
+							<Label htmlFor="guest-name">Your name</Label>
+							<Input
+								id="guest-name"
+								autoComplete="nickname"
+								maxLength={24}
+								value={guestName}
+								aria-invalid={Boolean(problem)}
+								aria-describedby={problem ? "guest-name-problem" : undefined}
+								onChange={(e) => onGuestNameChange(e.target.value)}
+							/>
+							{problem && <p id="guest-name-problem" role="alert" className="text-sm text-destructive">{problem.message}</p>}
+						</div>
+					)}
+				</div>
+			)}
+
+			{mode === "shared" && (
 				<div className="space-y-3">
 					<p className="text-sm text-muted-foreground">
 						You build one timeline together, and share the hearts. Turns go in this order.

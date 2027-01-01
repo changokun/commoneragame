@@ -67,3 +67,38 @@ export function describeIncorrectMove(event: Event, livesLost: number, limit: nu
 export function describeTurn(name: string): string {
 	return ` ${name}, it’s your turn.`;
 }
+
+/**
+ * The same on several devices, where the listener is one of the players.
+ *
+ * @param name - the player whose turn it is now
+ * @param isMe - is that the listener?
+ */
+export function describeTurnElsewhere(name: string, isMe: boolean): string {
+	return isMe ? " It’s your turn." : ` Now it’s ${name}’s turn.`;
+}
+
+/** Somebody else, on another device, drew a card. */
+export function describeTheirDraw(name: string, event: Event): string {
+	return `${name} drew ${event.title}.`;
+}
+
+/**
+ * Somebody else, on another device, placed a card.
+ * @param name - who it was
+ * @param result - describeCorrectMove() or describeIncorrectMove()
+ */
+export function describeTheirMove(name: string, result: string): string {
+	return `${name} placed a card. ${result}`;
+}
+
+/**
+ * Where a gap in the timeline is: "between 793 CE and 2012", "before 793 CE".
+ * @param earlier - the event above the gap, if any
+ * @param later - the event below it, if any
+ */
+export function describeGap(earlier?: Event | null, later?: Event | null): string {
+	if (earlier && later) return `between ${formatEventDateForDisplay(earlier)} and ${formatEventDateForDisplay(later)}`;
+	if (later) return `before ${formatEventDateForDisplay(later)}`;
+	return earlier ? `after ${formatEventDateForDisplay(earlier)}` : "";
+}

@@ -40,6 +40,8 @@ interface EventCardProps {
 	isGameOver: boolean;
 	/** Games with several players: who has to place this card (drawn card only) */
 	waitingFor?: string;
+	/** ... and, on several devices, the gap they're looking at: "before 1920" */
+	lookingAt?: string;
 }
 
 /**
@@ -54,6 +56,7 @@ interface EventCardProps {
  * @param isNewlyPlaced - Whether this card was just placed (adds glow effect)
  * @param badRangeTexts - Array of text showing known bad ranges (drawn card only)
  * @param waitingFor - Name of the player whose turn it is, shown as a badge (drawn card only)
+ * @param lookingAt - The gap that player is looking at, shown in the badge instead of "Waiting for"
  * @param strikeCount - Number of strikes on this card (incorrect card only)
  */
 export function EventCard({
@@ -69,7 +72,8 @@ export function EventCard({
 	guideClass = 'guide-0',
 	gameState,
 	isGameOver,
-	waitingFor
+	waitingFor,
+	lookingAt
 }: EventCardProps) {
 
 	// Local expanded state for this card
@@ -366,7 +370,8 @@ export function EventCard({
 		incorrect: "w-full hover:bg-muted/50",
 	};
 
-	if( ! isGameOver) {
+	// Not after the game, or while another player has the turn
+	if(onClick) {
 		variantCardClasses.incorrect += " cursor-pointer"
 	}
 
@@ -575,7 +580,10 @@ export function EventCard({
 			{/* Whose turn it is, on the card's bottom edge: the tutorial's question
 			    sits on the top edge, and the feedback icons are bottom right. */}
 			{variant === 'drawn' && waitingFor && !isGameOver && (
-				<Badge className="absolute -bottom-3 left-4 rounded-full px-3">Waiting for {waitingFor}</Badge>
+				<Badge className="absolute -bottom-3 left-4 rounded-full px-3">
+					{/* On a phone the card can cover the gap itself, so the badge says it too. */}
+					{lookingAt ? `${waitingFor}: ${lookingAt}?` : `Waiting for ${waitingFor}`}
+				</Badge>
 			)}
 		</Card>
 	);
