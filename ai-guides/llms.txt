@@ -5,7 +5,7 @@
 - Made by Alex Brown, who is currently the only person adding and evaluating events.
 - The game has more than 400 events, from hundreds of millions of years ago to the 2020s.
 - Players can choose a time period, places, topics and a difficulty from elementary school to PhD.
-- One person plays, or 2 to 20 named players or teams take turns and build a single timeline together, on one device or each on their own. To play on several devices, one player starts a game and sends the others a link. They join with a name, without an account. Players aren't matched with strangers. Or 2 to 6 players, each on their own device, play against each other: everyone then builds their own timeline with their own hearts, every card placed is a point, and the most points win.
+- One person plays, or 2 to 20 named players or teams take turns and build a single timeline together, on one device or each on their own. To play on several devices, one player starts a game and sends the others a link. They join with a name, without an account. Players aren't matched with strangers. Or 2 to 6 players, each on their own device, play against each other: everyone then builds their own timeline with their own hearts, every card placed is a point, a card that another player missed can be stolen, and the most points win.
 - Players with an account can see their own results: games won, first-try accuracy and winning streaks.
 - Players with an account can suggest new events, and can let their AI assistant do the research and writing. Every suggested event is reviewed before it goes into the game.
 - The game is not intended for children under 13 to use themselves. Younger classes can play with their teacher, who runs the game on one screen.

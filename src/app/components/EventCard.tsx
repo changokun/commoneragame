@@ -1,4 +1,5 @@
 import { Badge } from "./ui/badge";
+import { Button } from "./ui/button";
 import { Card } from "./ui/card";
 // Import feedback icons from lucide-react
 // Heart = favorite, Flag = flag/report, MessageSquare = comment
@@ -14,6 +15,8 @@ interface EventCardProps {
 	variant: 'drawn' | 'timeline' | 'incorrect';
 	event: Event;
 	onClick?: () => void;
+	/** Only a button with this text calls onClick, not the whole card: for a choice that can't be undone */
+	clickLabel?: string;
 	isNewlyPlaced?: boolean;
 	badRangeTexts?: string[];
 	strikeCount?: number;
@@ -63,6 +66,7 @@ export function EventCard({
 	variant,
 	event,
 	onClick,
+	clickLabel,
 	isNewlyPlaced = false,
 	badRangeTexts,
 	strikeCount,
@@ -371,7 +375,7 @@ export function EventCard({
 	};
 
 	// Not after the game, or while another player has the turn
-	if(onClick) {
+	if(onClick && !clickLabel) {
 		variantCardClasses.incorrect += " cursor-pointer"
 	}
 
@@ -385,7 +389,7 @@ export function EventCard({
 
 
 	return (
-		<Card className={`${cardClasses}${className ? ' ' + className : ''}`} onClick={onClick}>
+		<Card className={`${cardClasses}${className ? ' ' + className : ''}`} onClick={clickLabel ? undefined : onClick}>
 			<div className={`event-card-liner ${variant}-${guideClass} p-4 ${displayExpanded ? 'pb-8' : ''} relative`}>
 				{/* ================================================================ */}
 				{/* CHEVRON BUTTON - Upper right, large hitbox */}
@@ -402,7 +406,7 @@ export function EventCard({
 
 				<h3 className="font-semibold">
 					{renderIndicator()}
-					{variant === 'incorrect' && onClick ? (
+					{variant === 'incorrect' && onClick && !clickLabel ? (
 						<button type="button" className="text-left cursor-pointer rounded-sm [font:inherit]">
 							{event.title}
 							<span className="sr-only"> (try this card again)</span>
@@ -444,6 +448,10 @@ export function EventCard({
 								</details>
 						)}
 					</>
+				)}
+
+				{clickLabel && onClick && (
+					<Button size="sm" className="mt-3" onClick={onClick} aria-label={`${clickLabel} ${event.title}`}>{clickLabel}</Button>
 				)}
 
 				{/* ================================================================ */}

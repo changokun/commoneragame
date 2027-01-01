@@ -6,6 +6,8 @@ interface MissedCardsProps {
 	cards: Event[];
 	/** Called with the card to try again; undefined = the cards can only be read */
 	onPick?: (card: Event) => void;
+	/** A button with this text on each card picks it, instead of a click anywhere on the card */
+	pickLabel?: string;
 	/** The card that was just missed, and glows */
 	newlyIncorrectId: string | null;
 	allExpanded?: boolean | null;
@@ -22,7 +24,7 @@ interface MissedCardsProps {
  * fragment (<>), which adds no element of its own: the panels lay the cards out,
  * in a column or in a row.
  */
-export function MissedCards({ cards, onPick, newlyIncorrectId, cardClassName, ...cardProps }: MissedCardsProps) {
+export function MissedCards({ cards, onPick, pickLabel, newlyIncorrectId, cardClassName, ...cardProps }: MissedCardsProps) {
 	return (
 		<>
 			{cards.map((card) => (
@@ -32,6 +34,7 @@ export function MissedCards({ cards, onPick, newlyIncorrectId, cardClassName, ..
 					event={card}
 					strikeCount={card.strikes?.length}
 					onClick={onPick && (() => onPick(card))}
+					clickLabel={pickLabel}
 					isNewlyPlaced={newlyIncorrectId === card._id}
 					className={cardClassName}
 					{...cardProps}

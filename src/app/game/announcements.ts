@@ -89,6 +89,19 @@ export function describeTurnElsewhere(name: string, isMe: boolean): string {
 	return isMe ? " It’s your turn." : ` Now it’s ${name}’s turn.`;
 }
 
+/** Competitive games: the card is placed, and the turn goes on. */
+export function describeStealChoice(): string {
+	return "You can steal a card that somebody else missed, or end your turn.";
+}
+
+/**
+ * Somebody takes another player's missed card, to try it on their own timeline.
+ * @param victim - whose card it was
+ */
+export function describeTheirSteal(name: string, event: Event, victim: string): string {
+	return `${name} tries to steal ${event.title} from ${victim}.`;
+}
+
 /** Somebody else, on another device, drew a card. */
 export function describeTheirDraw(name: string, event: Event): string {
 	return `${name} drew ${event.title}.`;

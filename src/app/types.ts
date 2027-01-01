@@ -91,6 +91,7 @@ export interface GameState {
     victor?: string;        // Player ID of the winner (if game is over)
     winners?: number[];     // Competitive games that are over: who won, as indexes in `seats`
     timelineCollaborative: any[];  // Array of event IDs in the timeline
+    canSteal?: boolean;     // Competitive games: the current player placed a card, and may steal one now
     currentTurn: number;    // Whose turn it is: index into seats (several players) or players
     currentEventIndex: number;
     agreedEvents: any[];   // Events that all players have agreed on
@@ -180,6 +181,7 @@ export interface Event {
 	datePrecision: "minute" | "hour" | "day" | "month" | "year" | "decade" | "century" | "millennium" | "million-years" | "exact",
   description?: string;   // Detailed description of the event
   strikes?: object[];     // Array of {player IDs & the date ranges} who got this wrong
+  fromSeat?: number;      // Competitive games, the card in hand: whose missed pile it came from (index in `seats`)
   tags?: string[];        // Array of tag IDs associated with this event
   feedbacks?: Feedback[]; // Array of feedback objects for this event
 	difficulty?: number; // 1-5

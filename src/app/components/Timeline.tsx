@@ -324,7 +324,8 @@ export function Timeline({ events: eventIds, gameId, drawnCard, handleCorrectMov
 
 	// Which gaps the drawn card's earlier misses rule out (plain function in
 	// ../game/placement.ts). One entry per gap, numbered like correctPosition.
-	const statuses = gapStatuses(events, drawnCard);
+	// The cache has the events of every timeline in the game.
+	const statuses = gapStatuses(events, drawnCard, drawnCard?.strikes?.length && gameId ? readEventCache(gameId) : undefined);
 
 	// so that we can have keys on things, and fewer <>s.
 	let items = []

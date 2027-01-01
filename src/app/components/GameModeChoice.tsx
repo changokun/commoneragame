@@ -15,7 +15,7 @@ interface GameModeChoiceProps {
 /** What each mode means, in the order they're offered. */
 const MODES: { mode: GameMode; title: string; text: string }[] = [
 	{ mode: "collaborative", title: "Together", text: "You build one timeline, and share the hearts." },
-	{ mode: "competitive", title: "Against each other", text: "Everybody builds their own timeline, with their own hearts. Each card you place is a point, and the most points win." },
+	{ mode: "competitive", title: "Against each other", text: "Everybody builds their own timeline, with their own hearts. Each card you place is a point, you can steal the cards others missed, and the most points win." },
 ];
 
 /**

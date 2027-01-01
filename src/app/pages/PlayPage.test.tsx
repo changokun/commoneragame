@@ -221,6 +221,15 @@ describe("PlayPage on several devices", () => {
 				calls.push("skip");
 				return new Response(JSON.stringify(multi({ currentTurn: 0 }, "2027-01-01T00:09:00Z")));
 			}
+			if (url.endsWith("/end-turn")) {
+				calls.push("end-turn");
+				return new Response(JSON.stringify(current));
+			}
+			if (url.endsWith("/draw/e3")) {
+				calls.push("draw e3");
+				current = { ...current, state: { ...current.state, canSteal: false, limbo: { _id: "e3", fromSeat: 1 } } as typeof current.state };
+				return new Response(null, { status: 204 });
+			}
 			return answer(url, init);
 		}));
 		signIn();
@@ -371,6 +380,33 @@ describe("PlayPage on several devices", () => {
 			expect(await screen.findByRole("heading", { name: "Your timeline" })).toBeInTheDocument();
 			fireEvent.click(screen.getByRole("button", { name: "Follow Sam" }));
 			expect(await screen.findByRole("heading", { name: "Sam’s timeline" })).toBeInTheDocument();
+		});
+
+		it("lets you steal a missed card once you've placed one, or end your turn", async () => {
+			const missed = [{ _id: "e3", strikes: [{ playerId: "p2", rangeKnownBad: "Must be after 1950" }] }];
+			current = race({ state: { canSteal: true }, seats: [{}, { missed }] });
+			await open();
+			// Twice: beside the timeline, and behind the phone's button. CSS shows one of them.
+			fireEvent.click(await screen.findByRole("button", { name: "Steal a card" }));
+			expect(screen.getAllByRole("region", { name: "Missed by Sam" })).toHaveLength(2);
+			expect(screen.queryByRole("button", { name: "Draw New Event…" })).not.toBeInTheDocument();
+			fireEvent.click(screen.getAllByRole("button", { name: "Steal Event 3" })[0]);
+			expect(await screen.findByText("Stealing from Sam")).toBeInTheDocument();
+			expect(calls).toContain("draw e3");
+			// Back on your own timeline, with the card in hand
+			expect(screen.getByRole("button", { name: /^Place before/ })).toBeInTheDocument();
+			expect(screen.queryByRole("button", { name: "End turn" })).not.toBeInTheDocument();
+		});
+
+		it("says who is stealing from whom, and ends a turn", async () => {
+			current = race({ state: { currentTurn: 1, limbo: { _id: "e3", fromSeat: 0 } } });
+			await open();
+			expect(await screen.findByText("Sam is stealing from you")).toBeInTheDocument();
+			await receive({ type: "game", game: race({ state: { canSteal: true }, seats: [{}, { missed: [{ _id: "e3", strikes: [{}] }] }] }, "2027-01-01T00:01:00Z") });
+			current = race({ state: { currentTurn: 1 } }, "2027-01-01T00:02:00Z");
+			fireEvent.click((await screen.findAllByRole("button", { name: "End turn" }))[0]);
+			expect(await screen.findByText("Sam’s turn")).toBeInTheDocument();
+			expect(calls).toContain("end-turn");
 		});
 
 		it("tells a loser who won, with the ranking", async () => {

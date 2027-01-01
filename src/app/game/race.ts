@@ -8,7 +8,7 @@
  * there is a game. Plain functions, no React.
  */
 
-import type { GameState } from "../types";
+import type { Event, GameState } from "../types";
 
 /** One player's seat, as it is in a competitive game that has started. */
 export type Seat = NonNullable<GameState["seats"]>[number];
@@ -41,6 +41,27 @@ export function gameOfSeat(game: GameState, seatIndex: number): GameState {
 		},
 	};
 }
+
+/** One player's missed cards, for the others to steal. */
+export interface Loot {
+	/** Whose they are: an index in `seats` */
+	seat: number;
+	name: string;
+	cards: Event[];
+}
+
+/**
+ * The cards a player can steal: everybody else's missed ones, also of players
+ * who are out. In the order of the tabs.
+ */
+export const lootFor = (game: GameState, mine: number): Loot[] =>
+	tabOrder(game.seats?.length ?? 0, mine)
+		.map((seat) => ({ seat, name: game.seats![seat].name, cards: (game.seats![seat].missed ?? []) as Event[] }))
+		.filter(({ seat, cards }) => seat !== mine && cards.length > 0);
+
+/** Whose missed card the current player is trying to steal, if they are. */
+export const victimName = (game: GameState, card: Event | null): string | undefined =>
+	(card?.fromSeat !== undefined && card.fromSeat !== game.state.currentTurn ? game.seats?.[card.fromSeat]?.name : undefined);
 
 /** What is on the screen: whose cards, and which of them. */
 export interface SeatView {

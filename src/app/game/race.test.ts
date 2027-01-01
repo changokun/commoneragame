@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { GameState } from "../types";
+import type { Event, GameState } from "../types";
 import { countMistakes } from "./gameEnd";
-import { describeMaxRacers, gameOfSeat, maxRacers, raceResult, seatIndexOf, shownView, tabOrder } from "./race";
+import { describeMaxRacers, gameOfSeat, lootFor, maxRacers, raceResult, seatIndexOf, shownView, tabOrder, victimName } from "./race";
 
 const seat = (name: string, changes = {}) => ({ name, player: name.toLowerCase(), timeline: [`${name}1`, `${name}2`], missed: [], mistakes: 0, heartsLost: 0, score: 0, ...changes });
 const race = (seats = [seat("Ada"), seat("Sam"), seat("Jo")], state = {}, rest = {}) => ({
@@ -62,6 +62,15 @@ describe("shownView", () => {
 it("puts your tab first, then the players who come after you", () => {
 	expect(tabOrder(4, 2)).toEqual([2, 3, 0, 1]);
 	expect(tabOrder(3, -1)).toEqual([0, 1, 2]);
+});
+
+it("finds the cards to steal: everybody else's, also of players who are out", () => {
+	const game = race([seat("Ada", { missed: [{ _id: "a" }] }), seat("Sam", { missed: [{ _id: "s" }], out: "hearts" }), seat("Jo")]);
+	expect(lootFor(game, 2)).toEqual([{ seat: 0, name: "Ada", cards: [{ _id: "a" }] }, { seat: 1, name: "Sam", cards: [{ _id: "s" }] }]);
+	expect(lootFor(game, 0).map(({ name }) => name)).toEqual(["Sam"]);
+	const card = (fromSeat?: number) => ({ _id: "x", fromSeat }) as unknown as Event;
+	// Ada's turn: a new card and her own missed one aren't stolen.
+	expect([card(), card(0), card(1), null].map((held) => victimName(game, held))).toEqual([undefined, undefined, "Sam", undefined]);
 });
 
 it("limits the players to what the draw pile is enough for", () => {
