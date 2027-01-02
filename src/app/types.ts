@@ -93,7 +93,6 @@ export interface GameState {
     victor?: string;        // Player ID of the winner (if game is over)
     winners?: number[];     // Competitive games that are over: who won, as indexes in `seats`
     timelineCollaborative: any[];  // Array of event IDs in the timeline
-    canSteal?: boolean;     // Competitive games: the current player placed a card, and may steal one now
     currentTurn: number;    // Whose turn it is: index into seats (several players) or players
     currentEventIndex: number;
     agreedEvents: any[];   // Events that all players have agreed on

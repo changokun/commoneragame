@@ -15,7 +15,6 @@
  * @param waitingFor - On several devices: whose turn it is, when it isn't this player's. Nothing can be drawn then.
  * @param onExpandChange - Callback when a card's expand state changes
  * @param ownLabel - Competitive games: what to call the missed cards, instead of this panel's own words
- * @param onEndTurn - Competitive games, when a card is placed and the turn goes on: the button ends the turn
  * @param others - Competitive games: everybody else's missed cards
  */
 
@@ -37,7 +36,6 @@ interface DrawPanelHorizontalProps {
 	drawnCard?: Event | null;
 	gameState?: GameState;
 	ownLabel?: string;
-	onEndTurn?: () => void;
 	others?: OthersMissedProps;
 	waitingFor?: string;
 }
@@ -55,7 +53,6 @@ export function DrawPanelHorizontal({
 	drawnCard,
 	gameState,
 	ownLabel,
-	onEndTurn,
 	others,
 	waitingFor
 }: DrawPanelHorizontalProps) {
@@ -72,14 +69,14 @@ export function DrawPanelHorizontal({
       {/* Draw Button - fixed at start of row */}
       {/* ====================================================================== */}
       {/* <div className="inline-block pr-4 h-full"> */}
-        {onEndTurn ? <Button size="sm" variant="outline" className="h-full bg-background" onClick={onEndTurn}>End turn</Button> : <Button
+        <Button
           className={`whitespace-nowrap h-full draw cursor-pointer ${(! drawnCard && ! drawStackEmpty && ! isGameOver && ! waitingFor) ? guideClass : ''}`}
           size="sm"
           onClick={onDraw}
           disabled={ !! drawnCard || isGameOver || drawStackEmpty || Boolean(waitingFor)}
         >
           {waitingFor && !isGameOver ? `Waiting for ${waitingFor}` : drawStackEmpty ? "Draw pile empty" : "Draw New Event…"}
-        </Button>}
+        </Button>
       {/* </div> */}
 
       {/* ====================================================================== */}
@@ -93,7 +90,7 @@ export function DrawPanelHorizontal({
       )}
       <MissedCards
         cards={incorrectCards}
-        onPick={isGameOver || waitingFor || onEndTurn ? undefined : onRedraw}
+        onPick={isGameOver || waitingFor ? undefined : onRedraw}
         newlyIncorrectId={newlyIncorrectId}
         allExpanded={allExpanded}
         onExpandChange={onExpandChange}

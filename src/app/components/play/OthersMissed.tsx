@@ -9,8 +9,8 @@ export interface OthersMissedProps {
 	nameOf: (seat: number) => string;
 	/** Is it this device's turn? Otherwise the cards are only there to read. */
 	isMyTurn: boolean;
-	/** Called with the card to steal; undefined = it isn't time for that (yet) */
-	onSteal?: (card: Event) => void;
+	/** Called with the card to steal; undefined = the cards can only be read */
+	onPick?: (card: Event) => void;
 	newlyIncorrectId: string | null;
 	allExpanded?: boolean | null;
 	onExpandChange?: (expanded: boolean, eventId: string) => void;
@@ -22,15 +22,14 @@ export interface OthersMissedProps {
 
 /**
  * OthersMissed: in a competitive game, everybody else's missed cards, below the
- * current player's own in both draw panels. That player can steal one after
- * placing a card, and then each card has a "Steal" button.
+ * current player's own in both draw panels. That player can take any of them as
+ * their card for this turn, by clicking it, as with their own.
  */
-export function OthersMissed({ piles, nameOf, isMyTurn, onSteal, newlyIncorrectId, isRow = false, ...cardProps }: OthersMissedProps) {
+export function OthersMissed({ piles, nameOf, isMyTurn, onPick, newlyIncorrectId, isRow = false, ...cardProps }: OthersMissedProps) {
 	if (piles.length === 0) return null;
 	const label = isMyTurn && !cardProps.isGameOver ? "…or steal one of these mistakes:" : "Everybody else’s mistakes:";
-	const hint = !isMyTurn || cardProps.isGameOver ? undefined
-		: onSteal ? "One try. Right is a point for you. Wrong costs you a heart, and the card is yours."
-		: "Once you’ve placed a card of your own.";
+	// What's different from a card of your own (on desktop, where there's room)
+	const hint = onPick && "If you get it wrong, it becomes your mistake.";
 
 	// display: contents makes a pile's box disappear, so that in the row its name
 	// and cards sit next to those of the others.
@@ -45,8 +44,7 @@ export function OthersMissed({ piles, nameOf, isMyTurn, onSteal, newlyIncorrectI
 					<h4 className="text-xs text-muted-foreground">{nameOf(seat)}</h4>
 					<MissedCards
 						cards={cards}
-						onPick={onSteal}
-						pickLabel="Steal"
+						onPick={onPick}
 						newlyIncorrectId={newlyIncorrectId}
 						cardClassName={isRow ? "w-64" : undefined}
 						{...cardProps}

@@ -27,7 +27,7 @@ import { becomeGuest, gameAddress, playAgain } from "../services/multiplayer";
 import { getStoredAccount, isGuestWaiting, useAccount } from "../services/account";
 import { getApiUrl } from "../config";
 import { countMistakes, mistakeModeOf, getGameEndResult, describeTeamEnd } from "../game/gameEnd";
-import { describeDraw, describeCorrectMove, describeIncorrectMove, describeTurn, describeTurnElsewhere, describeStealChoice, describeTheirDraw, describeTheirMove, describeTheirSteal, describeGap, describePoint } from "../game/announcements";
+import { describeDraw, describeCorrectMove, describeIncorrectMove, describeTurn, describeTurnElsewhere, describeTheirDraw, describeTheirMove, describeTheirSteal, describeGap, describePoint } from "../game/announcements";
 import { currentPlayerName, isHost, isHotSeat, isMultiDevice, isTeamGame, isTurnOf, mayPlay, nextTurn } from "../game/turns";
 import { gapStatuses, sortEventsByDate } from "../game/placement";
 import { gameOfSeat, isRace, lootFor, outText, raceResult, seatIndexOf, shownView, victimName, type Seat, type SeatView } from "../game/race";
@@ -362,13 +362,6 @@ function GameScreen({ gameId }: GameScreenProps) {
 		return () => clearTimeout(timer);
 	}, [isPassing, holder]);
 
-	// This player has placed a card, and may now steal one or end their turn.
-	const isStealTime = Boolean(isCompetitive && isUserTurn && gameState?.state.canSteal && !drawnCard && gameState.state.state === "underway");
-	useEffect(() => {
-		// Added to "Correct. ..." from a moment ago, which a new text would cut off.
-		if (isStealTime) setAnnouncement((previous) => ({ id: previous.id + 1, text: `${previous.text} ${describeStealChoice()}`.trim() }));
-	}, [isStealTime]);
-
 	const guideLevel = myGame?.state ? Math.max(0, 7 - myGame.state.timelineCollaborative.length) : 5;
 	const guideClass = `guide-${guideLevel}`;
 
@@ -617,7 +610,7 @@ function GameScreen({ gameId }: GameScreenProps) {
 		lastTurn.current = game.state.currentTurn;
 		const whoIsNext = describeTurnElsewhere(currentPlayerName(game), isTurnOf(game, userSession?._id ?? ""));
 		if (!move) {
-			// Somebody ended their turn without stealing, or was skipped.
+			// Somebody was skipped.
 			const isNewTurn = turnBefore !== undefined && turnBefore !== game.state.currentTurn;
 			// (On a shared device the handover screen says so.)
 			if (isNewTurn && isMultiDevice(game) && game.state.state === "underway") announce(whoIsNext.trim());
@@ -637,8 +630,7 @@ function GameScreen({ gameId }: GameScreenProps) {
 			: isRace(game)
 				? describePoint(event, game.seats?.[move.seat]?.score ?? 0, game.settings.targetScore)
 				: describeCorrectMove(event, game.state.timelineCollaborative.length, game.settings.targetScore);
-		// canSteal: it's still their turn.
-		announce(describeTheirMove(name, result) + (game.state.state === "underway" && !game.state.canSteal ? whoIsNext : ""));
+		announce(describeTheirMove(name, result) + (game.state.state === "underway" ? whoIsNext : ""));
 	};
 
 	const live = useLiveGame(isMulti && userSession ? gameId : null, handleLiveGame, userSession?._id);
@@ -1183,10 +1175,16 @@ function GameScreen({ gameId }: GameScreenProps) {
 
 	// Helper function to redraw a card from the incorrect stack
 	// Called when user clicks on an incorrect card instead of a random draw
+	// In a competitive game it can be anybody's: taking another player's is stealing.
 	const handleRedrawCard = async (card: any) => {
 		// Spectators can't draw
 		if (!gameState || isSpectator || !isUserTurn) return;
-		if (isCompetitive && isPaused) return; // see handleDrawCard
+		if (isCompetitive) {
+			if (isPaused) return; // see handleDrawCard
+			showView(null); // to your own timeline, where the card has to go
+			// Whose it was, for the header ("Stealing from Sam")
+			card = { ...card, fromSeat: gameState.seats?.findIndex((seat) => seat.missed?.some((other) => other._id === card._id)) };
+		}
 		setLingeringView(null);
 
 		console.log('user wants this card again', card)
@@ -1196,7 +1194,6 @@ function GameScreen({ gameId }: GameScreenProps) {
 		try {
 
 			// Remove from incorrect stack
-			// (In a competitive game it can be anybody's: see handleSteal.)
 			if (isCompetitive) setGameState({
 				...gameState,
 				seats: gameState.seats?.map((seat) => ({ ...seat, missed: seat.missed?.filter((other) => other._id !== card._id) })),
@@ -1223,27 +1220,6 @@ function GameScreen({ gameId }: GameScreenProps) {
 		} catch (error) {
 			console.error("Failed to redraw card:", error);
 		}
-	};
-
-	/** Competitive: try a card that another player missed. The same call, and the API checks that it's time to. */
-	const handleSteal = (card: Event) => {
-		showView(null); // to your own timeline, where it has to go
-		const fromSeat = gameState.seats?.findIndex((seat) => seat.missed?.some((other) => other._id === card._id));
-		handleRedrawCard({ ...card, fromSeat });
-	};
-
-	/** Competitive: done, without stealing. The next player's turn comes from the API. */
-	const handleEndTurn = async () => {
-		if (isPaused) return;
-		setIsPaused(true);
-		if (isSharedRace) announce(""); // nothing new for the handover screen
-		const response = await gameFetch("/end-turn", { method: "POST" }).catch((error) => {
-			console.error("Failed to end the turn:", error);
-			return null;
-		});
-		if (response?.ok) await handleLiveGame({ type: "game", game: await response.json() });
-		else await reloadGame();
-		setIsPaused(false);
 	};
 
 	/**
@@ -1284,14 +1260,13 @@ function GameScreen({ gameId }: GameScreenProps) {
 		// Competitive games: everybody's missed cards are here, the current
 		// player's first and labelled.
 		ownLabel: !isCompetitive ? undefined
-			: !isGameOver && isUserTurn && !isStealTime ? "…or try one of your mistakes again:"
+			: !isGameOver && isUserTurn ? "…or try one of your mistakes again:"
 			: activeSeat === mySeatIndex && !isShared ? "Your mistakes:" : `${gameState.seats?.[activeSeat]?.name}’s mistakes:`,
-		onEndTurn: isStealTime ? handleEndTurn : undefined,
 		others: !isCompetitive ? undefined : {
 			piles: lootFor(gameState, activeSeat),
 			nameOf: (seat: number) => (seat === mySeatIndex && !isShared ? "You" : gameState.seats?.[seat]?.name ?? "Somebody"),
 			isMyTurn: isUserTurn,
-			onSteal: isStealTime ? handleSteal : undefined,
+			onPick: isUserTurn && !isGameOver ? handleRedrawCard : undefined,
 			newlyIncorrectId,
 			allExpanded,
 			onExpandChange: handleExpandChange,
@@ -1447,8 +1422,7 @@ function GameScreen({ gameId }: GameScreenProps) {
 								)}
 								<MissedCards
 									cards={shownGame.state.incorrectCardStack}
-									onPick={isStealTime && !isMyView ? handleSteal : undefined}
-									pickLabel="Steal"
+									onPick={isUserTurn && !isGameOver && !drawnCard ? handleRedrawCard : undefined}
 									newlyIncorrectId={newlyIncorrectId}
 									allExpanded={allExpanded}
 									onExpandChange={handleExpandChange}
