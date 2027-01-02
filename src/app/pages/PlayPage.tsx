@@ -31,7 +31,7 @@ import { countMistakes, mistakeModeOf, getGameEndResult, describeTeamEnd } from 
 import { describeDraw, describeCorrectMove, describeIncorrectMove, describeTurn, describeTurnElsewhere, describeTheirDraw, describeTheirMove, describeTheirSteal, describeGap, describePoint } from "../game/announcements";
 import { currentPlayerName, isHost, isHotSeat, isMultiDevice, isTeamGame, isTurnOf, mayPlay, nextTurn } from "../game/turns";
 import { gapStatuses, sortEventsByDate } from "../game/placement";
-import { describeLooking, gameOfSeat, isRace, lootFor, outText, raceResult, seatIndexOf, shownView, victimName, type Seat, type SeatView } from "../game/race";
+import { describeLooking, gameOfSeat, isRace, lootFor, outText, raceResult, seatIndexOf, shownView, tabOrder, victimName, type Seat, type SeatView } from "../game/race";
 
 /**
  * How many timeline gaps the drawn card's earlier misses rule out, for the
@@ -1420,11 +1420,10 @@ function GameScreen({ gameId }: GameScreenProps) {
 					)}
 
 					<TimelineArea
-						// key: another player's timeline is another list, with its own
-						// scroll position, which comes back with it (useKeptScroll).
-						key={isCompetitive ? view.seat : undefined}
 						scrollMemory={scrollMemory.current}
 						scrollKey={isCompetitive ? view.seat : 0}
+						// The same order as the tabs, which on a shared device has no "You" first
+						place={isCompetitive ? tabOrder(gameState.seats!.length, isShared ? -1 : mySeatIndex).indexOf(view.seat) : 0}
 						game={gameState}
 						eventIds={shownGame.state.timelineCollaborative}
 						drawnCard={showsCard ? drawnCard : null}

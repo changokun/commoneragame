@@ -1,5 +1,6 @@
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { EventCard } from "../EventCard";
+import { SlidingPane, type LeavingRef } from "./SlidingPane";
 import { Timeline, type Watching } from "../Timeline";
 import { isMultiDevice } from "../../game/turns";
 import { isRace } from "../../game/race";
@@ -38,6 +39,8 @@ interface TimelineAreaProps {
 	/** Where the page keeps each timeline's scroll position, and which one this is */
 	scrollMemory: ScrollMemory;
 	scrollKey: number;
+	/** Its place among the players' tabs, for the side it slides in from */
+	place?: number;
 }
 
 /**
@@ -46,11 +49,14 @@ interface TimelineAreaProps {
  */
 export function TimelineArea({
 	game, eventIds, drawnCard, isGameOver, onCorrectMove, onIncorrectMove, newlyPlacedId,
-	allExpanded, onExpandChange, guideClass, watching, onConsider, waitingFor, lookingAt, bar, isOthers = false, hideGaps = false, scrollMemory, scrollKey,
+	allExpanded, onExpandChange, guideClass, watching, onConsider, waitingFor, lookingAt, bar, isOthers = false, hideGaps = false, scrollMemory, scrollKey, place = 0,
 }: TimelineAreaProps) {
 	const hasPlayersBar = isMultiDevice(game) || isRace(game);
 	// What the card's earlier misses said about its date
 	const badRangeTexts = (drawnCard?.strikes ?? []).flatMap((strike) => strike.rangeKnownBad ?? []);
+
+	// The timeline that makes way for another one (see SlidingPane)
+	const leaving: LeavingRef = useRef(null);
 
 	return (
 		<section
@@ -60,8 +66,13 @@ export function TimelineArea({
 		>
 			<h2 id="timeline-heading" className="sr-only">Timeline</h2>
 			{bar}
-			{/* relative: the drawn card's position starts here, under the bar */}
-			<div className={`relative flex min-h-0 flex-1 flex-col ${isOthers ? "bg-muted" : ""}`}>
+			{/* relative: the timeline that slides out lies over this, under the bar.
+			    overflow-x-clip: nothing shows, or can be scrolled to, beside it. */}
+			<div className="relative flex min-h-0 flex-1 flex-col overflow-x-clip">
+			{/* key: another player's timeline is another list, with its own scroll
+			    position, which comes back with it (useKeptScroll).
+			    relative: the drawn card's position starts here. */}
+			<SlidingPane key={scrollKey} place={place} leaving={leaving} className={`relative flex min-h-0 flex-1 flex-col ${isOthers ? "bg-muted" : ""}`}>
 				<Timeline
 					events={eventIds}
 					gameId={game._id}
@@ -99,6 +110,7 @@ export function TimelineArea({
 						lookingAt={lookingAt}
 					/>
 				)}
+			</SlidingPane>
 			</div>
 		</section>
 	);
