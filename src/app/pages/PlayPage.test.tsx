@@ -18,6 +18,9 @@ const game = {
 	remainingEventCount: 5,
 };
 
+/** A timeline of this many cards */
+const cards = (count: number) => Array.from({ length: count }, (_, index) => `e${index + 1}`);
+
 /** Every request, as "METHOD /path token". */
 let calls: string[];
 /** Set to true to make the API reject the account's token as expired. */
@@ -207,7 +210,7 @@ describe("a competitive game on one shared device", () => {
 	/** Ada and Sam, neither with an account; the signed-in p1 owns the device. */
 	const race = (state: object = {}, seats: object[] = [{}, {}], updatedAt = "2027-01-01T00:00:00Z") => ({
 		...game, gameMode: "competitive", updatedAt,
-		seats: [{ name: "Ada", timeline: ["e1"] }, { name: "Sam", timeline: ["e2"] }].map((seat, index) => ({ player: null, missed: [], mistakes: 0, heartsLost: 0, score: 0, ...seat, ...seats[index] })),
+		seats: [{ name: "Ada", timeline: ["e1"] }, { name: "Sam", timeline: ["e2"] }].map((seat, index) => ({ player: null, missed: [], mistakes: 0, heartsLost: 0, ...seat, ...seats[index] })),
 		state: { ...game.state, timelineCollaborative: [], ...state },
 	});
 	let current: ReturnType<typeof race>;
@@ -231,7 +234,7 @@ describe("a competitive game on one shared device", () => {
 		fireEvent.click(await screen.findByRole("button", { name: "I’m Ada, show my timeline" }));
 		expect(await screen.findByText("Event 1")).toBeInTheDocument();
 		// Names, in turn order: there's no "You" on a shared device.
-		expect(screen.getAllByRole("button", { name: /points/ }).map((tab) => tab.getAttribute("aria-label"))).toEqual(["Ada, 0 of 10 points, 3 of 3 hearts left, whose turn it is", "Sam, 0 of 10 points, 3 of 3 hearts left"]);
+		expect(screen.getAllByRole("button", { name: /hearts left/ }).map((tab) => tab.getAttribute("aria-label"))).toEqual(["Ada, 1 event, 3 of 3 hearts left, whose turn it is", "Sam, 1 event, 3 of 3 hearts left"]);
 
 		fireEvent.click(screen.getByRole("button", { name: "Surrender" }));
 		expect(screen.getByRole("alertdialog", { name: /^Ada, are you sure/ })).toBeInTheDocument();
@@ -245,7 +248,7 @@ describe("a competitive game on one shared device", () => {
 	});
 
 	it("celebrates the winner by name", async () => {
-		current = race({ state: "complete", winners: [1] }, [{ place: 2 }, { place: 1, score: 10 }]);
+		current = race({ state: "complete", winners: [1] }, [{ place: 2 }, { place: 1, timeline: cards(10) }]);
 		await open();
 		expect((await screen.findByRole("dialog", { name: "Sam wins" })).className).toContain("victory");
 	});
@@ -392,7 +395,7 @@ describe("PlayPage on several devices", () => {
 	describe("when everybody has their own timeline", () => {
 		/** Ada's turn, unless the changes say otherwise. */
 		const race = (changes: { state?: object; seats?: object[]; endReason?: string } = {}, updatedAt = "2027-01-01T00:00:00Z") => {
-			const own = [{ timeline: ["e1"], missed: [], mistakes: 0, heartsLost: 0, score: 0 }, { timeline: ["e2"], missed: [], mistakes: 1, heartsLost: 1, score: 3 }];
+			const own = [{ timeline: ["e1"], missed: [], mistakes: 0, heartsLost: 0 }, { timeline: ["e2"], missed: [], mistakes: 1, heartsLost: 1 }];
 			return {
 				...multi({ timelineCollaborative: [], currentTurn: 0, ...changes.state }, updatedAt), gameMode: "competitive", endReason: changes.endReason,
 				seats: seats.map((seat, index) => ({ ...seat, ...own[index], ...changes.seats?.[index] })),
@@ -405,13 +408,13 @@ describe("PlayPage on several devices", () => {
 			await open();
 			expect(await screen.findByText("Event 1")).toBeInTheDocument();
 			expect(screen.queryByText("Event 2")).not.toBeInTheDocument();
-			expect(tab(/^Ada, you, 0 of 10 points/)).toHaveAttribute("aria-pressed", "true");
-			// Score and hearts are in the tabs, so not in the header too
-			expect(screen.queryByText(/^Score:/)).not.toBeInTheDocument();
+			expect(tab(/^Ada, you, 1 event/)).toHaveAttribute("aria-pressed", "true");
+			// The length and hearts are in the tabs, so not in the header too
+			expect(screen.queryByText(/^Timeline:/)).not.toBeInTheDocument();
 			expect(screen.queryByTestId("health-bar")).not.toBeInTheDocument();
 
 			act(() => FakeWebSocket.all.at(-1)!.open());
-			fireEvent.click(tab(/^Sam, 3 of 10 points/));
+			fireEvent.click(tab(/^Sam, 1 event/));
 			expect(await screen.findByRole("heading", { name: "Sam’s timeline" })).toBeInTheDocument();
 			expect(screen.getByText("Event 2")).toBeInTheDocument();
 			expect(screen.queryByRole("button", { name: /^Place (before|after|between)/ })).not.toBeInTheDocument();
@@ -430,7 +433,7 @@ describe("PlayPage on several devices", () => {
 			// Your turn starting puts your own timeline on the screen, so wait for that first.
 			expect(await screen.findByText("Your turn")).toBeInTheDocument();
 			expect(await screen.findByText("Event 1")).toBeInTheDocument();
-			fireEvent.click(tab(/^Sam, 3 of 10 points/));
+			fireEvent.click(tab(/^Sam, 1 event/));
 			expect(await screen.findByText("Event 2")).toBeInTheDocument();
 			expect(screen.getByRole("button", { name: "Back to mine" })).toHaveClass("back-to-mine", "guide-0");
 
@@ -439,7 +442,7 @@ describe("PlayPage on several devices", () => {
 			expect(await screen.findByRole("button", { name: /^Place before/ })).toBeInTheDocument();
 			expect(screen.queryByText("Event 2")).not.toBeInTheDocument();
 
-			fireEvent.click(tab(/^Sam, 3 of 10 points/));
+			fireEvent.click(tab(/^Sam, 1 event/));
 			expect(await screen.findByRole("button", { name: "Back to mine" })).not.toHaveClass("guide-0");
 		});
 
@@ -507,14 +510,18 @@ describe("PlayPage on several devices", () => {
 		});
 
 		it("says that the game is about to end, and has its settings to look up", async () => {
-			current = race({ state: { currentTurn: 1 }, seats: [{ score: 10 }] });
+			current = race({ state: { currentTurn: 1 }, seats: [{ timeline: cards(10) }] });
 			await open();
-			expect(await screen.findByText("Ada has 10 points. The game ends when this round is finished.")).toBeInTheDocument();
-			expect(screen.getByText("Sam’s last turn")).toBeInTheDocument();
+			expect(await screen.findByText("Ada has a timeline of 10 events. The game ends after this round, unless it’s a tie.")).toBeInTheDocument();
+
+			// A tie at the end of the round: an extra one
+			current = race({ state: { currentTurn: 0, isTied: true }, seats: [{ timeline: cards(10) }, { timeline: cards(10) }] }, "2027-01-01T00:01:00Z");
+			await receive({ type: "game", game: current });
+			expect(await screen.findByText(/^The game is tied, so we play one more round\./)).toBeInTheDocument();
 
 			fireEvent.click(screen.getByRole("button", { name: "Review Game Settings" }));
 			const dialog = await screen.findByRole("dialog", { name: "Game settings" });
-			expect(within(dialog).getByText(/^The most points, once somebody has 10\. Every card you place is a point/)).toBeInTheDocument();
+			expect(within(dialog).getByText(/^The longest timeline, once one is 10 events long, including the two/)).toBeInTheDocument();
 			expect(within(dialog).getByText("3 each. Mistakes are permanent.")).toBeInTheDocument();
 		});
 
@@ -526,10 +533,10 @@ describe("PlayPage on several devices", () => {
 
 		it("tells a loser who won, with the ranking", async () => {
 			const stats = { placed: 1, missed: 0, bestStreak: 1, secondsPerCard: 4 };
-			current = { ...race({ state: { state: "complete", winners: [1] }, seats: [{ place: 2, score: 2 }, { place: 1, score: 10 }], endReason: "target" }), seatStats: [stats, stats] } as typeof current;
+			current = { ...race({ state: { state: "complete", winners: [1] }, seats: [{ place: 2, timeline: cards(2) }, { place: 1, timeline: cards(10) }], endReason: "target" }), seatStats: [stats, stats] } as typeof current;
 			await open();
 			const dialog = await screen.findByRole("dialog", { name: "Sam wins" });
-			expect(dialog).toHaveAccessibleDescription("Sam completed their timeline by placing 10 events in the right order! You placed 2 events.");
+			expect(dialog).toHaveAccessibleDescription("Sam completed their timeline, with 10 events in the right order! Yours has 2 events.");
 			expect(within(dialog).getAllByRole("rowheader").map((cell) => cell.textContent)).toEqual(["Sam", "You"]);
 			expect(dialog.className).not.toMatch(/defeat|victory/);
 		});

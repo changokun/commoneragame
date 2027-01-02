@@ -145,18 +145,6 @@ export function ContactPage() {
                 </p>
               </details>
               
-              <details className="border rounded-lg p-4 group">
-                <summary className="font-semibold cursor-pointer flex justify-between items-center">
-                  How are scores calculated?
-                  <span className="text-muted-foreground group-hover:text-primary transition-colors">
-                    Open
-                  </span>
-                </summary>
-                <p className="text-muted-foreground mt-3 leading-relaxed">
-                  Scores are based on the accuracy of your timeline. Each correctly placed event earns points, 
-                  with bonus points for perfect timelines. The scoring system rewards both speed and accuracy.
-                </p>
-              </details>
             </div>
           </section>
 					*/}

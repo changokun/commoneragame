@@ -4,7 +4,7 @@ import { MistakeGuide } from "./MistakeGuide";
 import { OnlineDot } from "../OnlineDot";
 import { Hearts, heartsLeft } from "../HealthBar";
 import { mistakeModeOf } from "../../game/gameEnd";
-import { isRace, outText, seatIndexOf, tabOrder } from "../../game/race";
+import { isRace, lengthOf, outText, seatIndexOf, tabOrder } from "../../game/race";
 import type { GameState } from "../../types";
 
 interface PlayerTabsProps {
@@ -32,7 +32,7 @@ export const TAB_STRIP = "h-[41px] flex-shrink-0 flex items-center gap-3 overflo
 
 /**
  * PlayerTabs: the players in turn order, who is there, and whose turn it is. In a
- * competitive game they're buttons with everybody's score and hearts, which show
+ * competitive game they're buttons with the length of everybody's timeline and their hearts, which show
  * that player's cards. The open one looks like the tab of a folder: it's joined to
  * the timeline under it. Yours comes first. An hourglass is for whose turn it is.
  */
@@ -79,14 +79,13 @@ export function PlayerTabs({ game, playerId, online, shownSeat, onShowSeat, mist
 
 				const out = outText(seat);
 				const isShown = index === shownSeat;
-				const score = seat.score ?? 0;
-				const target = game.settings.targetScore;
+				const length = lengthOf(seat);
 				const limit = game.settings.strikeLimit;
 				const lost = seat.heartsLost ?? 0;
 				// One sentence for screen readers, instead of loose words and a number.
 				const label = [
 					// "you" is only said here: the page shows everybody by name
-					seat.name, index === mine && "you", `${score} of ${target} points`, `${heartsLeft(limit, lost)} of ${limit} ${limit === 1 ? "heart" : "hearts"} left`, out, isTurn && "whose turn it is",
+					seat.name, index === mine && "you", `${length} ${length === 1 ? "event" : "events"}`, `${heartsLeft(limit, lost)} of ${limit} ${limit === 1 ? "heart" : "hearts"} left`, out, isTurn && "whose turn it is",
 					online !== null && (isOnline(seat.player) ? "online" : "offline"),
 				].filter(Boolean).join(", ");
 				const tab = (
@@ -103,7 +102,7 @@ export function PlayerTabs({ game, playerId, online, shownSeat, onShowSeat, mist
 							{dot}
 							<span className={out && "line-through"}>{seat.name}</span>
 							{turnIcon}
-							<span className="tabular-nums">{score}{/* On a phone only in the open tab: there's no room in all of them */}<span className={`font-normal text-muted-foreground ${isShown ? "" : "hidden sm:inline"}`}>/{target}</span></span>
+							<span className="tabular-nums">{length}</span>
 							<Hearts limit={limit} lost={lost} mode={mistakeModeOf(game)} isSmall />
 						</button>
 					</li>

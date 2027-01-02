@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { Event, GameState } from "../types";
 import { countMistakes } from "./gameEnd";
-import { describeLastRound, describeLooking, describeMaxRacers, gameOfSeat, lootFor, maxRacers, raceResult, seatIndexOf, shownView, tabOrder, victimName } from "./race";
+import { describeGoal, describeLooking, describeMaxRacers, gameOfSeat, lootFor, maxRacers, raceResult, seatIndexOf, shownView, tabOrder, victimName } from "./race";
 
-const seat = (name: string, changes = {}) => ({ name, player: name.toLowerCase(), timeline: [`${name}1`, `${name}2`], missed: [], mistakes: 0, heartsLost: 0, score: 0, ...changes });
+const seat = (name: string, changes = {}) => ({ name, player: name.toLowerCase(), timeline: [`${name}1`, `${name}2`], missed: [], mistakes: 0, heartsLost: 0, ...changes });
+/** A timeline of this many cards */
+const cards = (count: number) => ({ timeline: Array.from({ length: count }, (_, index) => `e${index}`) });
 const race = (seats = [seat("Ada"), seat("Sam"), seat("Jo")], state = {}, rest = {}) => ({
 	gameMode: "competitive", deviceMode: "multiple", seats, players: [],
 	settings: { targetScore: 10, strikeLimit: 3, mistakeMode: "fixable" },
@@ -37,16 +39,19 @@ it("says whose timeline the current player is looking at", () => {
 	expect(describeLooking(game, -1, 1)).toBe("Ada is looking at Sam’s timeline.");
 });
 
-it("says when the last round is being played", () => {
-	const seats = (...scores: number[]) => scores.map((score, index) => seat(["Ada", "Sam", "Jo"][index], { score }));
-	expect(describeLastRound(race(seats(9, 9, 9), { currentTurn: 1 }))).toBeUndefined();
-	expect(describeLastRound(race(seats(10, 9, 9), { currentTurn: 1 }))).toBe("Ada has 10 points. The game ends when this round is finished.");
-	expect(describeLastRound(race(seats(10, 10, 9), { currentTurn: 2 }))).toMatch(/^Ada and Sam have 10 points/);
+it("says how long the game goes on", () => {
+	const seats = (...lengths: number[]) => lengths.map((length, index) => seat(["Ada", "Sam", "Jo"][index], cards(length)));
+	const goal = { text: "Playing until a timeline is 10 events long", isNear: false };
+	expect(describeGoal(race(seats(9, 9, 9), { currentTurn: 1 }))).toEqual(goal);
+	expect(describeGoal(race(seats(10, 9, 9), { currentTurn: 1 }))).toEqual({ text: "Ada has a timeline of 10 events. The game ends after this round, unless it’s a tie.", isNear: true });
+	expect(describeGoal(race(seats(10, 10, 9), { currentTurn: 2 }))?.text).toMatch(/^Ada and Sam have a timeline of 10/);
 	// Just placed: the turn hasn't passed on yet
-	expect(describeLastRound(race(seats(10, 9, 9)))).toBeUndefined();
-	expect(describeLastRound(race(seats(10, 9, 9), { currentTurn: 1, state: "complete" }))).toBeUndefined();
-	// Out of the game: their points don't end it
-	expect(describeLastRound(race([seat("Ada", { score: 10, out: "left" }), seat("Sam")], { currentTurn: 1 }))).toBeUndefined();
+	expect(describeGoal(race(seats(10, 9, 9)))).toEqual(goal);
+	expect(describeGoal(race(seats(10, 9, 9), { currentTurn: 1, state: "complete" }))).toBeUndefined();
+	// Out of the game: their timeline doesn't end it
+	expect(describeGoal(race([seat("Ada", { ...cards(10), out: "left" }), seat("Sam")], { currentTurn: 1 }))).toEqual(goal);
+	// An extra round, whoever's turn it is
+	expect(describeGoal(race(seats(10, 10, 9), { isTied: true }))).toMatchObject({ text: expect.stringMatching(/^The game is tied, so we play one more round\./), isNear: true });
 });
 
 describe("shownView", () => {
@@ -93,7 +98,7 @@ it("finds the cards to steal: everybody else's, also of players who are out", ()
 
 it("limits the players to what the draw pile is enough for", () => {
 	// The same numbers as in the API's raceService.test.js
-	expect([27, 28, 55, 56, 84, 500].map((events) => maxRacers(events, { targetScore: 10, strikeLimit: 3 }))).toEqual([1, 2, 3, 4, 6, 6]);
+	expect([23, 24, 47, 48, 72, 500].map((events) => maxRacers(events, { targetScore: 10, strikeLimit: 3 }))).toEqual([1, 2, 3, 4, 6, 6]);
 	expect(describeMaxRacers(4)).toMatch(/^Maximum 4 players with these settings\. Add more topics/);
 	expect(describeMaxRacers(6)).toBe("Maximum 6 players with these settings.");
 	expect(describeMaxRacers(1)).toMatch(/^There aren’t enough events for two players/);
@@ -103,34 +108,29 @@ describe("raceResult", () => {
 	const over = (seats: ReturnType<typeof seat>[], winners: number[], endReason = "target") => race(seats, { state: "complete", winners }, { endReason });
 
 	it("is about the completed timeline, for the winner and for the others", () => {
-		const game = over([seat("Ada", { score: 10, place: 1 }), seat("Sam", { score: 8, place: 2 }), seat("Jo", { place: 3 })], [0]);
-		expect(raceResult(game, 0)).toEqual({ title: "You win!", description: "You completed your timeline by placing 10 events in the right order!", isMine: true });
-		expect(raceResult(game, 1)).toEqual({ title: "Ada wins", description: "Ada completed their timeline by placing 10 events in the right order! You placed 8 events.", isMine: false });
-		// Nothing placed: nothing to say about it. The same for a shared device (-1).
-		expect(raceResult(game, 2).description).toBe("Ada completed their timeline by placing 10 events in the right order!");
-		expect(raceResult(game, -1).description).toBe("Ada completed their timeline by placing 10 events in the right order!");
+		const game = over([seat("Ada", { ...cards(10), place: 1 }), seat("Sam", { ...cards(8), place: 2 })], [0]);
+		expect(raceResult(game, 0)).toEqual({ title: "You win!", description: "You completed your timeline, with 10 events in the right order!", isMine: true });
+		expect(raceResult(game, 1)).toEqual({ title: "Ada wins", description: "Ada completed their timeline, with 10 events in the right order! Yours has 8 events.", isMine: false });
+		expect(raceResult(game, -1).description).toBe("Ada completed their timeline, with 10 events in the right order!"); // a shared device
 	});
 
-	it("says what decided it", () => {
-		const points = over([seat("Ada", { score: 10, place: 1 }), seat("Sam", { score: 10, place: 2 })], [0]);
-		expect(raceResult(points, 0).description).toBe("You completed your timeline by placing 10 events in the right order, with the fewest mistakes!");
-		const shared = over([seat("Ada", { score: 10, place: 1 }), seat("Sam", { score: 10, place: 1 }), seat("Jo", { place: 3 })], [0, 1]);
-		expect(raceResult(shared, 0)).toMatchObject({ title: "Shared win", description: "You and Sam each completed a timeline, with 10 events placed and equally few mistakes." });
-		expect(raceResult(shared, 2).description).toMatch(/^Ada and Sam each completed/);
+	it("says what decided a tie when the events ran out", () => {
+		const fewest = over([seat("Ada", { ...cards(11), place: 1 }), seat("Sam", { ...cards(11), place: 2 })], [0], "allPlaced");
+		expect(raceResult(fewest, 0).description).toBe("You completed your timeline, with 11 events in the right order! We ran out of events during a tie, and you made the fewest mistakes.");
+		const shared = over([seat("Ada", { ...cards(11), place: 1 }), seat("Sam", { ...cards(11), place: 1 }), seat("Jo", { place: 3 })], [0, 1], "allPlaced");
+		expect(raceResult(shared, 0)).toMatchObject({ title: "Shared win", description: "You and Sam each completed a timeline, with 11 events in the right order! We ran out of events during a tie, so you share the win." });
+		expect(raceResult(shared, 2).description).toMatch(/^Ada and Sam each completed.* they share the win\. Yours has 2 events\.$/);
 	});
 
 	it("praises careful play when the others ran out of hearts", () => {
-		const game = over([seat("Ada", { score: 6, heartsLost: 1, place: 1 }), seat("Sam", { score: 1, out: "hearts", place: 2 })], [0], "lastStanding");
+		const game = over([seat("Ada", { ...cards(6), heartsLost: 1, place: 1 }), seat("Sam", { out: "hearts", place: 2 })], [0], "lastStanding");
 		expect(raceResult(game, 0).description).toBe("Your careful placing won the game: 6 events in the right order, with 2 hearts to spare.");
-		expect(raceResult(game, 1).description).toBe("Ada’s careful placing won the game: 6 events in the right order, with 2 hearts to spare. You placed 1 event.");
-		const early = over([seat("Ada", { heartsLost: 2, place: 1 }), seat("Sam", { out: "hearts", place: 2 })], [0], "lastStanding");
-		expect(raceResult(early, 0).description).toBe("Your careful placing won the game, with 1 heart to spare.");
+		expect(raceResult(game, 1).description).toBe("Ada’s careful placing won the game: 6 events in the right order, with 2 hearts to spare. Yours has 2 events.");
 	});
 
 	it("doesn't call the winner the one who's left when the others gave up", () => {
-		const left = (score: number) => over([seat("Ada", { score, place: 1 }), seat("Sam", { out: "left", place: 2 })], [0], "lastStanding");
-		expect(raceResult(left(4), 0).description).toBe("You placed 4 events in the right order, and the win is yours.");
-		expect(raceResult(left(4), 1).description).toBe("Ada placed 4 events in the right order, and won the game.");
-		expect(raceResult(left(0), 0).description).toBe("The win is yours.");
+		const left = over([seat("Ada", { ...cards(4), place: 1 }), seat("Sam", { out: "left", place: 2 })], [0], "lastStanding");
+		expect(raceResult(left, 0).description).toBe("Your timeline has 4 events in the right order, and the win is yours.");
+		expect(raceResult(left, 1).description).toBe("Ada won the game, with 4 events in the right order. Yours has 2 events.");
 	});
 });

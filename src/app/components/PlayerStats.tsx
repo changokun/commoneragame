@@ -1,5 +1,5 @@
 import { formatSeconds } from "../utils";
-import { outText, type Seat } from "../game/race";
+import { lengthOf, outText, type Seat } from "../game/race";
 import type { SeatStats } from "../types";
 
 interface PlayerStatsProps {
@@ -32,7 +32,7 @@ export function PlayerStats({ names, stats, race }: PlayerStatsProps) {
 					<tr className="text-xs text-muted-foreground">
 						{race && <th scope="col" className="py-2 pl-5 text-left font-normal"><span className="sr-only">Place</span></th>}
 						<th scope="col" className="py-2 pl-5 pr-2 text-left font-normal">Player</th>
-						<th scope="col" className="px-2 py-2 text-right font-normal">{race ? "Points" : "Placed"}</th>
+						<th scope="col" className="px-2 py-2 text-right font-normal">{race ? "Timeline" : "Placed"}</th>
 						<th scope="col" className="px-2 py-2 text-right font-normal">Missed</th>
 						<th scope="col" className="px-2 py-2 text-right font-normal">{race ? "Stolen" : "Best streak"}</th>
 						<th scope="col" className="py-2 pl-2 pr-5 text-right font-normal">Time per card</th>
@@ -50,7 +50,7 @@ export function PlayerStats({ names, stats, race }: PlayerStatsProps) {
 								{race && index === race.mine ? "You" : names[index]}
 								{out && <span className="block text-xs font-normal text-muted-foreground">{out}</span>}
 							</th>
-							<td className="px-2 text-right font-semibold tabular-nums">{race ? race.seats[index]?.score ?? 0 : player.placed}</td>
+							<td className="px-2 text-right font-semibold tabular-nums">{race ? lengthOf(race.seats[index]) : player.placed}</td>
 							<td className="px-2 text-right font-semibold tabular-nums">{player.missed}</td>
 							<td className="px-2 text-right font-semibold tabular-nums">{race ? player.stolen ?? 0 : player.bestStreak}</td>
 							<td className="pl-2 pr-5 text-right font-semibold tabular-nums whitespace-nowrap">{formatSeconds(player.secondsPerCard)}</td>

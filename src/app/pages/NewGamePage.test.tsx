@@ -147,7 +147,7 @@ describe("NewGamePage players", () => {
 	});
 
 	it("makes a competitive game, and says how many can play", async () => {
-		years = 60; // 10 points + 3 hearts + 1 = 14 each
+		years = 50; // 10 events + 3 hearts - 1 = 12 each
 		signIn();
 		answer = { status: 201, body: { _id: "g1", inviteHash: 123456789, you: { playerId: "p1", name: "Ada" } } };
 		await open();

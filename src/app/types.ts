@@ -83,7 +83,7 @@ export interface GameState {
   gameMode: "competitive" | "collaborative";
   deviceMode: "single" | "multiple";
   settings: {
-    targetScore: number;    // Target score for victory in competitive mode
+    targetScore: number;    // How long a timeline has to be to win, starting cards included
     strikeLimit: number;    // Lives: mistakes allowed before defeat
     mistakeMode?: MistakeMode; // How mistakes count; the API defaults to "permanent"
     turnOrder: string;      // Order in which players take turns
@@ -91,6 +91,7 @@ export interface GameState {
   state: {
     state: string;          // Current state: 'lobby', 'underway', 'over'
     victor?: string;        // Player ID of the winner (if game is over)
+    isTied?: boolean;       // Competitive games: this is an extra round, because the longest timelines were equally long
     winners?: number[];     // Competitive games that are over: who won, as indexes in `seats`
     timelineCollaborative: any[];  // Array of event IDs in the timeline
     currentTurn: number;    // Whose turn it is: index into seats (several players) or players
@@ -123,7 +124,6 @@ export interface GameState {
 		missed?: any[]; // like incorrectCardStack
 		mistakes?: number; // every wrong placement
 		heartsLost?: number; // can be less, in fixable mode
-		score?: number; // cards placed
 		out?: "hearts" | "left"; // why they stopped playing
 		place?: number; // at the end: 1 = won
 	}[];

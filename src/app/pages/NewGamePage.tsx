@@ -615,10 +615,10 @@ export function NewGamePage({ editing }: NewGamePageProps) {
 							<>
 
 								<div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-									{/* Target Score Slider - Play until score is reached */}
+									{/* Target slider: how long a timeline has to be */}
 									<div className="space-y-2">
 										<Label className="flex items-center gap-1">
-											{isCompetitive ? `Play until somebody has ${formData.targetScore} points` : `Play until ${formData.targetScore} events in a timeline`}
+											{`Play until ${formData.targetScore} events in a timeline`}
 											<Tooltip>
 												<TooltipTrigger asChild>
 													<button type="button" aria-label="Help" className="inline-flex p-1 -m-1 rounded-sm cursor-help">
@@ -627,7 +627,7 @@ export function NewGamePage({ editing }: NewGamePageProps) {
 												</TooltipTrigger>
 												<TooltipContent>
 													{isCompetitive
-														? `Every card you place is a point. When somebody has ${formData.targetScore}, the round is finished, so everybody gets equally many turns.`
+														? `When a timeline has ${formData.targetScore} events, the round is finished, so everybody gets equally many turns. The longest timeline wins, and after a tie you play another round.`
 														: `The game is won when the timeline has ${formData.targetScore} events.`}
 												</TooltipContent>
 											</Tooltip>

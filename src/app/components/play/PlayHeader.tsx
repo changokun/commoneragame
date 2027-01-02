@@ -49,7 +49,7 @@ interface PlayHeaderProps {
 
 /**
  * PlayHeader: the play page's compact header, with the turn, the buttons,
- * and the score and hearts unless those are in the players' tabs. Two rows on mobile, a single row on desktop.
+ * and the timeline's length and the hearts unless those are in the players' tabs. Two rows on mobile, a single row on desktop.
  *
  * It only shows what it's given. PlayPage owns the game; the one thing kept
  * here is whether the "are you sure?" dialog is open, which nobody else needs.
@@ -116,7 +116,7 @@ export function PlayHeader({
 					{/* In a competitive game everybody's are in the tabs */}
 					{!isRace(game) && (
 						<>
-							<span title="Timeline length">Score: {game.state.timelineCollaborative.length - 2}</span>
+							<span>Timeline: {game.state.timelineCollaborative.length} of {game.settings.targetScore} events</span>
 							<MistakeGuide text={mistakeGuide} onDismiss={onDismissMistakeGuide}>
 								<HealthBar
 									limit={game.settings.strikeLimit}

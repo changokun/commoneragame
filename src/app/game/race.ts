@@ -1,6 +1,6 @@
 /**
  * Competitive games ("races"): every player has their own timeline, missed
- * cards and hearts, kept on their seat. The best score wins.
+ * cards and hearts, kept on their seat. The longest timeline wins.
  *
  * The API owns the rules (game-phase-api `services/raceService.js`): it deals,
  * counts, passes the turn and decides the ending. This is only about SHOWING
@@ -12,6 +12,9 @@ import type { Event, GameState } from "../types";
 
 /** One player's seat, as it is in a competitive game that has started. */
 export type Seat = NonNullable<GameState["seats"]>[number];
+
+/** What it's all about: how many cards are in a player's timeline, the two they started with included. */
+export const lengthOf = (seat: Seat | undefined): number => seat?.timeline?.length ?? 0;
 
 /** Does every player build a timeline of their own? */
 export const isRace = (game: GameState): boolean => game.gameMode === "competitive" && Boolean(game.seats?.length);
@@ -91,16 +94,15 @@ export function tabOrder(seatCount: number, mine: number): number[] {
 
 /** The most players in a competitive game: everybody waits for everybody else. */
 export const MAX_RACERS = 6;
-const STARTING_CARDS = 2;
 
 /**
  * How many can play, so that the draw pile can't run out. One player uses at
- * most the cards they start with, one per point, and one per heart, where the
- * last point or the last heart ends their game.
+ * most a full timeline's cards and one per heart, where the last card or the last
+ * heart ends their game. (A tie is played on for as long as there are events.)
  * @param events - how many events the game could use (one per year)
  */
 export function maxRacers(events: number, { targetScore, strikeLimit }: { targetScore: number; strikeLimit: number }): number {
-	return Math.min(MAX_RACERS, Math.floor(events / (STARTING_CARDS + targetScore + strikeLimit - 1)));
+	return Math.min(MAX_RACERS, Math.floor(events / (targetScore + strikeLimit - 1)));
 }
 
 /** "Maximum 4 players with these settings", and what to do about it. */
@@ -110,21 +112,35 @@ export function describeMaxRacers(max: number): string {
 	return `Maximum ${max} players with these settings.${max < MAX_RACERS ? ` ${more}` : ""}`;
 }
 
+/** What the line above the tabs says about the end of the game. */
+export interface RaceGoal {
+	text: string;
+	/** Is the end near? Then the line stands out. */
+	isNear: boolean;
+}
+
 /**
- * Is this the last round? Somebody has the target, and the players after them
- * still get their turn. Everybody who plays now plays their last one.
- * @returns who has reached it, as a sentence for the page, or undefined
+ * What everybody is playing for, and whether the game is about to end: somebody
+ * has the target and the others still get their turn, or it was a tie and this is
+ * an extra round.
+ * @returns undefined once the game is over, and for other kinds of games
  */
-export function describeLastRound(game: GameState): string | undefined {
+export function describeGoal(game: GameState): RaceGoal | undefined {
+	if (!isRace(game) || game.state.state !== "underway") return undefined;
 	const seats = game.seats ?? [];
 	const { targetScore } = game.settings;
-	const hasTarget = (seat: Seat | undefined) => !seat?.out && (seat?.score ?? 0) >= targetScore;
+	const hasTarget = (seat: Seat | undefined) => Boolean(seat) && !seat!.out && lengthOf(seat) >= targetScore;
+	const leaders = seats.filter(hasTarget);
+	if (game.state.isTied && leaders.length) {
+		return { text: "The game is tied, so we play one more round. The game will only end if the timelines aren’t the same length at the end of a round, or we run out of available events.", isNear: true };
+	}
 	// The current player having it means that they have just placed the card, and
 	// the turn (or the end) is still on its way from the API.
-	if (!isRace(game) || game.state.state !== "underway" || hasTarget(seats[game.state.currentTurn])) return undefined;
-	const names = seats.filter(hasTarget).map((seat) => seat.name);
-	if (!names.length) return undefined;
-	return `${listNames(names)} ${names.length > 1 ? "have" : "has"} ${targetScore} points. The game ends when this round is finished.`;
+	if (leaders.length && !hasTarget(seats[game.state.currentTurn])) {
+		const names = leaders.map((seat) => seat.name);
+		return { text: `${listNames(names)} ${names.length > 1 ? "have" : "has"} a timeline of ${targetScore} events. The game ends after this round, unless it’s a tie.`, isNear: true };
+	}
+	return { text: `Playing until a timeline is ${targetScore} events long`, isNear: false };
 }
 
 /** Names as a sentence: "Ada and Sam", "Ada, Sam, and Jo". */
@@ -144,7 +160,7 @@ const countOf = (count: number, word: string) => `${count} ${word}${count === 1 
 /**
  * The end screen's headline and sentence. It's about what people built, never
  * about who was left over: a completed timeline, or careful play when the others
- * ran out of hearts. Somebody who didn't win also hears what they placed.
+ * ran out of hearts. Somebody who didn't win also hears how long theirs is.
  * @param mine - this player's seat, or -1
  */
 export function raceResult(game: GameState, mine: number): RaceResult {
@@ -154,31 +170,29 @@ export function raceResult(game: GameState, mine: number): RaceResult {
 	const others = listNames(winners.filter((index) => index !== mine).map((index) => seats[index]?.name ?? "Somebody"));
 	const isShared = winners.length > 1;
 	const winner = seats[winners[0]];
-	const points = winner?.score ?? 0;
-	const isComplete = points >= game.settings.targetScore;
-	// "placed": the two starting cards are in the timeline too, but aren't counted
-	const placed = `${countOf(points, "event")} in the right order`;
+	const length = lengthOf(winner);
+	const isComplete = length >= game.settings.targetScore;
+	const ordered = `${countOf(length, "event")} in the right order`;
+	// The events ran out while the longest timelines were equally long
+	const ranOut = "We ran out of events during a tie";
 
 	let description: string;
 	if (isShared) {
 		const who = isMine ? `You and ${others}` : others;
 		description = isComplete
-			? `${who} each completed a timeline, with ${countOf(points, "event")} placed and equally few mistakes.`
-			: `${who} share the win, with ${countOf(points, "event")} placed each and equally few mistakes.`;
+			? `${who} each completed a timeline, with ${ordered}! ${ranOut}, so ${isMine ? "you" : "they"} share the win.`
+			: `${who} share the win, with ${ordered} each.`;
 	} else if (isComplete) {
-		const isTie = seats.some((seat) => seat.place === 2 && seat.score === points && !seat.out);
-		description = `${isMine ? "You completed your" : `${others} completed their`} timeline by placing ${placed}${isTie ? ", with the fewest mistakes" : ""}!`;
+		const isTie = seats.some((seat) => seat.place === 2 && lengthOf(seat) === length && !seat.out);
+		description = `${isMine ? "You completed your" : `${others} completed their`} timeline, with ${ordered}!${isTie ? ` ${ranOut}, and ${isMine ? "you" : others} made the fewest mistakes.` : ""}`;
 	} else if (game.endReason === "lastStanding" && seats.some((seat) => seat.out === "hearts")) {
 		const spare = `${countOf(game.settings.strikeLimit - (winner?.heartsLost ?? 0), "heart")} to spare`;
-		description = `${isMine ? "Your" : `${others}’s`} careful placing won the game${points ? `: ${placed},` : ","} with ${spare}.`;
+		description = `${isMine ? "Your" : `${others}’s`} careful placing won the game: ${ordered}, with ${spare}.`;
 	} else {
 		// Everybody else left, or the cards ran out
-		description = points
-			? `${isMine ? "You" : others} placed ${placed}, and ${isMine ? "the win is yours" : "won the game"}.`
-			: `The win is ${isMine ? "yours" : `${others}’s`}.`;
+		description = isMine ? `Your timeline has ${ordered}, and the win is yours.` : `${others} won the game, with ${ordered}.`;
 	}
-	const own = seats[mine]?.score ?? 0;
-	if (!isMine && own > 0) description += ` You placed ${countOf(own, "event")}.`;
+	if (!isMine && mine >= 0) description += ` Yours has ${countOf(lengthOf(seats[mine]), "event")}.`;
 
 	return {
 		title: isMine ? (isShared ? "Shared win" : "You win!") : isShared ? "Shared win" : `${others} wins`,

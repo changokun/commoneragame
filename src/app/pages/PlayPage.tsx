@@ -28,10 +28,10 @@ import { becomeGuest, gameAddress, playAgain } from "../services/multiplayer";
 import { getStoredAccount, isGuestWaiting, useAccount } from "../services/account";
 import { getApiUrl } from "../config";
 import { countMistakes, mistakeModeOf, getGameEndResult, describeTeamEnd } from "../game/gameEnd";
-import { describeDraw, describeCorrectMove, describeIncorrectMove, describeTurn, describeTurnElsewhere, describeTheirDraw, describeTheirMove, describeTheirSteal, describeGap, describePoint } from "../game/announcements";
+import { describeDraw, describeCorrectMove, describeIncorrectMove, describeTurn, describeTurnElsewhere, describeTheirDraw, describeTheirMove, describeTheirSteal, describeGap, describeCorrectRaceMove } from "../game/announcements";
 import { currentPlayerName, isHost, isHotSeat, isMultiDevice, isTeamGame, isTurnOf, mayPlay, nextTurn } from "../game/turns";
 import { gapStatuses, sortEventsByDate } from "../game/placement";
-import { describeLastRound, describeLooking, gameOfSeat, isRace, lootFor, outText, raceResult, seatIndexOf, shownView, tabOrder, victimName, type Seat, type SeatView } from "../game/race";
+import { describeGoal, describeLooking, gameOfSeat, isRace, lengthOf, lootFor, outText, raceResult, seatIndexOf, shownView, tabOrder, victimName, type Seat, type SeatView } from "../game/race";
 
 /**
  * How many timeline gaps the drawn card's earlier misses rule out, for the
@@ -616,7 +616,7 @@ function GameScreen({ gameId }: GameScreenProps) {
 		if (move && isRace(game)) lingerAt({ seat: move.seat });
 		const turnBefore = lastTurn.current;
 		lastTurn.current = game.state.currentTurn;
-		const whoIsNext = describeTurnElsewhere(currentPlayerName(game), isTurnOf(game, userSession?._id ?? ""), Boolean(describeLastRound(game)));
+		const whoIsNext = describeTurnElsewhere(currentPlayerName(game), isTurnOf(game, userSession?._id ?? ""));
 		if (!move) {
 			// Somebody was skipped.
 			const isNewTurn = turnBefore !== undefined && turnBefore !== game.state.currentTurn;
@@ -636,7 +636,7 @@ function GameScreen({ gameId }: GameScreenProps) {
 		const result = !move.success
 			? describeIncorrectMove(missed ?? event, countMistakes(theirs, null), game.settings.strikeLimit, isRace(game) ? "their" : "your")
 			: isRace(game)
-				? describePoint(event, game.seats?.[move.seat]?.score ?? 0, game.settings.targetScore)
+				? describeCorrectRaceMove(event, lengthOf(game.seats?.[move.seat]))
 				: describeCorrectMove(event, game.state.timelineCollaborative.length, game.settings.targetScore);
 		announce(describeTheirMove(name, result) + (game.state.state === "underway" ? whoIsNext : ""));
 	};
@@ -837,18 +837,17 @@ function GameScreen({ gameId }: GameScreenProps) {
 	// If user is a spectator, show "{currentPlayerName}'s turn (Spectating)"
 	// On a shared device "Your turn" would say nothing, so always use the name.
 	const victim = isGameOver ? undefined : victimName(gameState, drawnCard);
-	// Competitive: somebody has the target, so whoever plays now plays their last card.
-	const lastRound = describeLastRound(gameState);
-	const turnWord = lastRound ? "last turn" : "turn";
+	// Competitive: how long the game goes on, for the line under the header.
+	const goal = describeGoal(gameState);
 	const statusText = (isShared || isMulti) && isGameOver
 		? "Game over"
 		: isSpectator
 			? `${turnName}’s turn (Spectating)`
 			: amOut ? `You’re out. ${turnName}’s turn`
 			: isUserTurn && !isShared
-				? (victim ? `Stealing from ${victim}` : `Your ${turnWord}`)
+				? (victim ? `Stealing from ${victim}` : "Your turn")
 				: victim ? `${turnName} is stealing from ${victim === mySeat?.name ? "you" : victim}`
-				: `${turnName}’s ${turnWord}`;
+				: `${turnName}’s turn`;
 
 	/**
 	 * What a screen reader should hear about the next turn after a move: nothing
@@ -863,8 +862,7 @@ function GameScreen({ gameId }: GameScreenProps) {
 		});
 		if (result) return "";
 		const name = currentPlayerName(newGameState);
-		const isLast = Boolean(describeLastRound(newGameState));
-		return isShared ? describeTurn(name, isLast) : describeTurnElsewhere(name, isTurnOf(newGameState, userSession._id), isLast);
+		return isShared ? describeTurn(name) : describeTurnElsewhere(name, isTurnOf(newGameState, userSession._id));
 	};
 
 	const handleDrawCard = async () => {
@@ -1052,9 +1050,9 @@ function GameScreen({ gameId }: GameScreenProps) {
 		const drawnCardId = drawnCard._id;
 
 		if (isCompetitive) {
-			const newGame = withMySeat((seat) => ({ timeline: [...(seat.timeline ?? []), drawnCardId], score: (seat.score ?? 0) + 1 }));
+			const newGame = withMySeat((seat) => ({ timeline: [...(seat.timeline ?? []), drawnCardId] }));
 			showMyMove(newGame, setNewlyPlacedId, drawnCardId);
-			const result = describePoint(drawnCard, newGame.seats![mySeatIndex].score!, gameState.settings.targetScore);
+			const result = describeCorrectRaceMove(drawnCard, lengthOf(newGame.seats![mySeatIndex]));
 			// On a shared device the next player reads it too (HandoverScreen).
 			announce(isShared ? describeTheirMove(turnName, result) : result);
 			await reportMove(drawnCardId, true);
@@ -1389,10 +1387,11 @@ function GameScreen({ gameId }: GameScreenProps) {
 				onSurrender={confirmSurrender}
 			/>
 
-			{/* Why the game is about to end. role="status": screen readers hear it too. */}
+			{/* What everybody plays for; blue once the end is near, or it's a tie.
+			    role="status": screen readers hear it when it changes. */}
 			{isCompetitive && (
-				<p role="status" className="flex-shrink-0 border-b border-border bg-guide px-4 py-1.5 text-center text-sm font-medium text-guide-foreground empty:hidden">
-					{lastRound}
+				<p role="status" className={`flex-shrink-0 border-b border-border px-4 text-center text-balance empty:hidden ${goal?.isNear ? "bg-guide py-1.5 text-xs sm:text-sm font-medium text-guide-foreground" : "py-1 text-xs text-muted-foreground"}`}>
+					{goal?.text}
 				</p>
 			)}
 
@@ -1415,7 +1414,7 @@ function GameScreen({ gameId }: GameScreenProps) {
 			)}
 
 			{isSharedRace && (
-				// Everybody's points, in turn order. Nobody is "you" here, and nobody
+				// Everybody's timeline length, in turn order. Nobody is "you" here, and nobody
 				// can be offline: that's what the two empty props say.
 				<section aria-label="Players" className={TAB_STRIP}>
 					<PlayerTabs game={gameState} playerId={undefined} online={null} shownSeat={view.seat} onShowSeat={(seat) => showView({ seat })} />

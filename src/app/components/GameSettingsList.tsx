@@ -25,7 +25,7 @@ export function GameSettingsList({ game }: GameSettingsListProps) {
 		topics.length > 0 && ["Topics", topics.join(", ")],
 		stack?.difficultyMin && stack.difficultyMax && ["Difficulty", difficultyRangeLabel([stack.difficultyMin, stack.difficultyMax])],
 		["To win", isCompetitive
-			? `The most points, once somebody has ${settings.targetScore}. Every card you place is a point; the two you start with aren’t. The round is always finished, so everybody gets equally many turns.`
+			? `The longest timeline, once one is ${settings.targetScore} events long, including the two it starts with. The round is always finished, so everybody gets equally many turns. After a tie, you play another round.`
 			: `${settings.targetScore} events in the timeline, including the two it starts with`],
 		["Hearts", `${settings.strikeLimit}${isCompetitive ? " each" : isForSeveral ? ", shared" : ""}. ${settings.mistakeMode === "fixable" ? "Mistakes can be fixed." : "Mistakes are permanent."}`],
 	].filter(Boolean) as [string, string][];

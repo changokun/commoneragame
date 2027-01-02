@@ -127,7 +127,7 @@ export function Lobby({ code }: LobbyProps) {
 				<h1 className="text-3xl font-bold">{isIn ? "Waiting for players" : `Join ${hostName}’s game`}</h1>
 				<p className="text-muted-foreground">
 					{isCompetitive
-						? "Everybody builds their own timeline. You take turns in the order below, and the most points win."
+						? "Everybody builds their own timeline. You take turns in the order below, and the longest timeline wins."
 						: "You build one timeline together, and take turns in the order below."}
 				</p>
 			</div>

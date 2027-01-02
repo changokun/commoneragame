@@ -42,13 +42,11 @@ export function describeCorrectMove(event: Event, timelineLength: number, target
 }
 
 /**
- * Sentence for a correct placement in a competitive game, where it's a point for
- * one player.
- *
- * @param score - that player's points now
+ * The same in a competitive game, where a timeline is one player's and the target
+ * isn't always the end of it.
  */
-export function describePoint(event: Event, score: number, targetScore: number): string {
-	return `Correct. ${event.title}, ${formatEventDateForDisplay(event)}. Score: ${score} of ${targetScore}.`;
+export function describeCorrectRaceMove(event: Event, timelineLength: number): string {
+	return `Correct. ${event.title}, ${formatEventDateForDisplay(event)}. Timeline: ${timelineLength} events.`;
 }
 
 /**
@@ -74,10 +72,9 @@ export function describeIncorrectMove(event: Event, livesLost: number, limit: nu
  * the result of the move before it.
  *
  * @param name - the player whose turn it is now
- * @param isLast - competitive games: is this the last round?
  */
-export function describeTurn(name: string, isLast = false): string {
-	return ` ${name}, it’s your ${isLast ? "last " : ""}turn.`;
+export function describeTurn(name: string): string {
+	return ` ${name}, it’s your turn.`;
 }
 
 /**
@@ -85,11 +82,9 @@ export function describeTurn(name: string, isLast = false): string {
  *
  * @param name - the player whose turn it is now
  * @param isMe - is that the listener?
- * @param isLast - competitive games: is this the last round?
  */
-export function describeTurnElsewhere(name: string, isMe: boolean, isLast = false): string {
-	const turn = isLast ? "last turn" : "turn";
-	return isMe ? ` It’s your ${turn}.` : ` Now it’s ${name}’s ${turn}.`;
+export function describeTurnElsewhere(name: string, isMe: boolean): string {
+	return isMe ? " It’s your turn." : ` Now it’s ${name}’s turn.`;
 }
 
 /**
