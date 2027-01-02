@@ -1,14 +1,16 @@
 import { useState } from "react";
 import { Link } from "react-router";
-import { Flag, Loader2, PlusCircle, RotateCcw } from "lucide-react";
+import { Flag, Loader2, PlusCircle, RotateCcw, SlidersHorizontal } from "lucide-react";
 import { AccountLink } from "../AccountLink";
 import type { PlayAgainButton } from "../GameEndScreen";
+import { GameSettingsList } from "../GameSettingsList";
 import { HealthBar } from "../HealthBar";
 import {
 	AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
 	AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "../ui/alert-dialog";
 import { Button } from "../ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "../ui/dialog";
 import { MistakeGuide } from "./MistakeGuide";
 import { countMistakes, mistakeModeOf } from "../../game/gameEnd";
 import { isRace } from "../../game/race";
@@ -75,8 +77,26 @@ export function PlayHeader({
 						</Button>
 					)}
 				</div>
+				{/* Only the icon on a phone. lg:order-1: after the other buttons, which
+				    are in the next row's box. */}
+				<Dialog>
+					<DialogTrigger asChild>
+						<Button variant="ghost" size="sm" aria-label="Review Game Settings" title="Review Game Settings" className="ml-auto text-muted-foreground lg:order-1 lg:ml-0">
+							<SlidersHorizontal aria-hidden="true" />
+							<span className="hidden sm:inline">Review Game Settings</span>
+						</Button>
+					</DialogTrigger>
+					{/* aria-describedby undefined: the list is the content, so there's no
+					    separate description for Radix to ask for. */}
+					<DialogContent aria-describedby={undefined} className="z-[1000] max-h-[calc(100%-2rem)] overflow-y-auto">
+						<DialogHeader>
+							<DialogTitle>Game settings</DialogTitle>
+						</DialogHeader>
+						<GameSettingsList game={game} />
+					</DialogContent>
+				</Dialog>
 				{/* Signing in mid-game keeps the game (the account claims it) and comes back here. */}
-				<AccountLink returnTo={`/play/${game._id}`} className="ml-auto lg:order-last" />
+				<AccountLink returnTo={`/play/${game._id}`} className="lg:ml-auto lg:order-last" />
 			</div>
 
 			{/* Row 2 (mobile) / inline (desktop): status pill + spectator + stats */}

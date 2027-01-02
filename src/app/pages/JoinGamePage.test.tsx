@@ -120,7 +120,7 @@ describe("JoinGamePage", () => {
 		expect(screen.getByText("Science")).toBeInTheDocument();
 		expect(screen.queryByRole("link", { name: "Change settings" })).not.toBeInTheDocument(); // not the host
 		act(() => FakeWebSocket.all.at(-1)!.receive({ type: "game", game: { ...make([host], "lobby", "2027-01-01T00:01:00Z"), settings: { targetScore: 20, strikeLimit: 3 } } }));
-		expect(screen.getByText("20 events in the timeline")).toBeInTheDocument();
+		expect(screen.getByText(/^20 events in the timeline/)).toBeInTheDocument();
 	});
 
 	it("lets the host change the settings, starting from the game's own", async () => {
@@ -150,7 +150,7 @@ describe("JoinGamePage", () => {
 		await open();
 		expect(await screen.findByRole("heading", { name: "Players (2 of 3)" })).toBeInTheDocument();
 		expect(screen.getByRole("button", { name: "Join the game" })).toBeInTheDocument();
-		expect(screen.getByText("The most points, once somebody has 10")).toBeInTheDocument();
+		expect(screen.getByText(/^The most points, once somebody has 10\./)).toBeInTheDocument();
 		act(() => FakeWebSocket.all.at(-1)!.receive({ type: "game", game: { ...make([host, sam], "lobby", "2027-01-01T00:01:00Z"), gameMode: "competitive", maxPlayers: 2 } }));
 		expect(screen.getByRole("status")).toHaveTextContent("This game is full. Ada can make room by changing the settings.");
 		expect(screen.queryByRole("button", { name: "Join the game" })).not.toBeInTheDocument();

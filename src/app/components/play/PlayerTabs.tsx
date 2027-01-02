@@ -80,12 +80,13 @@ export function PlayerTabs({ game, playerId, online, shownSeat, onShowSeat, mist
 				const out = outText(seat);
 				const isShown = index === shownSeat;
 				const score = seat.score ?? 0;
+				const target = game.settings.targetScore;
 				const limit = game.settings.strikeLimit;
 				const lost = seat.heartsLost ?? 0;
 				// One sentence for screen readers, instead of loose words and a number.
 				const label = [
 					// "you" is only said here: the page shows everybody by name
-					seat.name, index === mine && "you", `${score} ${score === 1 ? "point" : "points"}`, `${heartsLeft(limit, lost)} of ${limit} ${limit === 1 ? "heart" : "hearts"} left`, out, isTurn && "whose turn it is",
+					seat.name, index === mine && "you", `${score} of ${target} points`, `${heartsLeft(limit, lost)} of ${limit} ${limit === 1 ? "heart" : "hearts"} left`, out, isTurn && "whose turn it is",
 					online !== null && (isOnline(seat.player) ? "online" : "offline"),
 				].filter(Boolean).join(", ");
 				const tab = (
@@ -102,7 +103,7 @@ export function PlayerTabs({ game, playerId, online, shownSeat, onShowSeat, mist
 							{dot}
 							<span className={out && "line-through"}>{seat.name}</span>
 							{turnIcon}
-							<span className="tabular-nums">{score}</span>
+							<span className="tabular-nums">{score}{/* On a phone only in the open tab: there's no room in all of them */}<span className={`font-normal text-muted-foreground ${isShown ? "" : "hidden sm:inline"}`}>/{target}</span></span>
 							<Hearts limit={limit} lost={lost} mode={mistakeModeOf(game)} isSmall />
 						</button>
 					</li>

@@ -231,7 +231,7 @@ describe("a competitive game on one shared device", () => {
 		fireEvent.click(await screen.findByRole("button", { name: "I’m Ada, show my timeline" }));
 		expect(await screen.findByText("Event 1")).toBeInTheDocument();
 		// Names, in turn order: there's no "You" on a shared device.
-		expect(screen.getAllByRole("button", { name: /points/ }).map((tab) => tab.getAttribute("aria-label"))).toEqual(["Ada, 0 points, 3 of 3 hearts left, whose turn it is", "Sam, 0 points, 3 of 3 hearts left"]);
+		expect(screen.getAllByRole("button", { name: /points/ }).map((tab) => tab.getAttribute("aria-label"))).toEqual(["Ada, 0 of 10 points, 3 of 3 hearts left, whose turn it is", "Sam, 0 of 10 points, 3 of 3 hearts left"]);
 
 		fireEvent.click(screen.getByRole("button", { name: "Surrender" }));
 		expect(screen.getByRole("alertdialog", { name: /^Ada, are you sure/ })).toBeInTheDocument();
@@ -405,13 +405,13 @@ describe("PlayPage on several devices", () => {
 			await open();
 			expect(await screen.findByText("Event 1")).toBeInTheDocument();
 			expect(screen.queryByText("Event 2")).not.toBeInTheDocument();
-			expect(tab(/^Ada, you, 0 points/)).toHaveAttribute("aria-pressed", "true");
+			expect(tab(/^Ada, you, 0 of 10 points/)).toHaveAttribute("aria-pressed", "true");
 			// Score and hearts are in the tabs, so not in the header too
 			expect(screen.queryByText(/^Score:/)).not.toBeInTheDocument();
 			expect(screen.queryByTestId("health-bar")).not.toBeInTheDocument();
 
 			act(() => FakeWebSocket.all.at(-1)!.open());
-			fireEvent.click(tab(/^Sam, 3 points/));
+			fireEvent.click(tab(/^Sam, 3 of 10 points/));
 			expect(await screen.findByRole("heading", { name: "Sam’s timeline" })).toBeInTheDocument();
 			expect(screen.getByText("Event 2")).toBeInTheDocument();
 			expect(screen.queryByRole("button", { name: /^Place (before|after|between)/ })).not.toBeInTheDocument();
@@ -430,7 +430,7 @@ describe("PlayPage on several devices", () => {
 			// Your turn starting puts your own timeline on the screen, so wait for that first.
 			expect(await screen.findByText("Your turn")).toBeInTheDocument();
 			expect(await screen.findByText("Event 1")).toBeInTheDocument();
-			fireEvent.click(tab(/^Sam, 3 points/));
+			fireEvent.click(tab(/^Sam, 3 of 10 points/));
 			expect(await screen.findByText("Event 2")).toBeInTheDocument();
 			expect(screen.getByRole("button", { name: "Back to mine" })).toHaveClass("back-to-mine", "guide-0");
 
@@ -439,7 +439,7 @@ describe("PlayPage on several devices", () => {
 			expect(await screen.findByRole("button", { name: /^Place before/ })).toBeInTheDocument();
 			expect(screen.queryByText("Event 2")).not.toBeInTheDocument();
 
-			fireEvent.click(tab(/^Sam, 3 points/));
+			fireEvent.click(tab(/^Sam, 3 of 10 points/));
 			expect(await screen.findByRole("button", { name: "Back to mine" })).not.toHaveClass("guide-0");
 		});
 
@@ -506,6 +506,18 @@ describe("PlayPage on several devices", () => {
 			expect(screen.queryByRole("region", { name: "Missed by Sam" })).not.toBeInTheDocument();
 		});
 
+		it("says that the game is about to end, and has its settings to look up", async () => {
+			current = race({ state: { currentTurn: 1 }, seats: [{ score: 10 }] });
+			await open();
+			expect(await screen.findByText("Ada has 10 points. The game ends when this round is finished.")).toBeInTheDocument();
+			expect(screen.getByText("Sam’s last turn")).toBeInTheDocument();
+
+			fireEvent.click(screen.getByRole("button", { name: "Review Game Settings" }));
+			const dialog = await screen.findByRole("dialog", { name: "Game settings" });
+			expect(within(dialog).getByText(/^The most points, once somebody has 10\. Every card you place is a point/)).toBeInTheDocument();
+			expect(within(dialog).getByText("3 each. Mistakes are permanent.")).toBeInTheDocument();
+		});
+
 		it("says who is stealing from whom", async () => {
 			current = race({ state: { currentTurn: 1, limbo: { _id: "e3", fromSeat: 0 } } });
 			await open();
@@ -517,7 +529,7 @@ describe("PlayPage on several devices", () => {
 			current = { ...race({ state: { state: "complete", winners: [1] }, seats: [{ place: 2, score: 2 }, { place: 1, score: 10 }], endReason: "target" }), seatStats: [stats, stats] } as typeof current;
 			await open();
 			const dialog = await screen.findByRole("dialog", { name: "Sam wins" });
-			expect(dialog).toHaveAccessibleDescription("Sam completed their timeline, with 10 events in the right order! You placed 2 events.");
+			expect(dialog).toHaveAccessibleDescription("Sam completed their timeline by placing 10 events in the right order! You placed 2 events.");
 			expect(within(dialog).getAllByRole("rowheader").map((cell) => cell.textContent)).toEqual(["Sam", "You"]);
 			expect(dialog.className).not.toMatch(/defeat|victory/);
 		});

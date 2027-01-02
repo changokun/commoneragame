@@ -62,7 +62,7 @@ export function TimelineArea({
 		<section
 			aria-labelledby="timeline-heading"
 			// The bar with the players takes another 41px
-			className={`flex flex-col ${hasPlayersBar ? "h-[calc(100vh-89px-49px-41px)] lg:h-[calc(100vh-53px-41px)]" : "h-[calc(100vh-89px-49px)] lg:h-[calc(100vh-53px)]"} lg:max-w-[800px] lg:flex-1 lg:order-1 relative z-20 overflow-y-auto`}
+			className={`flex flex-col ${hasPlayersBar ? "h-[calc(100vh-89px-49px-41px)] lg:h-[calc(100vh-53px-41px)]" : "h-[calc(100vh-89px-49px)] lg:h-[calc(100vh-53px)]"} max-h-full lg:max-w-[800px] lg:flex-1 lg:order-1 relative z-20 overflow-y-auto`}
 		>
 			<h2 id="timeline-heading" className="sr-only">Timeline</h2>
 			{bar}

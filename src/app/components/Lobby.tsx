@@ -1,12 +1,12 @@
-import { Fragment, useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link, Navigate } from "react-router";
 import { Check, Copy, Loader2, Share2, X } from "lucide-react";
+import { GameSettingsList } from "./GameSettingsList";
 import { Button } from "./ui/button";
 import { Card } from "./ui/card";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 import { OnlineDot } from "./OnlineDot";
-import { difficultyRangeLabel, gameDates } from "../game/presets";
 import { describeMaxRacers, MAX_RACERS } from "../game/race";
 import { MIN_SEATS } from "../game/seats";
 import { isHost, mayPlay } from "../game/turns";
@@ -222,35 +222,13 @@ interface SettingsProps {
  * so friends notice when the host changes something.
  */
 function Settings({ game, changeAddress }: SettingsProps) {
-	const { stack, settings, preset } = game;
-	const { from, to } = gameDates(game);
-	const topics = stack?.tagNames ?? [];
-	// The rows of the list. `false` ones are filtered out below.
-	const rows = [
-		preset && ["Game", preset],
-		stack && ["Years", `${from} to ${to}`],
-		topics.length > 0 && ["Topics", topics.join(", ")],
-		stack?.difficultyMin && stack.difficultyMax && ["Difficulty", difficultyRangeLabel([stack.difficultyMin, stack.difficultyMax])],
-		["To win", game.gameMode === "competitive" ? `The most points, once somebody has ${settings.targetScore}` : `${settings.targetScore} events in the timeline`],
-		["Hearts", `${settings.strikeLimit}${game.gameMode === "competitive" ? " each" : ", shared"}. ${settings.mistakeMode === "fixable" ? "Mistakes can be fixed." : "Mistakes are permanent."}`],
-	].filter(Boolean) as [string, string][];
-
 	return (
 		<section aria-labelledby="settings-heading" className="space-y-3">
 			<div className="flex flex-wrap items-center justify-between gap-2">
 				<h2 id="settings-heading" className="text-lg font-semibold">Game settings</h2>
 				{changeAddress && <Button asChild variant="outline" size="sm"><Link to={changeAddress}>Change settings</Link></Button>}
 			</div>
-			{/* <dl>: a list of names and values. aria-live: screen readers hear a change. */}
-			<dl aria-live="polite" className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-				{rows.map(([label, value]) => (
-					// Fragment with a key: two cells per row, without an element around them.
-					<Fragment key={label}>
-						<dt className="text-muted-foreground">{label}</dt>
-						<dd>{value}</dd>
-					</Fragment>
-				))}
-			</dl>
+			<GameSettingsList game={game} />
 		</section>
 	);
 }

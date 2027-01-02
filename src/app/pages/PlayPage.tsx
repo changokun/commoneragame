@@ -31,7 +31,7 @@ import { countMistakes, mistakeModeOf, getGameEndResult, describeTeamEnd } from 
 import { describeDraw, describeCorrectMove, describeIncorrectMove, describeTurn, describeTurnElsewhere, describeTheirDraw, describeTheirMove, describeTheirSteal, describeGap, describePoint } from "../game/announcements";
 import { currentPlayerName, isHost, isHotSeat, isMultiDevice, isTeamGame, isTurnOf, mayPlay, nextTurn } from "../game/turns";
 import { gapStatuses, sortEventsByDate } from "../game/placement";
-import { describeLooking, gameOfSeat, isRace, lootFor, outText, raceResult, seatIndexOf, shownView, tabOrder, victimName, type Seat, type SeatView } from "../game/race";
+import { describeLastRound, describeLooking, gameOfSeat, isRace, lootFor, outText, raceResult, seatIndexOf, shownView, tabOrder, victimName, type Seat, type SeatView } from "../game/race";
 
 /**
  * How many timeline gaps the drawn card's earlier misses rule out, for the
@@ -616,7 +616,7 @@ function GameScreen({ gameId }: GameScreenProps) {
 		if (move && isRace(game)) lingerAt({ seat: move.seat });
 		const turnBefore = lastTurn.current;
 		lastTurn.current = game.state.currentTurn;
-		const whoIsNext = describeTurnElsewhere(currentPlayerName(game), isTurnOf(game, userSession?._id ?? ""));
+		const whoIsNext = describeTurnElsewhere(currentPlayerName(game), isTurnOf(game, userSession?._id ?? ""), Boolean(describeLastRound(game)));
 		if (!move) {
 			// Somebody was skipped.
 			const isNewTurn = turnBefore !== undefined && turnBefore !== game.state.currentTurn;
@@ -837,15 +837,18 @@ function GameScreen({ gameId }: GameScreenProps) {
 	// If user is a spectator, show "{currentPlayerName}'s turn (Spectating)"
 	// On a shared device "Your turn" would say nothing, so always use the name.
 	const victim = isGameOver ? undefined : victimName(gameState, drawnCard);
+	// Competitive: somebody has the target, so whoever plays now plays their last card.
+	const lastRound = describeLastRound(gameState);
+	const turnWord = lastRound ? "last turn" : "turn";
 	const statusText = (isShared || isMulti) && isGameOver
 		? "Game over"
 		: isSpectator
 			? `${turnName}’s turn (Spectating)`
 			: amOut ? `You’re out. ${turnName}’s turn`
 			: isUserTurn && !isShared
-				? (victim ? `Stealing from ${victim}` : "Your turn")
+				? (victim ? `Stealing from ${victim}` : `Your ${turnWord}`)
 				: victim ? `${turnName} is stealing from ${victim === mySeat?.name ? "you" : victim}`
-				: `${turnName}’s turn`;
+				: `${turnName}’s ${turnWord}`;
 
 	/**
 	 * What a screen reader should hear about the next turn after a move: nothing
@@ -860,7 +863,8 @@ function GameScreen({ gameId }: GameScreenProps) {
 		});
 		if (result) return "";
 		const name = currentPlayerName(newGameState);
-		return isShared ? describeTurn(name) : describeTurnElsewhere(name, isTurnOf(newGameState, userSession._id));
+		const isLast = Boolean(describeLastRound(newGameState));
+		return isShared ? describeTurn(name, isLast) : describeTurnElsewhere(name, isTurnOf(newGameState, userSession._id), isLast);
 	};
 
 	const handleDrawCard = async () => {
@@ -1337,7 +1341,8 @@ function GameScreen({ gameId }: GameScreenProps) {
 
 	// Mobile: the draw button and the missed cards in a row above the timeline.
 	const mobileHand = (isUserTurn || isGameOver || isServerLed) && (
-		<section aria-labelledby="hand-heading-mobile" className={`lg:hidden flex-shrink-0 border-b border-border ${isPaused && !isGameOver ? "opacity-50 pointer-events-none" : ""}`}>
+		// isolate: the draw button's high z-index counts only in here, so it stays under dialogs
+		<section aria-labelledby="hand-heading-mobile" className={`isolate lg:hidden flex-shrink-0 border-b border-border ${isPaused && !isGameOver ? "opacity-50 pointer-events-none" : ""}`}>
 			<h2 id="hand-heading-mobile" className="sr-only">Draw pile and missed cards</h2>
 			<DrawPanelHorizontal {...drawPanelProps} />
 		</section>
@@ -1383,6 +1388,13 @@ function GameScreen({ gameId }: GameScreenProps) {
 				quitter={isSharedRace ? turnName : undefined}
 				onSurrender={confirmSurrender}
 			/>
+
+			{/* Why the game is about to end. role="status": screen readers hear it too. */}
+			{isCompetitive && (
+				<p role="status" className="flex-shrink-0 border-b border-border bg-guide px-4 py-1.5 text-center text-sm font-medium text-guide-foreground empty:hidden">
+					{lastRound}
+				</p>
+			)}
 
 			{/* Competitive: above the tabs, so that the open tab touches its timeline. */}
 			{isCompetitive && mobileHand}

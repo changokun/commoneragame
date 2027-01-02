@@ -74,9 +74,10 @@ export function describeIncorrectMove(event: Event, livesLost: number, limit: nu
  * the result of the move before it.
  *
  * @param name - the player whose turn it is now
+ * @param isLast - competitive games: is this the last round?
  */
-export function describeTurn(name: string): string {
-	return ` ${name}, it’s your turn.`;
+export function describeTurn(name: string, isLast = false): string {
+	return ` ${name}, it’s your ${isLast ? "last " : ""}turn.`;
 }
 
 /**
@@ -84,9 +85,11 @@ export function describeTurn(name: string): string {
  *
  * @param name - the player whose turn it is now
  * @param isMe - is that the listener?
+ * @param isLast - competitive games: is this the last round?
  */
-export function describeTurnElsewhere(name: string, isMe: boolean): string {
-	return isMe ? " It’s your turn." : ` Now it’s ${name}’s turn.`;
+export function describeTurnElsewhere(name: string, isMe: boolean, isLast = false): string {
+	const turn = isLast ? "last turn" : "turn";
+	return isMe ? ` It’s your ${turn}.` : ` Now it’s ${name}’s ${turn}.`;
 }
 
 /**

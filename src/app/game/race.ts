@@ -110,6 +110,23 @@ export function describeMaxRacers(max: number): string {
 	return `Maximum ${max} players with these settings.${max < MAX_RACERS ? ` ${more}` : ""}`;
 }
 
+/**
+ * Is this the last round? Somebody has the target, and the players after them
+ * still get their turn. Everybody who plays now plays their last one.
+ * @returns who has reached it, as a sentence for the page, or undefined
+ */
+export function describeLastRound(game: GameState): string | undefined {
+	const seats = game.seats ?? [];
+	const { targetScore } = game.settings;
+	const hasTarget = (seat: Seat | undefined) => !seat?.out && (seat?.score ?? 0) >= targetScore;
+	// The current player having it means that they have just placed the card, and
+	// the turn (or the end) is still on its way from the API.
+	if (!isRace(game) || game.state.state !== "underway" || hasTarget(seats[game.state.currentTurn])) return undefined;
+	const names = seats.filter(hasTarget).map((seat) => seat.name);
+	if (!names.length) return undefined;
+	return `${listNames(names)} ${names.length > 1 ? "have" : "has"} ${targetScore} points. The game ends when this round is finished.`;
+}
+
 /** Names as a sentence: "Ada and Sam", "Ada, Sam, and Jo". */
 const listNames = (names: string[]) => new Intl.ListFormat("en").format(names);
 
@@ -139,6 +156,7 @@ export function raceResult(game: GameState, mine: number): RaceResult {
 	const winner = seats[winners[0]];
 	const points = winner?.score ?? 0;
 	const isComplete = points >= game.settings.targetScore;
+	// "placed": the two starting cards are in the timeline too, but aren't counted
 	const placed = `${countOf(points, "event")} in the right order`;
 
 	let description: string;
@@ -149,7 +167,7 @@ export function raceResult(game: GameState, mine: number): RaceResult {
 			: `${who} share the win, with ${countOf(points, "event")} placed each and equally few mistakes.`;
 	} else if (isComplete) {
 		const isTie = seats.some((seat) => seat.place === 2 && seat.score === points && !seat.out);
-		description = `${isMine ? "You completed your" : `${others} completed their`} timeline, with ${placed}${isTie ? " and the fewest mistakes" : ""}!`;
+		description = `${isMine ? "You completed your" : `${others} completed their`} timeline by placing ${placed}${isTie ? ", with the fewest mistakes" : ""}!`;
 	} else if (game.endReason === "lastStanding" && seats.some((seat) => seat.out === "hearts")) {
 		const spare = `${countOf(game.settings.strikeLimit - (winner?.heartsLost ?? 0), "heart")} to spare`;
 		description = `${isMine ? "Your" : `${others}’s`} careful placing won the game${points ? `: ${placed},` : ","} with ${spare}.`;
