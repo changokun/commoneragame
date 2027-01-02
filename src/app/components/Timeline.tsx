@@ -134,6 +134,8 @@ interface TimelineProps {
 export interface Watching {
 	name: string;
 	gap: Gap | null;
+	/** Scroll along with them? Otherwise their gap is only marked */
+	isFollowed: boolean;
 }
 
 interface PlacementOptionProps {
@@ -192,7 +194,7 @@ export function Timeline({ events: eventIds, gameId, drawnCard, handleCorrectMov
 	// player's timeline doesn't flash the grey placeholders first.
   const [events, setEvents] = useState<any[]>(() => cachedTimeline(eventIds, gameId) ?? []);
   const [isLoading, setIsLoading] = useState(() => cachedTimeline(eventIds, gameId) === null);
-	const { container, ownScrollProps } = useFollowGap(watching?.gap);
+	const { container, ownScrollProps } = useFollowGap(watching?.isFollowed ? watching.gap : null);
 	const keepScroll = useKeptScroll(container, scrollMemory, scrollKey, !isLoading && events.length > 0, !hideGaps);
 	useCentredGap(container, Boolean(drawnCard) && !watching, events, onConsider);
 

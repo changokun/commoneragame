@@ -336,6 +336,9 @@ function GameScreen({ gameId }: GameScreenProps) {
 	// What this player chose to look at; null = their own on their turn, and
 	// otherwise along with the current player.
 	const [chosenView, setChosenView] = useState<SeatView | null>(null);
+	// "Follow their moves": while you wait, show what the current player sees.
+	// Looking at something else switches it off, and then it stays off.
+	const [followsMoves, setFollowsMoves] = useState(true);
 	const [lingeringView, setLingeringView] = useState<SeatView | null>(null);
 	const lingerTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 	useEffect(() => () => clearTimeout(lingerTimer.current), []); // the page closes
@@ -348,7 +351,8 @@ function GameScreen({ gameId }: GameScreenProps) {
 	};
 
 	// useEffect: your turn starts on your own timeline, and after it you follow the
-	// others again. In between, a choice stays until you change it.
+	// others again, or stay there when you don't follow. In between, a choice stays
+	// until you change it.
 	useEffect(() => { setChosenView(null); }, [isUserTurn]);
 
 	const myGame = gameState && gameOfSeat(gameState, mySeatIndex);
@@ -789,10 +793,12 @@ function GameScreen({ gameId }: GameScreenProps) {
 	const isShared = isHotSeat(gameState);
 	// The API decides what happens next, so its game replaces ours after each move.
 	const isServerLed = isMulti || isCompetitive;
+	const isWatching = isMulti && !isGameOver && !isUserTurn;
+	// On a shared device there's nobody to follow: stay with who holds it.
+	const staysHome = mySeatIndex >= 0 && ((isSharedRace && !isGameOver) || (isWatching && !followsMoves));
 	const view = shownView({
 		game: gameState, mine: mySeatIndex,
-		// On a shared device there's nobody to follow: stay with who holds it.
-		chosen: chosenView ?? (isSharedRace && !isGameOver ? { seat: mySeatIndex, pane: "timeline" } : null),
+		chosen: chosenView ?? (staysHome ? { seat: mySeatIndex, pane: "timeline" } : null),
 		lingering: lingeringView, followed: live.view,
 	});
 	// The header and the draw panel are about you. Somebody who only watches gets
@@ -818,7 +824,6 @@ function GameScreen({ gameId }: GameScreenProps) {
 		: isMulti && isGuestWaiting() ? "pending" as const : undefined;
 	const save = saveState && { state: saveState, name: seatToSave?.name ?? account?.username ?? "", returnTo: `/play/${gameId}?saved` };
 	// Several devices, and somebody else has to play.
-	const isWatching = isMulti && !isGameOver && !isUserTurn;
 	const turnName = currentPlayerName(gameState);
 	// Where they're looking, in words. Undefined ids give undefined events.
 	const gapEvents = isWatching && live.gap ? readEventCache(gameId) : {};
@@ -1284,13 +1289,16 @@ function GameScreen({ gameId }: GameScreenProps) {
 	const isCurrentTimeline = view.seat === gameState.state.currentTurn && view.pane === "timeline";
 	const isMyView = view.seat === mySeatIndex;
 	const showsCard = !isCompetitive || isCurrentTimeline;
-	const isFollowing = isWatching && chosenView === null;
 	const showView = (next: SeatView | null) => {
+		// A tap on the cards that are on the screen already changes nothing, so it
+		// doesn't stop following either.
+		if (isWatching && followsMoves && next?.seat === view.seat && next.pane === view.pane) return;
 		setLingeringView(null);
 		setChosenView(next);
+		if (isWatching) setFollowsMoves(next === null);
 	};
-	// The bar above the timeline. Not on your own, except to get back to following.
-	const seatBar = isCompetitive && gameState.seats && (!isMyView || (isWatching && !isFollowing)) && (
+	// The bar above the timeline. On your own only while you wait, for the switch.
+	const seatBar = isCompetitive && gameState.seats && (!isMyView || isWatching) && (
 		<SeatBar
 			seat={gameState.seats[view.seat]}
 			isMine={isMyView}
@@ -1299,7 +1307,15 @@ function GameScreen({ gameId }: GameScreenProps) {
 			heartLimit={gameState.settings.strikeLimit}
 			onBack={mySeatIndex >= 0 && !isMyView ? () => showView({ seat: mySeatIndex, pane: "timeline" }) : undefined}
 			backTo={isShared ? gameState.seats[mySeatIndex]?.name : undefined}
-			follow={isWatching && !isFollowing ? { name: turnName, onClick: () => showView(null) } : undefined}
+			follow={isWatching ? {
+				isOn: followsMoves,
+				onChange: (isOn) => {
+					if (isOn) return showView(null);
+					// Off: stay with what's on the screen now.
+					setFollowsMoves(false);
+					setChosenView(view);
+				},
+			} : undefined}
 		/>
 	);
 	const result = isCompetitive && isGameOver ? raceResult(gameState, mySeatIndex) : undefined;
@@ -1416,7 +1432,7 @@ function GameScreen({ gameId }: GameScreenProps) {
 						onExpandChange={handleExpandChange}
 						// The guide explains "your timeline", so it's only on that one.
 						guideClass={isCompetitive && !isMyView ? "guide-0" : guideClass}
-						watching={isWatching ? { name: turnName, gap: live.gap } : undefined}
+						watching={isWatching ? { name: turnName, gap: live.gap, isFollowed: !isCompetitive || followsMoves } : undefined}
 						onConsider={isMulti && isUserTurn ? live.consider : undefined}
 						waitingFor={isShared || isWatching ? turnName : undefined}
 						lookingAt={lookingAt}

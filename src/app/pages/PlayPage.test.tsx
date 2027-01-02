@@ -412,7 +412,7 @@ describe("PlayPage on several devices", () => {
 			expect(screen.getByRole("button", { name: /^Place before/ })).toBeInTheDocument();
 		});
 
-		it("shows a waiting player what the current one sees, until they choose a tab", async () => {
+		it("shows a waiting player what the current one sees, until they choose a tab or switch it off", async () => {
 			current = race({ state: { currentTurn: 1 } });
 			await open();
 			expect(await screen.findByRole("heading", { name: "Sam’s timeline" })).toBeInTheDocument();
@@ -422,8 +422,26 @@ describe("PlayPage on several devices", () => {
 			expect(await screen.findByText("Event 2")).toBeInTheDocument();
 			fireEvent.click(tab(/^You,/));
 			expect(await screen.findByRole("heading", { name: "Your timeline" })).toBeInTheDocument();
-			fireEvent.click(screen.getByRole("button", { name: "Follow Sam" }));
+			const follow = () => screen.getByRole("switch", { name: "Follow their moves" });
+			expect(follow()).not.toBeChecked();
+			fireEvent.click(follow());
 			expect(await screen.findByRole("heading", { name: "Sam’s timeline" })).toBeInTheDocument();
+			expect(follow()).toBeChecked();
+			// What's on the screen already: still following
+			fireEvent.click(tab(/^Sam,/));
+			expect(follow()).toBeChecked();
+
+			// Off: the screen stays as it is, whatever Sam looks at
+			fireEvent.click(follow());
+			await receive({ type: "looking", view: { seat: 0, pane: "timeline" } });
+			expect(screen.getByRole("heading", { name: "Sam’s timeline" })).toBeInTheDocument();
+
+			// It stays off over your own turn, which has no switch
+			await receive({ type: "game", game: race({}, "2027-01-01T00:01:00Z") });
+			expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+			await receive({ type: "game", game: race({ state: { currentTurn: 1 } }, "2027-01-01T00:02:00Z") });
+			expect(await screen.findByRole("heading", { name: "Your timeline" })).toBeInTheDocument();
+			expect(follow()).not.toBeChecked();
 		});
 
 		it("lets you take a card that somebody else missed, like one of your own", async () => {

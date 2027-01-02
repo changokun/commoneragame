@@ -41,7 +41,7 @@ export function nextSpeed(distance: number, speed: number, seconds: number): num
  * It doesn't use the browser's own smooth scrolling. That has no speed setting,
  * starts again with every new gap, and is pulled around by the scroll-snapping.
  *
- * @param gap - the gap they're looking at; undefined = nobody is being watched
+ * @param gap - the gap they're looking at; nothing = don't follow anybody
  * @returns `container`, for the element that scrolls, and the event handlers it needs
  */
 export function useFollowGap(gap: Gap | null | undefined) {
@@ -90,13 +90,17 @@ export function useFollowGap(gap: Gap | null | undefined) {
 	// useEffect: they look at another gap. If the timeline is moving already, it
 	// finds the new gap by itself.
 	useEffect(() => {
-		if (!gap || frame.current !== null || Date.now() - lastOwnScroll.current < OWN_SCROLL_MS) return;
+		if (!gap) {
+			lastOwnScroll.current = 0; // switching "Follow their moves" on again shouldn't wait
+			return stop();
+		}
+		if (frame.current !== null || Date.now() - lastOwnScroll.current < OWN_SCROLL_MS) return;
 		if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
 			container.current?.querySelector("[data-considered]")?.scrollIntoView?.({ block: "center" });
 		} else {
 			start();
 		}
-	}, [gap?.earlierEventId, gap?.laterEventId]);
+	}, [gap === null, gap?.earlierEventId, gap?.laterEventId]);
 
 	// The returned function runs when the timeline goes away.
 	useEffect(() => stop, []);
