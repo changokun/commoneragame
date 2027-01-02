@@ -22,6 +22,7 @@ import { MissedCards } from "../components/play/MissedCards";
 import { PlayHeader } from "../components/play/PlayHeader";
 import { SeatBar } from "../components/play/SeatBar";
 import { SeatLostDialog, SignInAgainDialog } from "../components/play/PlayDialogs";
+import type { ScrollMemory } from "../hooks/useKeptScroll";
 import { TimelineArea } from "../components/play/TimelineArea";
 import { becomeGuest, gameAddress, playAgain } from "../services/multiplayer";
 import { getStoredAccount, isGuestWaiting, useAccount } from "../services/account";
@@ -575,6 +576,9 @@ function GameScreen({ gameId }: GameScreenProps) {
 	const newestUpdate = useRef("");
 	// Whose turn it was in that copy, to notice a turn that ended without a move.
 	const lastTurn = useRef<number | undefined>(undefined);
+	// Where each timeline was scrolled to, by seat. A ref, because it has to
+	// outlive the timelines that come and go, without rendering anything.
+	const scrollMemory = useRef<ScrollMemory>(new Map());
 
 	/**
 	 * The game changed on the server, by anybody's hand (this page's moves come
@@ -1393,9 +1397,11 @@ function GameScreen({ gameId }: GameScreenProps) {
 					)}
 
 					<TimelineArea
-						// key: another player's timeline is another list, which starts at
-						// its own scroll position.
+						// key: another player's timeline is another list, with its own
+						// scroll position, which comes back with it (useKeptScroll).
 						key={isCompetitive ? view.seat : undefined}
+						scrollMemory={scrollMemory.current}
+						scrollKey={isCompetitive ? view.seat : 0}
 						game={gameState}
 						eventIds={shownGame.state.timelineCollaborative}
 						drawnCard={showsCard ? drawnCard : null}

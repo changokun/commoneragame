@@ -3,6 +3,7 @@ import { EventCard } from "../EventCard";
 import { Timeline, type Watching } from "../Timeline";
 import { isMultiDevice } from "../../game/turns";
 import { isRace } from "../../game/race";
+import type { ScrollMemory } from "../../hooks/useKeptScroll";
 import type { Gap } from "../../services/live";
 import type { Event, GameState } from "../../types";
 
@@ -34,6 +35,9 @@ interface TimelineAreaProps {
 	isOthers?: boolean;
 	/** ... no places for a card, because nobody is placing one here */
 	hideGaps?: boolean;
+	/** Where the page keeps each timeline's scroll position, and which one this is */
+	scrollMemory: ScrollMemory;
+	scrollKey: number;
 	/** ... something else than the timeline: a pile of missed cards */
 	children?: ReactNode;
 }
@@ -44,7 +48,7 @@ interface TimelineAreaProps {
  */
 export function TimelineArea({
 	game, eventIds, drawnCard, isGameOver, onCorrectMove, onIncorrectMove, newlyPlacedId,
-	allExpanded, onExpandChange, guideClass, watching, onConsider, waitingFor, lookingAt, bar, isOthers = false, hideGaps = false, children,
+	allExpanded, onExpandChange, guideClass, watching, onConsider, waitingFor, lookingAt, bar, isOthers = false, hideGaps = false, scrollMemory, scrollKey, children,
 }: TimelineAreaProps) {
 	const hasPlayersBar = isMultiDevice(game) || isRace(game);
 	// What the card's earlier misses said about its date
@@ -75,6 +79,8 @@ export function TimelineArea({
 					watching={watching}
 					onConsider={onConsider}
 					hideGaps={hideGaps}
+					scrollMemory={scrollMemory}
+					scrollKey={scrollKey}
 				/>}
 
 				{/* Drawn Card - absolutely positioned over right middle of timeline */}

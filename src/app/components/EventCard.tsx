@@ -385,7 +385,7 @@ export function EventCard({
 
 
 	return (
-		<Card className={`${cardClasses}${className ? ' ' + className : ''}`} onClick={onClick}>
+		<Card className={`${cardClasses}${className ? ' ' + className : ''}`} onClick={onClick} data-event-id={event._id}>
 			<div className={`event-card-liner ${variant}-${guideClass} p-4 ${displayExpanded ? 'pb-8' : ''} relative`}>
 				{/* ================================================================ */}
 				{/* CHEVRON BUTTON - Upper right, large hitbox */}

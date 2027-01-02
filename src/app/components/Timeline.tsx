@@ -9,6 +9,7 @@ import { describeGap } from "../game/announcements";
 import { getApiUrl } from "../config";
 import { findCorrectPosition, gapStatuses, GapStatus, missDistance, sortEventsByDate } from "../game/placement";
 import type { Gap } from "../services/live";
+import { useKeptScroll, type ScrollMemory } from "../hooks/useKeptScroll";
 import { Ban, Eye } from "lucide-react";
 
 // interface TimelineCardProps {
@@ -123,6 +124,9 @@ interface TimelineProps {
 	onConsider?: (gap: Gap) => void;
 	/** Only the cards: somebody else's timeline, where nothing is being placed */
 	hideGaps?: boolean;
+	/** Where the page keeps the scroll position of each timeline, and which one this is */
+	scrollMemory?: ScrollMemory;
+	scrollKey?: string | number;
 }
 
 /** The player somebody is watching. */
@@ -196,14 +200,26 @@ function useCentredGap(
 	}, [isActive, events, onConsider]);
 }
 
+/** A timeline's events in order, if the cache has all of them. Otherwise null: they have to be fetched. */
+function cachedTimeline(eventIds: any[], gameId: string | null): any[] | null {
+	if (!gameId) return null;
+	const cache: Record<string, any> = readEventCache(gameId);
+	const events = eventIds.map((id) => cache[String(id)]);
+	return events.every(Boolean) ? sortEventsByDate(events) : null;
+}
+
 function doNotDoAnything() {
 	console.log('nuttin doin')
 }
 
-export function Timeline({ events: eventIds, gameId, drawnCard, handleCorrectMove, handleIncorrectMove, newlyPlacedId, allExpanded, onExpandChange, guideClass = 'guide-5', gameState, watching, onConsider, hideGaps = false }: TimelineProps) {
-  const [events, setEvents] = useState<any[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+export function Timeline({ events: eventIds, gameId, drawnCard, handleCorrectMove, handleIncorrectMove, newlyPlacedId, allExpanded, onExpandChange, guideClass = 'guide-5', gameState, watching, onConsider, hideGaps = false, scrollMemory, scrollKey = 0 }: TimelineProps) {
+	// Functions as the first value: React calls them only for the first render.
+	// With the cards in the cache they're there at once, so switching to another
+	// player's timeline doesn't flash the grey placeholders first.
+  const [events, setEvents] = useState<any[]>(() => cachedTimeline(eventIds, gameId) ?? []);
+  const [isLoading, setIsLoading] = useState(() => cachedTimeline(eventIds, gameId) === null);
 	const { container, ownScrollProps } = useFollowGap(watching);
+	const keepScroll = useKeptScroll(container, scrollMemory, scrollKey, !isLoading && events.length > 0, !hideGaps);
 	useCentredGap(container, Boolean(drawnCard) && !watching, events, onConsider);
 
   useEffect(() => {
@@ -394,7 +410,7 @@ export function Timeline({ events: eventIds, gameId, drawnCard, handleCorrectMov
 	return (
 		// the height on this seems to be unimportant, but we may want it if we add a fixed footer.
 		// h-[calc(100vh-53px)]
-		<div ref={container} className={`timeline space-y-4 overflow-y-auto px-4 ${hideGaps ? "py-4" : ""}`} {...ownScrollProps}>
+		<div ref={container} className={`timeline space-y-4 overflow-y-auto px-4 ${hideGaps ? "py-4" : ""}`} onScroll={keepScroll} {...ownScrollProps}>
 			{items}
 		</div>
 	)
