@@ -124,7 +124,7 @@ interface TimelineProps {
 }
 
 /** The player somebody is watching. */
-interface Watching {
+export interface Watching {
 	name: string;
 	gap: Gap | null;
 }

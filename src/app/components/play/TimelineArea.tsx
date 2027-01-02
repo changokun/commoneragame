@@ -1,0 +1,86 @@
+import { EventCard } from "../EventCard";
+import { Timeline, type Watching } from "../Timeline";
+import { isMultiDevice } from "../../game/turns";
+import type { Gap } from "../../services/live";
+import type { Event, GameState } from "../../types";
+
+interface TimelineAreaProps {
+	game: GameState;
+	/** The timeline to show: the ids of its events */
+	eventIds: string[];
+	/** The card in hand, if any. It floats over the timeline */
+	drawnCard: Event | null;
+	isGameOver: boolean;
+	onCorrectMove: (placement: any) => void;
+	onIncorrectMove: (placement: any) => void;
+	/** The card that was just placed right, and glows */
+	newlyPlacedId: string | null;
+	allExpanded: boolean | null;
+	onExpandChange: (expanded: boolean, id: string) => void;
+	guideClass: string;
+	/** Several devices, somebody else's turn: who it is, and the gap they're looking at */
+	watching?: Watching;
+	/** Several devices, this player's turn: called with the gap they're looking at */
+	onConsider?: (gap: Gap) => void;
+	/** The name on the drawn card, when it says who has to place it */
+	waitingFor?: string;
+	/** Where that player is looking, in words */
+	lookingAt: string;
+}
+
+/**
+ * TimelineArea: one timeline, and the card in hand over it. Which timeline is up
+ * to the page (`eventIds`), so that a game can have more than one.
+ */
+export function TimelineArea({
+	game, eventIds, drawnCard, isGameOver, onCorrectMove, onIncorrectMove, newlyPlacedId,
+	allExpanded, onExpandChange, guideClass, watching, onConsider, waitingFor, lookingAt,
+}: TimelineAreaProps) {
+	const isMulti = isMultiDevice(game);
+	// What the card's earlier misses said about its date
+	const badRangeTexts = (drawnCard?.strikes ?? []).flatMap((strike) => strike.rangeKnownBad ?? []);
+
+	return (
+		<section
+			aria-labelledby="timeline-heading"
+			// On several devices the PlayersBar takes another 41px
+			className={`flex flex-col ${isMulti ? "h-[calc(100vh-89px-49px-41px)] lg:h-[calc(100vh-53px-41px)]" : "h-[calc(100vh-89px-49px)] lg:h-[calc(100vh-53px)]"} lg:max-w-[800px] lg:flex-1 lg:order-1 relative z-20 overflow-y-auto`}
+		>
+			<h2 id="timeline-heading" className="sr-only">Timeline</h2>
+			<Timeline
+				events={eventIds}
+				gameId={game._id}
+				// Giving up with a card in hand: it can't be placed any more
+				drawnCard={isGameOver ? null : drawnCard}
+				handleCorrectMove={onCorrectMove}
+				handleIncorrectMove={onIncorrectMove}
+				newlyPlacedId={newlyPlacedId}
+				allExpanded={allExpanded}
+				onExpandChange={onExpandChange}
+				guideClass={guideClass}
+				gameState={game}
+				watching={watching}
+				onConsider={onConsider}
+			/>
+
+			{/* Drawn Card - absolutely positioned over right middle of timeline */}
+			{drawnCard && (
+				<EventCard
+					variant="drawn"
+					event={drawnCard}
+					badRangeTexts={badRangeTexts}
+					allExpanded={allExpanded}
+					onExpandChange={onExpandChange}
+					isNewlyPlaced={false}
+					// guide-0: no "Where does this event go?" after the game
+					// ... nor while somebody else has to answer it
+					guideClass={isGameOver || watching ? 'guide-0' : guideClass}
+					gameState={game}
+					isGameOver={isGameOver}
+					waitingFor={waitingFor}
+					lookingAt={lookingAt}
+				/>
+			)}
+		</section>
+	);
+}

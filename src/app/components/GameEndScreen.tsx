@@ -7,7 +7,7 @@ import { SaveResult, type SaveResultState } from "./SaveResult";
 import type { Player, SeatStats } from "../types";
 
 /** The "Play again" button, as the page wants it. */
-interface PlayAgainButton {
+export interface PlayAgainButton {
 	label: string;
 	onClick: () => void;
 	isBusy: boolean;

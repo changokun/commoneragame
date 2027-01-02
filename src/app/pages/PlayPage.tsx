@@ -1,43 +1,27 @@
-import { useParams, useNavigate, useLocation, useSearchParams, Link, Navigate } from "react-router";
+import { useParams, useNavigate, useLocation, useSearchParams, Navigate } from "react-router";
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
-import { Settings, PlusCircle, Users, Flag } from "lucide-react";
 import { Button } from "../components/ui/button";
-import {
-	AlertDialog,
-	AlertDialogAction,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-} from "../components/ui/alert-dialog";
-import { Card } from "../components/ui/card";
-import { Timeline } from "../components/Timeline";
-import { StrikePlaceholderCard } from "../components/StrikePlaceholderCard";
 import { GameEndScreen } from "../components/GameEndScreen";
 // All local storage (event cache, saved game, one-time guides) goes through
 // services/storage.ts, which survives deploys and never throws on bad data.
 import { readEventCache, cacheEvents, getSavedGameId, saveGameId, forgetGame, forgetSavedGameId, clearEventCaches, isEmojiMuted, markMistakeGuideSeen, saveEmojiMuted } from "../services/storage";
-import { Player, GameState, UserSession, Event, Strike, MistakeMode } from "../types";
+import { GameState, UserSession, Event, Strike, MistakeMode } from "../types";
 import { createNetworkErrorModal, ApiError, NetworkError, ErrorModalConfig, DevelopmentError, InvalidMoveError } from "../errors";
 import { ErrorModalDialog } from "../errors/ErrorModalDialog";
-import { AccountLink } from "../components/AccountLink";
-import { EventCard } from "../components/EventCard";
 import { DrawPanelHorizontal } from "../components/DrawPanelHorizontal";
 import { DrawPanelVertical } from "../components/DrawPanelVertical";
 import { ensureVerifiedAuth, getGuestName, playerFetch } from "../services/auth";
 import { PAGE_ID } from "../services/live";
 import { useLiveGame, type LiveGameUpdate } from "../hooks/useLiveGame";
-import { FloatingReactions } from "../components/FloatingReactions";
 import { PlayersBar } from "../components/PlayersBar";
-import { ReactionBar } from "../components/ReactionBar";
+import { EmojiLayer } from "../components/play/EmojiLayer";
+import { PlayHeader } from "../components/play/PlayHeader";
+import { SeatLostDialog, SignInAgainDialog } from "../components/play/PlayDialogs";
+import { TimelineArea } from "../components/play/TimelineArea";
 import { becomeGuest, gameAddress, playAgain } from "../services/multiplayer";
 import { getStoredAccount, isGuestWaiting, useAccount } from "../services/account";
 import { getApiUrl } from "../config";
 import { countMistakes, mistakeModeOf, getGameEndResult, describeTeamEnd } from "../game/gameEnd";
-import { HealthBar } from "../components/HealthBar";
-import { Popover, PopoverAnchor, PopoverContent } from "../components/ui/popover";
 import { describeDraw, describeCorrectMove, describeIncorrectMove, describeTurn, describeTurnElsewhere, describeTheirDraw, describeTheirMove, describeGap } from "../game/announcements";
 import { currentPlayerName, isHost, isHotSeat, isMultiDevice, isTeamGame, isTurnOf, mayPlay, nextTurn } from "../game/turns";
 import { gapStatuses, sortEventsByDate } from "../game/placement";
@@ -165,7 +149,6 @@ function GameScreen({ gameId }: GameScreenProps) {
 	const [showEndScreen, setShowEndScreen] = useState(true);
 	const [errorModal, setErrorModal] = useState<ErrorModalConfig | null>(null);
 	const [allExpanded, setAllExpanded] = useState<boolean | null>(true);
-	const [showSurrenderConfirm, setShowSurrenderConfirm] = useState(false);
 	const [playerSurrendered, setPlayerSurrendered] = useState(false);
 
 	// Track whether we've already updated the game state to 'complete' to avoid infinite loops
@@ -695,8 +678,6 @@ function GameScreen({ gameId }: GameScreenProps) {
 		);
 	}
 
-	const isCollaborative = gameState.gameMode === "collaborative";
-
 	// Several devices, and the host hasn't started the game: back to the waiting
 	// list, where people also join.
 	if (isMulti && gameState.state.state === "lobby") return <Navigate to={`/join-game/${gameState.inviteHash}`} replace />;
@@ -1055,19 +1036,9 @@ function GameScreen({ gameId }: GameScreenProps) {
 	};
 
 	/**
-	 * Surrender the game - immediately puts the game in defeat state
-	 * This will end the game with a loss for the current player
-	 */
-	const handleSurrender = async () => {
-		// Show confirmation dialog instead of surrendering immediately
-		setShowSurrenderConfirm(true);
-	};
-
-	/**
-	 * Confirmed surrender - actually executes the surrender after user confirmation
+	 * Surrender the game: it ends with a loss. PlayHeader asks "are you sure?" first.
 	 */
 	const confirmSurrender = async () => {
-		setShowSurrenderConfirm(false);
 		if (!gameId || !userSession || isSpectator || isGameOver) return;
 		if (isMulti) {
 			// The API ends the game for everybody, and tells us with the others.
@@ -1079,16 +1050,22 @@ function GameScreen({ gameId }: GameScreenProps) {
 		setPlayerSurrendered(true); // Effect will trigger checkForGameEnd
 	};
 
-
-	// console.log('drawnCard before render', drawnCard)
-	let badRangeTexts:string[] = []
-	if(drawnCard?.strikes?.length) {
-		drawnCard.strikes.forEach(strike => {
-			if(strike.rangeKnownBad) {
-				badRangeTexts.push(strike.rangeKnownBad)
-			}
-		})
-	}
+	// What both draw panels get: the one beside the timeline on desktop, and the
+	// row above it on mobile. CSS shows one of them.
+	const drawPanelProps = {
+		onDraw: handleDrawCard,
+		incorrectCards: gameState.state.incorrectCardStack,
+		drawStackEmpty,
+		isGameOver,
+		onRedraw: handleRedrawCard,
+		newlyIncorrectId,
+		allExpanded,
+		onExpandChange: handleExpandChange,
+		guideClass,
+		drawnCard,
+		gameState,
+		waitingFor: isWatching ? turnName : undefined,
+	};
 
 	// Signed out of a game that belongs to an account: the sign-in expired, or
 	// the player signed out in another tab. Offer the way back.
@@ -1106,162 +1083,33 @@ function GameScreen({ gameId }: GameScreenProps) {
 			</div>
 
 
-
-		{errorModal && (
-			<div>
-				<ErrorModalDialog {...errorModal} />
-			</div>
-		)}
-
-		{/* onOpenChange(false) comes from "Just watch" and the Escape key. A move the
-		    API refused isn't lost: its card is still drawn when the game reloads. */}
-		<AlertDialog open={needsSignIn} onOpenChange={(open) => { if (!open) setSignInDismissed(true); }}>
-			<AlertDialogContent>
-				<AlertDialogHeader>
-					<AlertDialogTitle>Sign in to keep playing</AlertDialogTitle>
-					<AlertDialogDescription>
-						This game belongs to an account, and you’re signed out. Sign in to carry on where you left off.
-					</AlertDialogDescription>
-				</AlertDialogHeader>
-				<AlertDialogFooter>
-					<AlertDialogCancel>Just watch</AlertDialogCancel>
-					<AlertDialogAction onClick={() => navigate(`/sign-in?next=/play/${gameId}`)}>Sign in</AlertDialogAction>
-				</AlertDialogFooter>
-			</AlertDialogContent>
-		</AlertDialog>
-
-
-
-
-			<AlertDialog open={hasLostSeat} onOpenChange={(open) => { if (!open) setSeatLostDismissed(true); }}>
-				<AlertDialogContent>
-					<AlertDialogHeader>
-						<AlertDialogTitle>Your place has expired</AlertDialogTitle>
-						<AlertDialogDescription>
-							We keep a guest’s place for 30 days after they last played. You can still watch this game.
-						</AlertDialogDescription>
-					</AlertDialogHeader>
-					<AlertDialogFooter>
-						<AlertDialogAction>Watch</AlertDialogAction>
-					</AlertDialogFooter>
-				</AlertDialogContent>
-			</AlertDialog>
-
-			{/* Compact header: two rows on mobile, single row on desktop */}
-			<header className="flex-shrink-0 flex flex-col lg:flex-row lg:items-center lg:gap-3 px-4 py-2 border-b border-border">
-				{/* Row 1: title + settings + account link. "lg:contents" makes this row's
-				    box disappear on desktop, so its children sit directly in the header's
-				    single row and lg:order-last can put the account link at the far right. */}
-				<div className="flex items-center gap-3 lg:contents">
-					<h1 className="text-lg font-bold text-muted-foreground whitespace-nowrap">
-						Common Era
-					</h1>
-					<div className="flex items-center gap-1 empty:hidden">
-						{isGameOver && !showEndScreen && (
-							<Button variant="outline" size="sm" onClick={() => setShowEndScreen(true)}>
-								Results
-							</Button>
-						)}
-						{/* Looking at the timeline when another player starts the next game */}
-						{isGameOver && !showEndScreen && again && nextGame && (
-							<Button size="sm" disabled={again.isBusy} onClick={again.onClick}>{again.label}</Button>
-						)}
-						{/* <Button variant="ghost" size="icon">
-							<Settings className="h-4 w-4" />
-						</Button> */}
-					</div>
-					{/* Signing in mid-game keeps the game (the account claims it) and comes back here. */}
-					<AccountLink returnTo={`/play/${gameId}`} className="ml-auto lg:order-last" />
+			{errorModal && (
+				<div>
+					<ErrorModalDialog {...errorModal} />
 				</div>
+			)}
 
-				{/* Row 2 (mobile) / inline (desktop): status pill + spectator + stats */}
-				<div className="flex items-center gap-3 flex-wrap">
-					{/* On a shared device the name tells people to pass it on, so it stands out more. */}
-					<span className={`text-sm bg-muted px-3 py-1 rounded-full whitespace-nowrap ${isShared || (isMulti && isUserTurn && !isGameOver) ? "font-semibold" : "text-muted-foreground"}`}>
-						{statusText}
-					</span>
-					{isSpectator && (
-						<span className="text-xs text-muted-foreground bg-muted/50 px-2 py-1 rounded whitespace-nowrap">
-							Spectating
-						</span>
-					)}
+			<SignInAgainDialog isOpen={needsSignIn} gameId={gameId} onDismiss={() => setSignInDismissed(true)} />
+			<SeatLostDialog isOpen={hasLostSeat} onDismiss={() => setSeatLostDismissed(true)} />
 
-					<div className="flex items-center gap-3 text-xs text-muted-foreground">
-						{isCollaborative ? (
-							<>
-								<span title="Timeline length">Score: {gameState.state.timelineCollaborative.length - 2}</span>
-								{/* <span title="Remaining events">Remaining Events: {gameState.remainingEventCount ?? 0}</span> */}
-								{/* Popover: the first-mistake guide balloon, anchored to the hearts.
-								    onOpenAutoFocus is prevented so it doesn't pull keyboard focus away. */}
-								<Popover open={!!mistakeGuide} onOpenChange={(open) => { if (!open) setMistakeGuide(null); }}>
-									<PopoverAnchor asChild>
-										<HealthBar
-											limit={gameState.settings.strikeLimit}
-											lost={countMistakes(gameState, drawnCard)}
-											mode={mistakeModeOf(gameState)}
-										/>
-									</PopoverAnchor>
-									<PopoverContent
-										side="bottom"
-										align="start"
-										onOpenAutoFocus={(e) => e.preventDefault()}
-										className="mistake-guide bg-guide text-guide-foreground border-0 text-sm"
-									>
-										<p>{mistakeGuide}</p>
-										<Button size="sm" variant="outline" className="mt-3 bg-background text-foreground" onClick={() => setMistakeGuide(null)}>
-											Got it
-										</Button>
-									</PopoverContent>
-								</Popover>
-							</>
-						) : (
-							gameState.players.map((player, index) => (
-								<span
-									key={player._id || index}
-									className={`px-2 py-0.5 rounded ${index === gameState.state.currentTurn ? "bg-primary/20 font-semibold" : ""}`}
-								>
-									{player.username}: {player.score ?? 0}
-								</span>
-							))
-						)}
-						<Button variant="secondary" className="hover:bg-accent/50 cursor-pointer" onClick={handleToggleAll}>{allExpanded ? 'Collapse All' : 'Expand All'}</Button>
-						
-						{/* On several devices, only the host can give up for everybody. */}
-						{(!isMulti || isHost(gameState, userSession?._id)) && (
-							<Button 
-								variant="secondary" 
-								onClick={() => setShowSurrenderConfirm(true)}
-								disabled={isSpectator || isGameOver}
-								className="gap-1 hover:bg-destructive/90 cursor-pointer"
-							>
-								<Flag className="h-3 w-3" />
-								Surrender
-							</Button>
-						)}
-
-							{/* Surrender Confirmation Dialog */}
-							<AlertDialog open={showSurrenderConfirm} onOpenChange={setShowSurrenderConfirm}>
-								<AlertDialogContent>
-									<AlertDialogHeader>
-										<AlertDialogTitle>Are you sure you want to surrender?</AlertDialogTitle>
-										<AlertDialogDescription>
-											This will immediately end the game in defeat{isMulti ? " for everybody" : ""}. You cannot undo this action.
-										</AlertDialogDescription>
-									</AlertDialogHeader>
-									<AlertDialogFooter>
-										<AlertDialogCancel>Cancel</AlertDialogCancel>
-										<AlertDialogAction onClick={confirmSurrender}>
-											Surrender
-										</AlertDialogAction>
-									</AlertDialogFooter>
-								</AlertDialogContent>
-							</AlertDialog>
-
-
-						
-					</div>
-				</div>
-			</header>
+			<PlayHeader
+				game={gameState}
+				drawnCard={drawnCard}
+				statusText={statusText}
+				// On a shared device the name tells people to pass it on, so it stands out more.
+				isStatusStrong={isShared || (isMulti && isUserTurn && !isGameOver)}
+				isSpectator={isSpectator}
+				isGameOver={isGameOver}
+				onShowResults={isGameOver && !showEndScreen ? () => setShowEndScreen(true) : undefined}
+				again={again}
+				mistakeGuide={mistakeGuide}
+				onDismissMistakeGuide={() => setMistakeGuide(null)}
+				allExpanded={allExpanded}
+				onToggleAll={handleToggleAll}
+				// On several devices, only the host can give up for everybody.
+				maySurrender={!isMulti || isHost(gameState, userSession?._id)}
+				onSurrender={confirmSurrender}
+			/>
 
 			{isMulti && (
 				<PlayersBar
@@ -1278,20 +1126,7 @@ function GameScreen({ gameId }: GameScreenProps) {
 			{(isUserTurn || isGameOver || isMulti) && (
 				<section aria-labelledby="hand-heading-mobile" className={`lg:hidden flex-shrink-0 border-b border-border ${isPaused && !isGameOver ? "opacity-50 pointer-events-none" : ""}`}>
 					<h2 id="hand-heading-mobile" className="sr-only">Draw pile and missed cards</h2>
-					<DrawPanelHorizontal
-						onDraw={handleDrawCard}
-						incorrectCards={gameState.state.incorrectCardStack}
-						drawStackEmpty={drawStackEmpty}
-						isGameOver={isGameOver}
-						onRedraw={handleRedrawCard}
-						newlyIncorrectId={newlyIncorrectId}
-						allExpanded={allExpanded}
-						onExpandChange={handleExpandChange}
-						guideClass={guideClass}
-						drawnCard={drawnCard}
-						gameState={gameState}
-						waitingFor={isWatching ? turnName : undefined}
-					/>
+					<DrawPanelHorizontal {...drawPanelProps} />
 				</section>
 			)}
 
@@ -1306,90 +1141,38 @@ function GameScreen({ gameId }: GameScreenProps) {
 					{/* Once the game is over, spectators see the missed cards and their years too. */}
 					{(isUserTurn || isGameOver || isMulti) && (
 						<section aria-labelledby="hand-heading" className={`hidden lg:block lg:max-w-[400px] lg:flex-shrink-0 lg:order-2 border-l border-border p-4 overflow-y-auto ${isPaused && !isGameOver ? "opacity-50 pointer-events-none" : ""}`}>
-								<h2 id="hand-heading" className="sr-only">Draw pile and missed cards</h2>
-								<DrawPanelVertical
-									onDraw={handleDrawCard}
-									incorrectCards={gameState.state.incorrectCardStack}
-									drawStackEmpty={drawStackEmpty}
-									isGameOver={isGameOver}
-									onRedraw={handleRedrawCard}
-									newlyIncorrectId={newlyIncorrectId}
-									allExpanded={allExpanded}
-									onExpandChange={handleExpandChange}
-									guideClass={guideClass}
-									drawnCard={drawnCard}
-									gameState={gameState}
-									turnName={isShared ? turnName : undefined}
-									waitingFor={isWatching ? turnName : undefined}
-								/>
-							</section>
+							<h2 id="hand-heading" className="sr-only">Draw pile and missed cards</h2>
+							<DrawPanelVertical {...drawPanelProps} turnName={isShared ? turnName : undefined} />
+						</section>
 					)}
 
-					{/* Desktop: Left Column - Timeline */}
-					{/* Mobile Waiting: Stacked section */}
-					<section aria-labelledby="timeline-heading" // On several devices the PlayersBar takes another 41px
-						className={`flex flex-col ${isMulti ? "h-[calc(100vh-89px-49px-41px)] lg:h-[calc(100vh-53px-41px)]" : "h-[calc(100vh-89px-49px)] lg:h-[calc(100vh-53px)]"} lg:max-w-[800px] lg:flex-1 lg:order-1 relative z-20 overflow-y-auto`}>
-						<h2 id="timeline-heading" className="sr-only">Timeline</h2>
+					<TimelineArea
+						game={gameState}
+						eventIds={gameState.state.timelineCollaborative}
+						drawnCard={drawnCard}
+						isGameOver={isGameOver}
+						onCorrectMove={handleCorrectMove}
+						onIncorrectMove={handleIncorrectMove}
+						newlyPlacedId={newlyPlacedId}
+						allExpanded={allExpanded}
+						onExpandChange={handleExpandChange}
+						guideClass={guideClass}
+						watching={isWatching ? { name: turnName, gap: live.gap } : undefined}
+						onConsider={isMulti && isUserTurn ? live.consider : undefined}
+						waitingFor={isShared || isWatching ? turnName : undefined}
+						lookingAt={lookingAt}
+					/>
 
-
-						{/* Timeline Cards - scrollable container */}
-						{/* <div className="flex-1 p-4 pt-0"> */}
-							<Timeline
-								events={gameState.state.timelineCollaborative}
-								gameId={gameId}
-								// Giving up with a card in hand: it can't be placed any more
-								drawnCard={isGameOver ? null : drawnCard}
-								handleCorrectMove={handleCorrectMove}
-								handleIncorrectMove={handleIncorrectMove}
-								newlyPlacedId={newlyPlacedId}
-								allExpanded={allExpanded}
-								onExpandChange={handleExpandChange}
-								guideClass={guideClass}
-								gameState={gameState}
-								watching={isWatching ? { name: turnName, gap: live.gap } : undefined}
-								onConsider={isMulti && isUserTurn ? live.consider : undefined}
-							/>
-						{/* </div> */}
-
-						{/* Drawn Card - absolutely positioned over right middle of timeline */}
-						{drawnCard && (
-							<EventCard
-								variant="drawn"
-								event={drawnCard}
-								badRangeTexts={badRangeTexts}
-								allExpanded={allExpanded}
-								onExpandChange={handleExpandChange}
-								isNewlyPlaced={false}
-								// guide-0: no "Where does this event go?" after the game
-								// ... nor while somebody else has to answer it
-								guideClass={isGameOver || isWatching ? 'guide-0' : guideClass}
-								gameState={gameState}
-								isGameOver={isGameOver}
-								waitingFor={isShared || isWatching ? turnName : undefined}
-								lookingAt={lookingAt}
-							/>
-						)}
-					</section>
-
-					{/* Several devices: emoji over the timeline's bottom edge. This layer
-					    covers the timeline (all of this area, minus the draw panel on
-					    desktop) and lets clicks through, except on the buttons. */}
 					{isMulti && (
-						<div className="absolute inset-0 lg:right-[400px] z-30 pointer-events-none">
-							{!emojiMuted && (
-								<FloatingReactions
-									subscribe={live.onReaction}
-									nameOf={(id) => gameState.seats?.find((seat) => seat.player === id)?.name ?? "Somebody"}
-								/>
-							)}
-							{isWatching && !isSpectator && (
-								<div className="absolute inset-x-0 bottom-3 flex justify-center *:pointer-events-auto">
-									<ReactionBar to={turnName} disabled={!live.isConnected} onReact={live.react} />
-								</div>
-							)}
-						</div>
+						<EmojiLayer
+							seats={gameState.seats ?? []}
+							isMuted={emojiMuted}
+							subscribe={live.onReaction}
+							sendTo={isWatching && !isSpectator ? turnName : undefined}
+							isConnected={live.isConnected}
+							onReact={live.react}
+						/>
 					)}
-
 				</div> {/* end 1200px container */}
 			</div> {/* end main game area */}
 			{isGameOver && showEndScreen && (

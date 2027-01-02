@@ -5,7 +5,7 @@ import {
 	AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
 	AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "./ui/alert-dialog";
-import { OnlineDot } from "./OnlineDot";
+import { PlayerTabs } from "./play/PlayerTabs";
 import { currentPlayerName, isHost } from "../game/turns";
 import { MultiplayerError, removePlayer, skipPlayer } from "../services/multiplayer";
 import type { GameState } from "../types";
@@ -60,22 +60,7 @@ export function PlayersBar({ game, playerId, online, onChanged, isEmojiMuted, on
 
 	return (
 		<section aria-label="Players" className="h-[41px] flex-shrink-0 flex items-center gap-3 overflow-x-auto border-b border-border px-4 text-xs">
-			<ol className="flex items-center gap-1.5">
-				{seats.map((seat, index) => {
-					const isTurn = isPlaying && index === game.state.currentTurn;
-					return (
-						<li
-							// A removed guest has no id any more, so the place in the order has to do.
-							key={seat.player ?? index}
-							aria-current={isTurn || undefined}
-							className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 ${isTurn ? "bg-primary text-primary-foreground font-semibold" : "text-muted-foreground"}`}
-						>
-							{online !== null && <OnlineDot isOnline={isOnline(seat.player)} />}
-							{seat.name}{seat.player === playerId && " (you)"}
-						</li>
-					);
-				})}
-			</ol>
+			<PlayerTabs game={game} playerId={playerId} online={online} />
 			{canSkip && (
 				<div className="flex items-center gap-1.5">
 					<Button variant="outline" size="sm" className="h-7 text-xs" disabled={isBusy} onClick={() => run(skipPlayer)}>
