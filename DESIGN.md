@@ -194,7 +194,7 @@ The root size is 16px. Headings are set medium weight (500) with a relaxed 1.5 l
 
 ### Hierarchy
 - **Wordmark** (700, 1.875rem, Quiet Text): "Common Era" in the header. The only bold heading on ordinary pages.
-- **End title** (700, 3.75rem, -0.025em tracking): "Victory" / "Defeated" on the game-end screen, in amber-700 or red-800.
+- **End title** (700, 3.75rem, -0.025em tracking): "Victory" / "Defeated" on the game-end screen, in amber-700 or red-800. The sentence under it in a competitive game is about what people built ("You completed your timeline, with 10 events in the right order!"), or about careful play when the others ran out of hearts, never about who was left (`raceResult`).
 - **H1 / H2** (500, 1.5rem / 1.25rem, 1.5): page and section headings.
 - **Card title** (600, 1rem): the event title on every card.
 - **Body** (400, 1rem, 1.5): page text; the home page lede uses 1.125–1.25rem in Quiet Text.

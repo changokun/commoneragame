@@ -121,8 +121,13 @@ export interface RaceResult {
 	isMine: boolean;
 }
 
+/** "1 event", "10 events" */
+const countOf = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
+
 /**
- * The end screen's headline and sentence.
+ * The end screen's headline and sentence. It's about what people built, never
+ * about who was left over: a completed timeline, or careful play when the others
+ * ran out of hearts. Somebody who didn't win also hears what they placed.
  * @param mine - this player's seat, or -1
  */
 export function raceResult(game: GameState, mine: number): RaceResult {
@@ -131,19 +136,32 @@ export function raceResult(game: GameState, mine: number): RaceResult {
 	const isMine = winners.includes(mine);
 	const others = listNames(winners.filter((index) => index !== mine).map((index) => seats[index]?.name ?? "Somebody"));
 	const isShared = winners.length > 1;
-	const points = seats[winners[0]]?.score ?? 0;
-	const score = `${points} ${points === 1 ? "point" : "points"}`;
-	const who = isMine ? "You" : others;
+	const winner = seats[winners[0]];
+	const points = winner?.score ?? 0;
+	const isComplete = points >= game.settings.targetScore;
+	const placed = `${countOf(points, "event")} in the right order`;
 
 	let description: string;
 	if (isShared) {
-		description = `${isMine ? `You and ${others}` : others} share the win, with ${score} each and equally few mistakes.`;
-	} else if (game.endReason === "lastStanding") {
-		description = `${who} ${isMine ? "are" : "is"} the last player left.`;
+		const who = isMine ? `You and ${others}` : others;
+		description = isComplete
+			? `${who} each completed a timeline, with ${countOf(points, "event")} placed and equally few mistakes.`
+			: `${who} share the win, with ${countOf(points, "event")} placed each and equally few mistakes.`;
+	} else if (isComplete) {
+		const isTie = seats.some((seat) => seat.place === 2 && seat.score === points && !seat.out);
+		description = `${isMine ? "You completed your" : `${others} completed their`} timeline, with ${placed}${isTie ? " and the fewest mistakes" : ""}!`;
+	} else if (game.endReason === "lastStanding" && seats.some((seat) => seat.out === "hearts")) {
+		const spare = `${countOf(game.settings.strikeLimit - (winner?.heartsLost ?? 0), "heart")} to spare`;
+		description = `${isMine ? "Your" : `${others}’s`} careful placing won the game${points ? `: ${placed},` : ","} with ${spare}.`;
 	} else {
-		const runnersUp = seats.filter((seat) => seat.place === 2 && seat.score === points && !seat.out);
-		description = `${who} ${isMine ? "win" : "wins"} with ${score}${runnersUp.length ? " and the fewest mistakes" : ""}.`;
+		// Everybody else left, or the cards ran out
+		description = points
+			? `${isMine ? "You" : others} placed ${placed}, and ${isMine ? "the win is yours" : "won the game"}.`
+			: `The win is ${isMine ? "yours" : `${others}’s`}.`;
 	}
+	const own = seats[mine]?.score ?? 0;
+	if (!isMine && own > 0) description += ` You placed ${countOf(own, "event")}.`;
+
 	return {
 		title: isMine ? (isShared ? "Shared win" : "You win!") : isShared ? "Shared win" : `${others} wins`,
 		description,

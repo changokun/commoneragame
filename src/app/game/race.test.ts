@@ -90,18 +90,35 @@ it("limits the players to what the draw pile is enough for", () => {
 describe("raceResult", () => {
 	const over = (seats: ReturnType<typeof seat>[], winners: number[], endReason = "target") => race(seats, { state: "complete", winners }, { endReason });
 
-	it("speaks to the winner and to the others", () => {
-		const game = over([seat("Ada", { score: 10, place: 1 }), seat("Sam", { score: 8, place: 2 })], [0]);
-		expect(raceResult(game, 0)).toEqual({ title: "You win!", description: "You win with 10 points.", isMine: true });
-		expect(raceResult(game, 1)).toEqual({ title: "Ada wins", description: "Ada wins with 10 points.", isMine: false });
+	it("is about the completed timeline, for the winner and for the others", () => {
+		const game = over([seat("Ada", { score: 10, place: 1 }), seat("Sam", { score: 8, place: 2 }), seat("Jo", { place: 3 })], [0]);
+		expect(raceResult(game, 0)).toEqual({ title: "You win!", description: "You completed your timeline, with 10 events in the right order!", isMine: true });
+		expect(raceResult(game, 1)).toEqual({ title: "Ada wins", description: "Ada completed their timeline, with 10 events in the right order! You placed 8 events.", isMine: false });
+		// Nothing placed: nothing to say about it. The same for a shared device (-1).
+		expect(raceResult(game, 2).description).toBe("Ada completed their timeline, with 10 events in the right order!");
+		expect(raceResult(game, -1).description).toBe("Ada completed their timeline, with 10 events in the right order!");
 	});
 
 	it("says what decided it", () => {
 		const points = over([seat("Ada", { score: 10, place: 1 }), seat("Sam", { score: 10, place: 2 })], [0]);
-		expect(raceResult(points, 1).description).toBe("Ada wins with 10 points and the fewest mistakes.");
-		const shared = over([seat("Ada", { score: 1, place: 1 }), seat("Sam", { score: 1, place: 1 }), seat("Jo", { place: 3 })], [0, 1]);
-		expect(raceResult(shared, 0)).toMatchObject({ title: "Shared win", description: "You and Sam share the win, with 1 point each and equally few mistakes." });
-		expect(raceResult(shared, 2).description).toMatch(/^Ada and Sam share the win/);
-		expect(raceResult(over([seat("Ada", { place: 1 }), seat("Sam", { out: "left", place: 2 })], [0], "lastStanding"), 0).description).toBe("You are the last player left.");
+		expect(raceResult(points, 0).description).toBe("You completed your timeline, with 10 events in the right order and the fewest mistakes!");
+		const shared = over([seat("Ada", { score: 10, place: 1 }), seat("Sam", { score: 10, place: 1 }), seat("Jo", { place: 3 })], [0, 1]);
+		expect(raceResult(shared, 0)).toMatchObject({ title: "Shared win", description: "You and Sam each completed a timeline, with 10 events placed and equally few mistakes." });
+		expect(raceResult(shared, 2).description).toMatch(/^Ada and Sam each completed/);
+	});
+
+	it("praises careful play when the others ran out of hearts", () => {
+		const game = over([seat("Ada", { score: 6, heartsLost: 1, place: 1 }), seat("Sam", { score: 1, out: "hearts", place: 2 })], [0], "lastStanding");
+		expect(raceResult(game, 0).description).toBe("Your careful placing won the game: 6 events in the right order, with 2 hearts to spare.");
+		expect(raceResult(game, 1).description).toBe("Ada’s careful placing won the game: 6 events in the right order, with 2 hearts to spare. You placed 1 event.");
+		const early = over([seat("Ada", { heartsLost: 2, place: 1 }), seat("Sam", { out: "hearts", place: 2 })], [0], "lastStanding");
+		expect(raceResult(early, 0).description).toBe("Your careful placing won the game, with 1 heart to spare.");
+	});
+
+	it("doesn't call the winner the one who's left when the others gave up", () => {
+		const left = (score: number) => over([seat("Ada", { score, place: 1 }), seat("Sam", { out: "left", place: 2 })], [0], "lastStanding");
+		expect(raceResult(left(4), 0).description).toBe("You placed 4 events in the right order, and the win is yours.");
+		expect(raceResult(left(4), 1).description).toBe("Ada placed 4 events in the right order, and won the game.");
+		expect(raceResult(left(0), 0).description).toBe("The win is yours.");
 	});
 });

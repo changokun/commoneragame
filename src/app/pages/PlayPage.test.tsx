@@ -505,10 +505,10 @@ describe("PlayPage on several devices", () => {
 
 		it("tells a loser who won, with the ranking", async () => {
 			const stats = { placed: 1, missed: 0, bestStreak: 1, secondsPerCard: 4 };
-			current = { ...race({ state: { state: "complete", winners: [1] }, seats: [{ place: 2 }, { place: 1 }], endReason: "target" }), seatStats: [stats, stats] } as typeof current;
+			current = { ...race({ state: { state: "complete", winners: [1] }, seats: [{ place: 2, score: 2 }, { place: 1, score: 10 }], endReason: "target" }), seatStats: [stats, stats] } as typeof current;
 			await open();
 			const dialog = await screen.findByRole("dialog", { name: "Sam wins" });
-			expect(dialog).toHaveAccessibleDescription("Sam wins with 3 points.");
+			expect(dialog).toHaveAccessibleDescription("Sam completed their timeline, with 10 events in the right order! You placed 2 events.");
 			expect(within(dialog).getAllByRole("rowheader").map((cell) => cell.textContent)).toEqual(["Sam", "You"]);
 			expect(dialog.className).not.toMatch(/defeat|victory/);
 		});
