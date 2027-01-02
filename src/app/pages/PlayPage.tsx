@@ -1316,6 +1316,7 @@ function GameScreen({ gameId }: GameScreenProps) {
 			looking={isWatching && followsMoves && !lingeringView ? describeLooking(gameState, mySeatIndex, view.seat) : undefined}
 			onBack={mySeatIndex >= 0 && !isMyView ? () => showView({ seat: mySeatIndex }) : undefined}
 			backTo={isShared ? gameState.seats[mySeatIndex]?.name : undefined}
+			guideClass={isUserTurn && !isGameOver ? guideClass : undefined}
 			follow={follow}
 		/>
 	);
