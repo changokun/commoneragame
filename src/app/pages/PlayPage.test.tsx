@@ -397,6 +397,9 @@ describe("PlayPage on several devices", () => {
 			expect(await screen.findByText("Event 1")).toBeInTheDocument();
 			expect(screen.queryByText("Event 2")).not.toBeInTheDocument();
 			expect(tab(/^Ada, you, 0 points/)).toHaveAttribute("aria-pressed", "true");
+			// Score and hearts are in the tabs, so not in the header too
+			expect(screen.queryByText(/^Score:/)).not.toBeInTheDocument();
+			expect(screen.queryByTestId("health-bar")).not.toBeInTheDocument();
 
 			act(() => FakeWebSocket.all.at(-1)!.open());
 			fireEvent.click(tab(/^Sam, 3 points/));

@@ -646,6 +646,17 @@ button.back-to-mine {
 	outline-offset: 2px;
 }
 
+/* Whose turn it is: an hourglass that's turned over every 5 seconds. Two turns in
+   one round of 10 seconds, so that it goes on in the same direction. */
+.hourglass {
+	animation: hourglass-turn 10s ease-in-out infinite;
+}
+@keyframes hourglass-turn {
+	0%, 45%  { transform: rotate(0deg); }
+	50%, 95% { transform: rotate(180deg); }
+	100%     { transform: rotate(360deg); }
+}
+
 /* Reduced motion: players who ask their OS for less motion get the same
    information without the movement. Placement results become a steady gold
    or red ring for the same six seconds; the tutorial pointers stand still. */
@@ -662,6 +673,7 @@ button.back-to-mine {
 	.game-end-clouds,
 	.game-end-content--defeat,
 	.game-end-screen,
+	.hourglass,
 	.animate-bounce,
 	.animate-spin,
 	.animate-pulse {

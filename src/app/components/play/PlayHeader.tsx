@@ -8,8 +8,9 @@ import {
 	AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "../ui/alert-dialog";
 import { Button } from "../ui/button";
-import { Popover, PopoverAnchor, PopoverContent } from "../ui/popover";
+import { MistakeGuide } from "./MistakeGuide";
 import { countMistakes, mistakeModeOf } from "../../game/gameEnd";
+import { isRace } from "../../game/race";
 import { isMultiDevice } from "../../game/turns";
 import type { Event, GameState } from "../../types";
 
@@ -27,7 +28,7 @@ interface PlayHeaderProps {
 	onShowResults?: () => void;
 	/** The button for another game with the same players, if this player may */
 	again?: PlayAgainButton;
-	/** The one-time explanation of a lost heart; null = hidden */
+	/** The one-time explanation of a lost heart (see MistakeGuide); null = hidden */
 	mistakeGuide: string | null;
 	onDismissMistakeGuide: () => void;
 	/** Are all the cards' descriptions open? null = some are */
@@ -44,8 +45,8 @@ interface PlayHeaderProps {
 }
 
 /**
- * PlayHeader: the play page's compact header, with the turn, the score, the
- * hearts and the buttons. Two rows on mobile, a single row on desktop.
+ * PlayHeader: the play page's compact header, with the turn, the buttons,
+ * and the score and hearts unless those are in the players' tabs. Two rows on mobile, a single row on desktop.
  *
  * It only shows what it's given. PlayPage owns the game; the one thing kept
  * here is whether the "are you sure?" dialog is open, which nobody else needs.
@@ -93,30 +94,19 @@ export function PlayHeader({
 				)}
 
 				<div className="flex items-center gap-3 text-xs text-muted-foreground">
-					<span title="Timeline length">Score: {game.state.timelineCollaborative.length - 2}</span>
-					{/* <span title="Remaining events">Remaining Events: {game.remainingEventCount ?? 0}</span> */}
-					{/* Popover: the first-mistake guide balloon, anchored to the hearts.
-					    onOpenAutoFocus is prevented so it doesn't pull keyboard focus away. */}
-					<Popover open={!!mistakeGuide} onOpenChange={(open) => { if (!open) onDismissMistakeGuide(); }}>
-						<PopoverAnchor asChild>
-							<HealthBar
-								limit={game.settings.strikeLimit}
-								lost={countMistakes(game, drawnCard)}
-								mode={mistakeModeOf(game)}
-							/>
-						</PopoverAnchor>
-						<PopoverContent
-							side="bottom"
-							align="start"
-							onOpenAutoFocus={(e) => e.preventDefault()}
-							className="mistake-guide bg-guide text-guide-foreground border-0 text-sm"
-						>
-							<p>{mistakeGuide}</p>
-							<Button size="sm" variant="outline" className="mt-3 bg-background text-foreground" onClick={onDismissMistakeGuide}>
-								Got it
-							</Button>
-						</PopoverContent>
-					</Popover>
+					{/* In a competitive game everybody's are in the tabs */}
+					{!isRace(game) && (
+						<>
+							<span title="Timeline length">Score: {game.state.timelineCollaborative.length - 2}</span>
+							<MistakeGuide text={mistakeGuide} onDismiss={onDismissMistakeGuide}>
+								<HealthBar
+									limit={game.settings.strikeLimit}
+									lost={countMistakes(game, drawnCard)}
+									mode={mistakeModeOf(game)}
+								/>
+							</MistakeGuide>
+						</>
+					)}
 					<Button variant="secondary" className="hover:bg-accent/50 cursor-pointer" onClick={onToggleAll}>{allExpanded ? 'Collapse All' : 'Expand All'}</Button>
 
 					{/* On several devices, only the host can give up for everybody. */}

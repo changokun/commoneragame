@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Hourglass } from "lucide-react";
+import { MistakeGuide } from "./MistakeGuide";
 import { OnlineDot } from "../OnlineDot";
 import { Hearts, heartsLeft } from "../HealthBar";
 import { mistakeModeOf } from "../../game/gameEnd";
@@ -16,6 +17,9 @@ interface PlayerTabsProps {
 	shownSeat?: number;
 	/** ... and called with the one to show instead */
 	onShowSeat?: (seat: number) => void;
+	/** ... and the explanation of this player's first lost heart, which points at their tab; null = hidden */
+	mistakeGuide?: string | null;
+	onDismissMistakeGuide?: () => void;
 }
 
 /**
@@ -32,7 +36,7 @@ export const TAB_STRIP = "h-[41px] flex-shrink-0 flex items-center gap-3 overflo
  * that player's cards. The open one looks like the tab of a folder: it's joined to
  * the timeline under it. Yours comes first. An hourglass is for whose turn it is.
  */
-export function PlayerTabs({ game, playerId, online, shownSeat, onShowSeat }: PlayerTabsProps) {
+export function PlayerTabs({ game, playerId, online, shownSeat, onShowSeat, mistakeGuide = null, onDismissMistakeGuide = () => {} }: PlayerTabsProps) {
 	const isPlaying = game.state.state === "underway";
 	const isOnline = (id: string | null) => online === null || (id !== null && online.includes(id));
 	const seats = game.seats ?? [];
@@ -59,7 +63,7 @@ export function PlayerTabs({ game, playerId, online, shownSeat, onShowSeat }: Pl
 				const dot = online !== null && <OnlineDot isOnline={isOnline(seat.player)} />;
 				const row = "flex items-center gap-1 sm:gap-1.5 whitespace-nowrap px-2 sm:px-2.5 text-xs";
 				// Everybody else waits for them
-				const turnIcon = isTurn && <Hourglass aria-hidden="true" className="size-3 shrink-0" />;
+				const turnIcon = isTurn && <Hourglass aria-hidden="true" className="hourglass size-3 shrink-0 text-guide" />;
 
 				if (!hasOwnCards) {
 					return (
@@ -84,7 +88,7 @@ export function PlayerTabs({ game, playerId, online, shownSeat, onShowSeat }: Pl
 					seat.name, index === mine && "you", `${score} ${score === 1 ? "point" : "points"}`, `${heartsLeft(limit, lost)} of ${limit} ${limit === 1 ? "heart" : "hearts"} left`, out, isTurn && "whose turn it is",
 					online !== null && (isOnline(seat.player) ? "online" : "offline"),
 				].filter(Boolean).join(", ");
-				return (
+				const tab = (
 					<li key={index} ref={isShown ? shownTab : undefined} aria-current={isTurn || undefined} className="h-[36px]">
 						<button
 							type="button"
@@ -103,6 +107,7 @@ export function PlayerTabs({ game, playerId, online, shownSeat, onShowSeat }: Pl
 						</button>
 					</li>
 				);
+				return index === mine ? <MistakeGuide key={index} text={mistakeGuide} onDismiss={onDismissMistakeGuide}>{tab}</MistakeGuide> : tab;
 			})}
 		</ol>
 	);

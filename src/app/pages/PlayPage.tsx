@@ -1395,6 +1395,8 @@ function GameScreen({ gameId }: GameScreenProps) {
 					onEmojiMutedChange={changeEmojiMuted}
 					shownSeat={isCompetitive ? view.seat : undefined}
 					onShowSeat={(seat) => showView({ seat })}
+					mistakeGuide={isCompetitive ? mistakeGuide : null}
+					onDismissMistakeGuide={() => setMistakeGuide(null)}
 				/>
 			)}
 
