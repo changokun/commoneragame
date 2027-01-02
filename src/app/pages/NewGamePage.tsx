@@ -21,6 +21,8 @@ import { ResumeGameButton } from "../components/ResumeGameButton";
 import { Preset, MistakeMode, DEFAULT_MISTAKE_MODE, type GameState } from "../types";
 import { getApiUrl } from "../config";
 import { changedFromPreset, DEFAULT_DIFFICULTY_RANGE, difficultyRangeLabel, MIN_EVENTS_TO_PLAY, openDates, settingsFromGame, settingsFromPreset } from "../game/presets";
+import { describeMaxRacers, maxRacers } from "../game/race";
+import { GameModeChoice } from "../components/GameModeChoice";
 import { CompositeDateInput } from "../components/CompositeDateInput";
 import { PlayersSetup, type PlayersMode } from "../components/PlayersSetup";
 import { filledSeats, newSeat, seatProblem, seatsForApi, withHost, type SeatDraft, type SeatProblem } from "../game/seats";
@@ -105,7 +107,7 @@ interface NewGamePageProps {
 
 /** The form as it opens for a game that exists already. */
 function gameFormData(game: GameState): FormData {
-	return { ...INITIAL_FORM_DATA, playerType: "multiple", deviceMode: "multiple", ...settingsFromGame(game) };
+	return { ...INITIAL_FORM_DATA, playerType: "multiple", deviceMode: "multiple", gameMode: game.gameMode, ...settingsFromGame(game) };
 }
 
 /**
@@ -133,6 +135,8 @@ export function NewGamePage({ editing }: NewGamePageProps) {
 	const [selectedPreset, setSelectedPreset] = useState<string>();
 	const [error, setError] = useState<string | null>(null);
 	const [availableEvents, setAvailableEvents] = useState<number | null>(null);
+	// How many different years those have: what a competitive game can use.
+	const [availableYears, setAvailableYears] = useState<number | null>(null);
 	const [isFetchingEvents, setIsFetchingEvents] = useState(false);
 	const [tags, setTags] = useState<TopicGroup[] | null>(null);
 
@@ -220,13 +224,22 @@ export function NewGamePage({ editing }: NewGamePageProps) {
 			.catch((err) => console.error('Failed to fetch tags:', err));
 	}, []);
 
-	const handleGameModeSelect = (mode: GameMode) => {
-		setFormData({ ...formData, gameMode: mode });
-		setError(null);
-	};
-
 	const playersMode: PlayersMode = formData.playerType !== "multiple" ? "alone"
 		: formData.deviceMode === "multiple" ? "devices" : "shared";
+
+	// Nobody to play against? The choice itself stays in the form, for when they
+	// switch back.
+	const gameMode = playersMode !== "alone" ? formData.gameMode : "collaborative";
+	const isCompetitive = gameMode === "competitive";
+	const maxPlayers = isCompetitive && availableYears !== null ? maxRacers(availableYears, formData) : undefined;
+	const canStart = !isSubmitting && (availableEvents ?? 0) >= MIN_EVENTS_TO_PLAY && !(maxPlayers !== undefined && maxPlayers < 2);
+	const modeChoice = (
+		<GameModeChoice
+			mode={gameMode ?? "collaborative"}
+			onModeChange={(mode) => setFormData({ ...formData, gameMode: mode })}
+			maxPlayers={maxPlayers}
+		/>
+	);
 
 	/** "Just me", several players on this device, or each on their own. */
 	const handlePlayersModeChange = (mode: PlayersMode) => {
@@ -318,13 +331,15 @@ export function NewGamePage({ editing }: NewGamePageProps) {
 						to: formData.upThrough,
 						filterTags: formData.filterTags,
 						difficultyMin: formData.difficultyRange[0],
-						difficultyMax: formData.difficultyRange[1]
+						difficultyMax: formData.difficultyRange[1],
+						includeYears: true
 					}),
 				});
 				const data = await response.json();
 
 				if (response.ok) {
 					setAvailableEvents(data.count || 0);
+					setAvailableYears(data.years ?? null);
 				}
 			} catch (err) {
 				console.error("Failed to fetch available events:", err);
@@ -400,7 +415,7 @@ export function NewGamePage({ editing }: NewGamePageProps) {
 			setIsSubmitting(true);
 			setError(null);
 			try {
-				await changeSettings(editing._id, settings);
+				await changeSettings(editing._id, { ...settings, gameMode });
 				navigate(lobbyAddress);
 			} catch (err) {
 				setError((err as Error).message);
@@ -412,6 +427,10 @@ export function NewGamePage({ editing }: NewGamePageProps) {
 		const isShared = playersMode === "shared";
 		const isOnDevices = playersMode === "devices";
 		let problem = isShared ? seatProblem(seats) : null;
+		// On their own devices, the waiting list keeps too many players out.
+		if (isShared && !problem && maxPlayers !== undefined && filledSeats(seats).length > maxPlayers) {
+			problem = { message: `${describeMaxRacers(maxPlayers)} You have ${filledSeats(seats).length}.` };
+		}
 		if (isOnDevices && !account && guestName.trim().length < 2) problem = { message: "Please type a name of at least 2 characters." };
 		setPlayersProblem(problem);
 		if (problem) return;
@@ -430,7 +449,7 @@ export function NewGamePage({ editing }: NewGamePageProps) {
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({
 					playerId,
-					gameMode: formData.gameMode,
+					gameMode,
 					deviceMode: formData.deviceMode,
 					// undefined (one player) is left out of the JSON
 					seats: isShared ? seatsForApi(seats) : undefined,
@@ -523,7 +542,9 @@ export function NewGamePage({ editing }: NewGamePageProps) {
 						onSeatsChange={handleSeatsChange}
 						account={account}
 						problem={playersProblem}
+						modeChoice={modeChoice}
 					/>}
+					{editing && modeChoice}
 
 					<div className="space-y-2">
 						<Label className="text-lg font-semibold">{editing ? "Ready-made game" : "Quick Start"}</Label>
@@ -545,7 +566,7 @@ export function NewGamePage({ editing }: NewGamePageProps) {
 							{ ! showFullForm && (
 								<Button
 									onClick={handleSubmit}
-									disabled={isSubmitting || !availableEvents || availableEvents < MIN_EVENTS_TO_PLAY}
+									disabled={!canStart}
 									size="lg"
 								>
 									{isSubmitting ? (
@@ -593,47 +614,11 @@ export function NewGamePage({ editing }: NewGamePageProps) {
 						{formData.playerType && (
 							<>
 
-							{false && (
-								<Card className="p-6 space-y-4">
-									<h2 className="text-xl font-semibold">
-										Would you like to play competitively or&nbsp;collaboratively?
-									</h2>
-
-									<div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-										<button
-											onClick={() => handleGameModeSelect("competitive")}
-											className={`p-6 border-2 rounded-lg text-left transition-all hover:border-primary ${formData.gameMode === "competitive"
-													? "border-primary bg-primary/5"
-													: "border-border"
-												}`}
-										>
-											<h3 className="font-semibold text-lg mb-2">Play to Win</h3>
-											<p className="text-sm text-muted-foreground">
-												First player to complete their timeline&nbsp;wins
-											</p>
-										</button>
-
-										<button
-											onClick={() => handleGameModeSelect("collaborative")}
-											className={`p-6 border-2 rounded-lg text-left transition-all hover:border-primary ${formData.gameMode === "collaborative"
-													? "border-primary bg-primary/5"
-													: "border-border"
-												}`}
-										>
-											<h3 className="font-semibold text-lg mb-2">Play to Build</h3>
-											<p className="text-sm text-muted-foreground">
-												Work together with others to build a single&nbsp;timeline
-											</p>
-										</button>
-									</div>
-								</Card>
-							)}
-
 								<div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-									{/* Target Score Slider - Play until score is reached */}
+									{/* Target slider: how long a timeline has to be */}
 									<div className="space-y-2">
 										<Label className="flex items-center gap-1">
-											Play until {formData.targetScore} events in a timeline
+											{`Play until ${formData.targetScore} events in a timeline`}
 											<Tooltip>
 												<TooltipTrigger asChild>
 													<button type="button" aria-label="Help" className="inline-flex p-1 -m-1 rounded-sm cursor-help">
@@ -641,7 +626,9 @@ export function NewGamePage({ editing }: NewGamePageProps) {
 													</button>
 												</TooltipTrigger>
 												<TooltipContent>
-													The game is won when the timeline has {formData.targetScore} events.
+													{isCompetitive
+														? `When a timeline has ${formData.targetScore} events, the round is finished, so everybody gets equally many turns. The longest timeline wins, and after a tie you play another round.`
+														: `The game is won when the timeline has ${formData.targetScore} events.`}
 												</TooltipContent>
 											</Tooltip>
 										</Label>
@@ -724,7 +711,7 @@ export function NewGamePage({ editing }: NewGamePageProps) {
 													</button>
 												</TooltipTrigger>
 												<TooltipContent>
-													How many mistakes end the game. Shown as hearts while you play.
+													{isCompetitive ? "How many mistakes take a player out of the game." : "How many mistakes end the game."} Shown as hearts while you play.
 												</TooltipContent>
 											</Tooltip>
 										</Label>
@@ -738,7 +725,7 @@ export function NewGamePage({ editing }: NewGamePageProps) {
 												<SelectValue />
 											</SelectTrigger>
 											<SelectContent>
-												<SelectItem value="1">1 (Any mistake ends the game)</SelectItem>
+												<SelectItem value="1">1 (Any mistake {isCompetitive ? "and you’re out" : "ends the game"})</SelectItem>
 												<SelectItem value="2">2</SelectItem>
 												<SelectItem value="3">3</SelectItem>
 												<SelectItem value="5">5</SelectItem>
@@ -861,6 +848,8 @@ export function NewGamePage({ editing }: NewGamePageProps) {
 											<span className="ml-2 text-red-800">Not enough. Try adding Topics, expanding difficulty, or the time range</span>
 										)}
 									</p>
+									{/* Also here, because these settings decide it. */}
+									{maxPlayers !== undefined && <p className="mt-1 text-sm">{describeMaxRacers(maxPlayers)}</p>}
 								</div>
 
 								
@@ -886,7 +875,7 @@ export function NewGamePage({ editing }: NewGamePageProps) {
 								)}
 								<Button
 									onClick={handleSubmit}
-									disabled={isSubmitting || !availableEvents || availableEvents < MIN_EVENTS_TO_PLAY}
+									disabled={!canStart}
 									size="lg"
 								>
 									{isSubmitting ? (

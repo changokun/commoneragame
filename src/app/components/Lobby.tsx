@@ -1,12 +1,13 @@
-import { Fragment, useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link, Navigate } from "react-router";
 import { Check, Copy, Loader2, Share2, X } from "lucide-react";
+import { GameSettingsList } from "./GameSettingsList";
 import { Button } from "./ui/button";
 import { Card } from "./ui/card";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 import { OnlineDot } from "./OnlineDot";
-import { difficultyRangeLabel, gameDates } from "../game/presets";
+import { describeMaxRacers, MAX_RACERS } from "../game/race";
 import { MIN_SEATS } from "../game/seats";
 import { isHost, mayPlay } from "../game/turns";
 import { useLiveGame } from "../hooks/useLiveGame";
@@ -104,15 +105,18 @@ export function Lobby({ code }: LobbyProps) {
 	const seats = game.seats ?? [];
 	const hostName = seats[0]?.name ?? "The host";
 	const amHost = isHost(game, playerId);
+	const isCompetitive = game.gameMode === "competitive";
+	// Only a competitive game says how many can join.
+	const isFull = game.maxPlayers !== undefined && seats.length >= game.maxPlayers;
 
 	if (game.state.state !== "lobby") {
 		return (
 			<div className="max-w-md mx-auto w-full space-y-4">
 				<h1 className="text-3xl font-bold">{game.state.state === "complete" ? "This game is over" : "This game has already started"}</h1>
 				<p className="text-muted-foreground">
-					{game.state.state === "complete" ? "You can look at the timeline they built." : `You can’t join any more, but you can watch ${hostName} and friends play.`}
+					{game.state.state === "complete" ? `You can look at the ${isCompetitive ? "timelines" : "timeline"} they built.` : `You can’t join any more, but you can watch ${hostName} and friends play.`}
 				</p>
-				<Button asChild><Link to={`/play/${game._id}`}>{game.state.state === "complete" ? "See the timeline" : "Watch the game"}</Link></Button>
+				<Button asChild><Link to={`/play/${game._id}`}>{game.state.state === "complete" ? `See the ${isCompetitive ? "timelines" : "timeline"}` : "Watch the game"}</Link></Button>
 			</div>
 		);
 	}
@@ -122,13 +126,16 @@ export function Lobby({ code }: LobbyProps) {
 			<div className="space-y-2">
 				<h1 className="text-3xl font-bold">{isIn ? "Waiting for players" : `Join ${hostName}’s game`}</h1>
 				<p className="text-muted-foreground">
-					You build one timeline together, and take turns in the order below.
+					{isCompetitive
+						? "Everybody builds their own timeline. You take turns in the order below, and the longest timeline wins."
+						: "You build one timeline together, and take turns in the order below."}
 				</p>
 			</div>
 
 			{isIn && <Invite code={code} />}
 
-			{!isIn && (
+			{!isIn && isFull && <p role="status">This game is full.{game.maxPlayers! < MAX_RACERS && ` ${hostName} can make room by changing the settings.`}</p>}
+			{!isIn && !isFull && (
 				<Card className="p-6">
 					<form onSubmit={handleJoin} className="space-y-4">
 						{!account && (
@@ -154,7 +161,8 @@ export function Lobby({ code }: LobbyProps) {
 			)}
 
 			<section aria-labelledby="players-heading" className="space-y-3">
-				<h2 id="players-heading" className="text-lg font-semibold">Players ({seats.length})</h2>
+				<h2 id="players-heading" className="text-lg font-semibold">Players ({seats.length}{game.maxPlayers !== undefined && ` of ${game.maxPlayers}`})</h2>
+				{game.maxPlayers !== undefined && amHost && <p className="text-sm text-muted-foreground">{describeMaxRacers(game.maxPlayers)}</p>}
 				{/* A numbered list, because it's the turn order. aria-live: screen
 				    readers hear who joins. */}
 				<ol aria-live="polite" className="space-y-1">
@@ -214,35 +222,13 @@ interface SettingsProps {
  * so friends notice when the host changes something.
  */
 function Settings({ game, changeAddress }: SettingsProps) {
-	const { stack, settings, preset } = game;
-	const { from, to } = gameDates(game);
-	const topics = stack?.tagNames ?? [];
-	// The rows of the list. `false` ones are filtered out below.
-	const rows = [
-		preset && ["Game", preset],
-		stack && ["Years", `${from} to ${to}`],
-		topics.length > 0 && ["Topics", topics.join(", ")],
-		stack?.difficultyMin && stack.difficultyMax && ["Difficulty", difficultyRangeLabel([stack.difficultyMin, stack.difficultyMax])],
-		["To win", `${settings.targetScore} events in the timeline`],
-		["Hearts", `${settings.strikeLimit}, shared. ${settings.mistakeMode === "fixable" ? "Mistakes can be fixed." : "Mistakes are permanent."}`],
-	].filter(Boolean) as [string, string][];
-
 	return (
 		<section aria-labelledby="settings-heading" className="space-y-3">
 			<div className="flex flex-wrap items-center justify-between gap-2">
 				<h2 id="settings-heading" className="text-lg font-semibold">Game settings</h2>
 				{changeAddress && <Button asChild variant="outline" size="sm"><Link to={changeAddress}>Change settings</Link></Button>}
 			</div>
-			{/* <dl>: a list of names and values. aria-live: screen readers hear a change. */}
-			<dl aria-live="polite" className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-				{rows.map(([label, value]) => (
-					// Fragment with a key: two cells per row, without an element around them.
-					<Fragment key={label}>
-						<dt className="text-muted-foreground">{label}</dt>
-						<dd>{value}</dd>
-					</Fragment>
-				))}
-			</dl>
+			<GameSettingsList game={game} />
 		</section>
 	);
 }

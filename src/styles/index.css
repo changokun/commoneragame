@@ -479,7 +479,9 @@
 }
 
 
-button.draw {
+/* The draw button, and the way back to your own timeline on your turn */
+button.draw,
+button.back-to-mine {
 	background-color: var(--guide); /* Full intensity blue */
 	color: var(--guide-foreground); /* ink, not white: white on this blue is 2.1:1 */
 
@@ -544,6 +546,19 @@ button.draw {
 	content: '→';
 	transform-origin: right;
 	animation: guide-bounce-point 1.5s infinite;
+}
+
+/* "Back to mine" is small, so the arrow stands next to it instead of on its corner. */
+.back-to-mine.guide-5::before,
+.back-to-mine.guide-4::before {
+	content: '→';
+	transform-origin: right;
+	animation: guide-bounce-point 1.5s infinite;
+	width: 1.75rem;
+	height: 1.75rem;
+	border-width: 3px;
+	top: 0;
+	left: -2.25rem;
 }
 
 .guide-5::after, .guide-4::after, .guide-3::after {
@@ -631,6 +646,17 @@ button.draw {
 	outline-offset: 2px;
 }
 
+/* Whose turn it is: an hourglass that's turned over every 5 seconds. Two turns in
+   one round of 10 seconds, so that it goes on in the same direction. */
+.hourglass {
+	animation: hourglass-turn 10s ease-in-out infinite;
+}
+@keyframes hourglass-turn {
+	0%, 45%  { transform: rotate(0deg); }
+	50%, 95% { transform: rotate(180deg); }
+	100%     { transform: rotate(360deg); }
+}
+
 /* Reduced motion: players who ask their OS for less motion get the same
    information without the movement. Placement results become a steady gold
    or red ring for the same six seconds; the tutorial pointers stand still. */
@@ -647,6 +673,7 @@ button.draw {
 	.game-end-clouds,
 	.game-end-content--defeat,
 	.game-end-screen,
+	.hourglass,
 	.animate-bounce,
 	.animate-spin,
 	.animate-pulse {

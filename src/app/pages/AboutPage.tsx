@@ -119,10 +119,6 @@ export function AboutPage() {
 								<span>Your own sets of events, for example for a class</span>
 							</li>
 							<li className="flex items-start gap-3">
-								<span className="mt-1">👥</span>
-								<span>Competitive games, where each player builds their own timeline</span>
-							</li>
-							<li className="flex items-start gap-3">
 								<span className="mt-1">🎨</span>
 								<span>A prettier interface</span>
 							</li>

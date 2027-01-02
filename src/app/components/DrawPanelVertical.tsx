@@ -14,10 +14,13 @@
  * @param turnName - In a game shared by several players: whose turn it is
  * @param waitingFor - On several devices: whose turn it is, when it isn't this player's. Nothing can be drawn then.
  * @param onExpandChange - Callback when a card's expand state changes
+ * @param ownLabel - Competitive games: what to call the missed cards, instead of this panel's own words
+ * @param others - Competitive games: everybody else's missed cards
  */
 
 import { Button } from "./ui/button";
 import { MissedCards } from "./play/MissedCards";
+import { OthersMissed, type OthersMissedProps } from "./play/OthersMissed";
 import { Event, GameState } from "../types";
 
 interface DrawPanelVerticalProps {
@@ -32,6 +35,8 @@ interface DrawPanelVerticalProps {
 	guideClass?: string;
 	drawnCard?: Event | null;
 	gameState?: GameState;
+	ownLabel?: string;
+	others?: OthersMissedProps;
 	waitingFor?: string;
 	turnName?: string;
 }
@@ -48,6 +53,8 @@ export function DrawPanelVertical({
 	guideClass = 'guide-0',
 	drawnCard,
 	gameState,
+	ownLabel,
+	others,
 	turnName,
 	waitingFor
 }: DrawPanelVerticalProps) {
@@ -78,7 +85,9 @@ export function DrawPanelVertical({
       {/* ====================================================================== */}
       {incorrectCards.length > 0 && (
         <div>
-					{ ! isGameOver && (waitingFor ? (
+					{ownLabel ? (
+						<h3 className="text-sm font-semibold mb-2">{ownLabel}</h3>
+					) : ! isGameOver && (waitingFor ? (
 						<h3 className="text-sm font-semibold mb-2">Missed cards</h3>
 					) : (
 						<h3 className="text-sm font-semibold mb-2">
@@ -103,6 +112,7 @@ export function DrawPanelVertical({
           </div>
         </div>
       )}
+      {others && <OthersMissed {...others} />}
     </div>
   );
 }

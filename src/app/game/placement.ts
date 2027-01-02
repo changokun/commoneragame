@@ -150,18 +150,22 @@ export type GapStatus = "open" | "tried" | "ruledOut";
  *
  * Safety: the correct gap is always "open", even if the data says otherwise,
  * so the game can never become unwinnable. Strikes without ids (from games
- * before this rule existed) or naming events not in the timeline are ignored.
+ * before this rule existed) or naming unknown events are ignored.
  *
  * @param timeline - The placed events, already sorted oldest first
  * @param drawnCard - The card in hand, with its strikes; null when none
+ * @param known - other events of the game, by id. In a competitive game the card
+ *   may have been tried on another player's timeline, between events that aren't
+ *   in this one. What matters is their dates, so those misses count too.
  * @returns One status per gap, numbered as in findCorrectPosition
  */
-export function gapStatuses(timeline: Event[], drawnCard: Event | null): GapStatus[] {
+export function gapStatuses(timeline: Event[], drawnCard: Event | null, known: Record<string, Event> = {}): GapStatus[] {
 	const statuses: GapStatus[] = Array.from({ length: timeline.length + 1 }, () => "open");
 	if (!drawnCard?.strikes?.length) return statuses;
 
 	// Where each event sits on one number line (see chronologicalSortKey).
 	const keyById = new Map(timeline.map((event) => [String(event._id), chronologicalSortKey(event)]));
+	const keyOf = (id: string): number | undefined => keyById.get(id) ?? (known[id] && chronologicalSortKey(known[id]));
 	const gapBounds = (gap: number): [number, number] => [
 		gap > 0 ? chronologicalSortKey(timeline[gap - 1]) : -Infinity,
 		gap < timeline.length ? chronologicalSortKey(timeline[gap]) : Infinity,
@@ -170,9 +174,9 @@ export function gapStatuses(timeline: Event[], drawnCard: Event | null): GapStat
 	for (const strike of drawnCard.strikes) {
 		const { earlierEventId, laterEventId } = strike;
 		if (!earlierEventId && !laterEventId) continue; // no position recorded
-		const badFrom = earlierEventId ? keyById.get(String(earlierEventId)) : -Infinity;
-		const badTo = laterEventId ? keyById.get(String(laterEventId)) : Infinity;
-		if (badFrom === undefined || badTo === undefined) continue; // event not in this timeline
+		const badFrom = earlierEventId ? keyOf(String(earlierEventId)) : -Infinity;
+		const badTo = laterEventId ? keyOf(String(laterEventId)) : Infinity;
+		if (badFrom === undefined || badTo === undefined) continue; // unknown event
 
 		for (let gap = 0; gap < statuses.length; gap++) {
 			const [from, to] = gapBounds(gap);

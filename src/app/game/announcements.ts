@@ -42,6 +42,14 @@ export function describeCorrectMove(event: Event, timelineLength: number, target
 }
 
 /**
+ * The same in a competitive game, where a timeline is one player's and the target
+ * isn't always the end of it.
+ */
+export function describeCorrectRaceMove(event: Event, timelineLength: number): string {
+	return `Correct. ${event.title}, ${formatEventDateForDisplay(event)}. Timeline: ${timelineLength} events.`;
+}
+
+/**
  * Sentence for an incorrect placement. The year stays hidden (the card can be
  * tried again), so it repeats the new hint instead.
  *
@@ -50,12 +58,13 @@ export function describeCorrectMove(event: Event, timelineLength: number, target
  * @param event - the card that was misplaced, with the new strike already added
  * @param livesLost - lives lost so far, including this mistake (countMistakes)
  * @param limit - lives the game started with (settings.strikeLimit)
+ * @param whose - whose pile it went to: "their" in another player's move in a competitive game
  */
-export function describeIncorrectMove(event: Event, livesLost: number, limit: number): string {
+export function describeIncorrectMove(event: Event, livesLost: number, limit: number, whose = "your"): string {
 	const latest = event.strikes?.[event.strikes.length - 1]?.rangeKnownBad;
 	const hint = latest ? ` ${latest}.` : "";
 	const left = Math.max(0, limit - livesLost);
-	return `Not there. ${event.title} moved to your missed cards.${hint} ${left} of ${limit} ${limit === 1 ? "heart" : "hearts"} left.`;
+	return `Not there. ${event.title} moved to ${whose} missed cards.${hint} ${left} of ${limit} ${limit === 1 ? "heart" : "hearts"} left.`;
 }
 
 /**
@@ -76,6 +85,14 @@ export function describeTurn(name: string): string {
  */
 export function describeTurnElsewhere(name: string, isMe: boolean): string {
 	return isMe ? " It’s your turn." : ` Now it’s ${name}’s turn.`;
+}
+
+/**
+ * Somebody takes another player's missed card, to try it on their own timeline.
+ * @param victim - whose card it was
+ */
+export function describeTheirSteal(name: string, event: Event, victim: string): string {
+	return `${name} tries to steal ${event.title} from ${victim}.`;
 }
 
 /** Somebody else, on another device, drew a card. */

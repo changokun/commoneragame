@@ -120,7 +120,7 @@ describe("JoinGamePage", () => {
 		expect(screen.getByText("Science")).toBeInTheDocument();
 		expect(screen.queryByRole("link", { name: "Change settings" })).not.toBeInTheDocument(); // not the host
 		act(() => FakeWebSocket.all.at(-1)!.receive({ type: "game", game: { ...make([host], "lobby", "2027-01-01T00:01:00Z"), settings: { targetScore: 20, strikeLimit: 3 } } }));
-		expect(screen.getByText("20 events in the timeline")).toBeInTheDocument();
+		expect(screen.getByText(/^20 events in the timeline/)).toBeInTheDocument();
 	});
 
 	it("lets the host change the settings, starting from the game's own", async () => {
@@ -143,6 +143,17 @@ describe("JoinGamePage", () => {
 		const sent = JSON.parse(calls.find((call) => call.startsWith("PATCH"))!.replace("PATCH /games/g1/setup ", ""));
 		expect(sent).toMatchObject({ beginningFrom: "4000 BCE", upThrough: "2027 CE", filterTags: ["t1"], mistakeMode: "fixable", strikeLimit: 3, targetScore: 10, difficultyMin: 2, difficultyMax: 3 });
 		expect(sent).not.toHaveProperty("preset");
+	});
+
+	it("says how many can join a competitive game, and when it's full", async () => {
+		routes["GET /invites/123456789"] = [200, { ...make([host, sam]), gameMode: "competitive", maxPlayers: 3 }];
+		await open();
+		expect(await screen.findByRole("heading", { name: "Players (2 of 3)" })).toBeInTheDocument();
+		expect(screen.getByRole("button", { name: "Join the game" })).toBeInTheDocument();
+		expect(screen.getByText(/^The longest timeline, once one is 10 events long/)).toBeInTheDocument();
+		act(() => FakeWebSocket.all.at(-1)!.receive({ type: "game", game: { ...make([host, sam], "lobby", "2027-01-01T00:01:00Z"), gameMode: "competitive", maxPlayers: 2 } }));
+		expect(screen.getByRole("status")).toHaveTextContent("This game is full. Ada can make room by changing the settings.");
+		expect(screen.queryByRole("button", { name: "Join the game" })).not.toBeInTheDocument();
 	});
 
 	it("sends a friend who opens the settings to the waiting list", async () => {

@@ -173,7 +173,7 @@ A grey table with three signal colours that only appear when the game has someth
 The `--chart-*` and `--sidebar-*` tokens come from the shadcn template and are unused by the game.
 
 ### Signal colours (the moments)
-- **Guide Blue** (`#00BFFF`, `--guide`; text on it is **Guide Ink**, `--guide-foreground`, 9.7:1): the tutorial. The draw button, guide highlights `guide-1`…`guide-5`, the drawn-card frame, the "?" bubble and "→" pointer, the intro speech balloon.
+- **Guide Blue** (`#00BFFF`, `--guide`; text on it is **Guide Ink**, `--guide-foreground`, 9.7:1): the tutorial. The draw button, guide highlights `guide-1`…`guide-5`, the drawn-card frame, the "?" bubble and "→" pointer, the intro speech balloon. Also the hourglass that marks whose turn it is.
 - **Gold Glow** (`oklch(0.82 0.18 85)`) and **Gold Deep** (`oklch(0.72 0.18 60)`): a correct placement (`card-glow`) and the victory screen (sunburst, radial wash, amber title).
 - **Miss Red** (`oklch(0.55 0.22 25)`) and **Miss Red Deep** (`oklch(0.45 0.22 25)`): an incorrect placement (`card-glow-incorrect`), strike marks, the defeat screen.
 
@@ -194,7 +194,7 @@ The root size is 16px. Headings are set medium weight (500) with a relaxed 1.5 l
 
 ### Hierarchy
 - **Wordmark** (700, 1.875rem, Quiet Text): "Common Era" in the header. The only bold heading on ordinary pages.
-- **End title** (700, 3.75rem, -0.025em tracking): "Victory" / "Defeated" on the game-end screen, in amber-700 or red-800.
+- **End title** (700, 3.75rem, -0.025em tracking): "Victory" / "Defeated" on the game-end screen, in amber-700 or red-800. The sentence under it in a competitive game is about what people built ("You completed your timeline, with 10 events in the right order!"), or about careful play when the others ran out of hearts, never about who was left (`raceResult`).
 - **H1 / H2** (500, 1.5rem / 1.25rem, 1.5): page and section headings.
 - **Card title** (600, 1rem): the event title on every card.
 - **Body** (400, 1rem, 1.5): page text; the home page lede uses 1.125–1.25rem in Quiet Text.
@@ -208,7 +208,7 @@ Numbers that are compared (scores, counts) use `tabular-nums`.
 
 - **Page shell** (`RootLayout`): a header (24px sides, 16px top and bottom) and a `main` area with 24px / 32px padding. The account link (`AccountLink`: username or "Sign in") is at the right end of the header on every player page, including the play page's compact header. On the play page the shell is exactly one screen high and the timeline scrolls inside it.
 - **Play page:** a centred container up to 1200px. From 1024px (`lg`) up: the timeline column (up to 800px) on the left, and a 400px draw panel on the right behind a hairline border. Below 1024px the draw panel becomes a horizontal strip (`horizontal-draw-panel`) with the draw button stuck to the left edge and incorrect cards as two-line chips.
-- **Timeline:** a vertical list with 16px gaps and scroll-snapping (`.timeline`, `.snapper`), so a card or gap settles in the centre.
+- **Timeline:** a vertical list with 16px gaps and scroll-snapping (`.timeline`, `.snapper`), so a card or gap settles in the centre. While you watch another player place a card, it glides after them at reading speed, about one card a second, and faster only when it's far behind. Scrolling yourself stops it for 5 seconds, and the "Follow their moves" switch above the timeline stops it altogether; under reduced motion it jumps.
 - **Text pages:** centred, up to 768px (`max-w-3xl`), with the lede at up to 672px.
 - **Spacing:** Tailwind's 4px scale. Cards use 16px padding; lists use 8px or 16px gaps.
 
@@ -265,13 +265,13 @@ Guide Blue fill, full width in the vertical panel and sticky in the horizontal o
 `guideLevel = max(0, 7 - timeline length)` produces the `guide-0`…`guide-5` classes. Levels 5 and 4 add the bouncing "?" bubble (or "→" in the draw panel) and the "Where does this event go in the timeline?" tooltip on the drawn card; lower levels are a plain blue fill; level 0 shows nothing. The intro speech balloon (`.intro`, up to 600px, centred) opens the first game.
 
 ### Health Bar (hearts)
-`HealthBar` in the play header: one heart per life (`settings.strikeLimit`), filled in Miss Red. Lives are lost from the right, and a lost life shows the game's mistake mode:
+`HealthBar` in the play header (competitive games have `Hearts` in the tabs instead): one heart per life (`settings.strikeLimit`), filled in Miss Red. Lives are lost from the right, and a lost life shows the game's mistake mode:
 - **Mistakes are permanent:** a faint skull. The life is gone for good.
 - **Mistakes can be fixed:** a faint hollow "ghost" heart. It fills again when the missed card is placed correctly.
 
 Each slot cross-fades between the two pictures (opacity and scale, 500ms; no motion under reduced motion). The bar is one `role="img"` with a sentence for its name ("2 of 3 hearts left. Mistakes are permanent."). Players say "hearts", so all copy (announcements, guide, setup) does too; the setup form's field is "Lives".
 
-The first mistake in each mode (once per player, `CE-mistake-guide-seen-{mode}` in localStorage) opens a Guide Blue balloon anchored to the hearts, with a "Got it" button. It doesn't take focus; its text is also announced.
+The first mistake in each mode (once per player, `CE-mistake-guide-seen-{mode}` in localStorage) opens a Guide Blue balloon anchored to the hearts (in competitive games to your own tab), with a "Got it" button. It doesn't take focus; its text is also announced.
 
 *Superseded:* `StrikePlaceholderCard` (dashed cards with crosses and skulls) is not rendered and can be deleted.
 
@@ -279,8 +279,14 @@ The first mistake in each mode (once per player, `CE-mistake-guide-seen-{mode}` 
 
 Games on several devices. A waiting player has six round 44px buttons in a hairline pill at the bottom of the timeline (`ReactionBar`). Each click floats one emoji (36px) up from a random point on the bottom edge of the current player's timeline: 20% of its height in 2.5s, fading over the last part (`FloatingReactions`). The down arrow runs the same animation in reverse: it fades in at that height and falls to the edge. There's no limit, and they never block a click. Under reduced motion they fade in and out in place. "Mute emoji chatter" is at the right end of the players bar.
 
+### Competitive games: whose timeline is it?
+
+Your own timeline is on white. Anybody else's is on Felt Grey (`bg-muted`), under a white bar with their name and "Back to mine" (`SeatBar`). On your own turn that button is Guide Blue, and with a card in hand it has the bouncing "→" next to it at guide levels 5 and 4, like the draw button (drawing goes back by itself); while you wait it's an outline button. While you wait, the bar is above your own timeline too, and has a "Follow their moves" switch (`ui/Switch`), on at first. While it's on, a sentence replaces the name: "Sam is looking at their own / your / Jo's timeline." It has its own row on a phone. There are no placement gaps on it, except while you watch its owner place a card. The tabs show how many cards everybody's timeline has (without the target) and their hearts (12px, with a skull or ghost heart for each one lost, as in the header), yours first, everybody by name. They're folder tabs on a Felt Grey strip (`TAB_STRIP`): the open one is white with a 2px Ink top edge and no line under it, so it's one shape with the bar and timeline below. For that, a phone has the draw row above the tabs. A Guide Blue hourglass after the name is whose turn it is (in collaborative games too); it turns over every 5 seconds, and stands still under reduced motion. These are only in the tabs, not in the header, and a struck-through name is out. Switching timelines slides the table sideways in the order of the tabs (250ms; it just switches under reduced motion). A centred line under the header says what everybody plays for: small muted text, "Playing until a timeline is 10 events long". It turns Guide Blue in the last round and in the extra rounds after a tie, and says so. The word is always "timeline" or "events", never points or score. Looking around with a card in hand shrinks it to a strip at the bottom edge with "Place it". The tutorial's blue appears on your own timeline only. The draw panel holds everybody's missed cards: the current player's first, then everybody else's together under "…or steal one of these mistakes:", with each owner's name small above their cards. On your turn any of these cards can be clicked, like your own missed ones. On one shared device, a plain full-screen "Pass to Sam" separates the turns, with how the last move went above it; the tabs have everybody's name in turn order, and the winner's name gets the victory screen. Phones have the same two groups in two rows that scroll sideways.
+
 ### Game End Screen
-Full-screen overlay. Victory: a gold radial wash and a slowly turning sunburst at 35% opacity. Defeat: an overcast sky (grey gradient with a pale glow behind the text, `--sky-*` tokens), clouds drifting over 90s, slanting CSS rain thinned behind the text, and the content "droops" in (sinks, dips slightly past, settles). Under reduced motion the defeat sky is still and the rain is hidden. Then the end title, a description, and a translucent stats panel with rows divided by hairlines. Games for several players add a table with what each player did, in turn order and without a ranking, because they won or lost together. Their Ink button is "Play again with the same players" (or "Join Ada's new game"), and "New game with other players" becomes an outline. A guest also gets a translucent panel with an outline button, "Save this result"; after signing in it says "Saved to your account" instead. The content scrolls when it's taller than the screen. It is a Radix dialog: focus moves into it, Escape means "View Timeline", and its title and description are read out.
+Closing it leaves the timeline, and the play header then has "Results", "Play again" (or "Join Sam's new game") and "New game" in place of "Surrender".
+
+Full-screen overlay. Victory: a gold radial wash and a slowly turning sunburst at 35% opacity. Defeat: an overcast sky (grey gradient with a pale glow behind the text, `--sky-*` tokens), clouds drifting over 90s, slanting CSS rain thinned behind the text, and the content "droops" in (sinks, dips slightly past, settles). Under reduced motion the defeat sky is still and the rain is hidden. Then the end title, a description, and a translucent stats panel with rows divided by hairlines. Games for several players add a table with what each player did, in turn order and without a ranking, because they won or lost together. Their Ink button is "Play again with the same players" (or "Join Ada's new game"), and "New game with other players" becomes an outline. A guest also gets a translucent panel with an outline button, "Save this result"; after signing in it says "Saved to your account" instead. In a competitive game the winner gets the victory screen ("You win!"), and everybody else a plain background with "Sam wins": no defeat sky, because losing to a friend isn't failing. The table becomes a ranking, with your own row on Felt Grey. The content scrolls when it's taller than the screen. It is a Radix dialog: focus moves into it, Escape means "View Timeline", and its title and description are read out.
 
 ### Buttons, inputs, dialogs and the rest
 Use the shadcn primitives in `src/app/components/ui/` (Radix-based). Buttons: `default` (Ink), `outline`, `secondary`, `ghost`, `link`, `destructive`; sizes 32, 36 and 40px high and a 36px square icon button; focus is a 3px ring at 50% of the focus-ring colour; disabled is 50% opacity.

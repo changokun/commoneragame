@@ -311,3 +311,16 @@ describe("missDistance", () => {
 		expect(missDistance(timeline, bce(44), 4)).toEqual({ missGaps: 3, missYears: 1957 });
 	});
 });
+
+describe("gapStatuses for a card that was tried on another timeline", () => {
+	const year = (id: string, y: number, strikes?: object[]) => ({ _id: id, title: id, date: `${y}-01-01T00:00:00.000Z`, strikes }) as unknown as Event;
+
+	it("rules out gaps by the dates of events that aren't in this one", () => {
+		const timeline = [year("a", 1500), year("b", 1600), year("c", 1900)];
+		const known = { x: year("x", 1400), y: year("y", 1700) };
+		const card = year("card", 1950, [{ earlierEventId: "x", laterEventId: "y" }]);
+		// Not between 1400 and 1700: that covers 1500-1600, but only part of the gaps beside it.
+		expect(gapStatuses(timeline, card, known)).toEqual(["open", "ruledOut", "open", "open"]);
+		expect(gapStatuses(timeline, card)).toEqual(["open", "open", "open", "open"]);
+	});
+});

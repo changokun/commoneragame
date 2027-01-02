@@ -56,6 +56,9 @@ export function mistakeModeOf(gameState: GameState): MistakeMode {
  * @returns Lives lost so far
  */
 export function countMistakes(gameState: GameState, drawnCard: Event | null): number {
+	// In a competitive game the API counts each player's lost hearts, and
+	// gameOfSeat() (race.ts) puts them here. The strikes on a card don't say it.
+	if (gameState.gameMode === "competitive") return gameState.state.mistakeCount ?? 0;
 	const inPlay = countStrikes(gameState.state.incorrectCardStack, drawnCard);
 	if (mistakeModeOf(gameState) === "fixable") return inPlay;
 	// Older game records have no mistakeCount; the strikes in play are the
@@ -79,8 +82,9 @@ export interface GameEndResult {
 /**
  * Why a game ended. Mirrors the API's Game.endReason enum.
  * target and allPlaced are wins; outOfHearts and surrender are losses.
+ * lastStanding is only for competitive games (race.ts describes their endings).
  */
-export type GameEndReason = "target" | "allPlaced" | "outOfHearts" | "surrender";
+export type GameEndReason = "target" | "allPlaced" | "outOfHearts" | "surrender" | "lastStanding";
 
 /**
  * Everything the game-end rules need to know.
@@ -107,7 +111,7 @@ const EVERY_EVENT_PLACED = "Every event is in its place, missed cards included!"
  * devices hear from the API that the game is over, and why, so this starts from
  * the reason.
  */
-export function describeTeamEnd(reason: GameEndReason, game: GameState): string {
+export function describeTeamEnd(reason: Exclude<GameEndReason, "lastStanding">, game: GameState): string {
 	switch (reason) {
 		case "surrender": return "The team gave up!";
 		case "outOfHearts": return "The team made too many mistakes";

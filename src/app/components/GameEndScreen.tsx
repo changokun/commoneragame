@@ -4,11 +4,14 @@ import { Button } from "./ui/button";
 import { Loader2, PlusCircle, RotateCcw, ScrollText } from "lucide-react";
 import { PlayerStats } from "./PlayerStats";
 import { SaveResult, type SaveResultState } from "./SaveResult";
-import type { Player, SeatStats } from "../types";
+import type { Seat } from "../game/race";
+import type { SeatStats } from "../types";
 
 /** The "Play again" button, as the page wants it. */
 export interface PlayAgainButton {
 	label: string;
+	/** The same for the play page's header, where there's less room */
+	shortLabel: string;
 	onClick: () => void;
 	isBusy: boolean;
 	/** Why it didn't work, if it didn't */
@@ -17,8 +20,6 @@ export interface PlayAgainButton {
 
 interface GameEndScreenProps {
   isVictory: boolean;
-  gameMode: "collaborative" | "competitive";
-  players: Player[];
 	/** Games for several players: everybody who played, in turn order */
 	seatNames?: string[];
 	/** ... and what each of them did, once the API has worked it out */
@@ -27,6 +28,8 @@ interface GameEndScreenProps {
 	again?: PlayAgainButton;
 	/** Guests only: the offer to save this result, or how saving it went */
 	save?: { state: SaveResultState; name: string; returnTo: string };
+	/** Competitive games: the headline, and everybody's result for the ranking */
+	race?: { title: string; seats: Seat[]; mine: number };
 	gameEndDescription: string;
   timelineLenth: number;
   incorrectCount: number;
@@ -46,26 +49,25 @@ interface GameEndScreenProps {
  */
 export function GameEndScreen({
   isVictory,
-  gameMode,
-  players,
 	seatNames = [],
 	seatStats,
 	again,
 	save,
+	race,
 	gameEndDescription,
   timelineLenth,
   incorrectCount,
   remainingEvents,
   onViewTimeline,
 }: GameEndScreenProps) {
-  const sortedPlayers = [...players].sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
-  const winner = sortedPlayers[0];
+	// Losing to a friend is no defeat: no rain, just the plain table.
+	const mood = isVictory ? "victory" : race ? "neutral" : "defeat";
 
   return (
     <DialogPrimitive.Root open onOpenChange={(open) => { if (!open) onViewTimeline(); }}>
     <DialogPrimitive.Portal>
     <DialogPrimitive.Content
-      className={`game-end-screen ${isVictory ? "game-end-screen--victory" : "game-end-screen--defeat"}`}
+      className={`game-end-screen ${mood === "neutral" ? "bg-background" : `game-end-screen--${mood}`}`}
       // The description below is the summary sentence; Radix links it with aria-describedby.
       // aria-modal: Radix traps focus, but in this version it doesn't mark the
       // page behind as hidden, so tell screen readers to ignore it ourselves.
@@ -76,7 +78,7 @@ export function GameEndScreen({
           .game-end-screen--defeat paints. All of it is CSS (index.css). */}
       {isVictory ? (
         <div className="game-end-burst game-end-burst--victory" aria-hidden="true" />
-      ) : (
+      ) : mood === "defeat" && (
         <>
           <div className="game-end-clouds" aria-hidden="true" />
           <div className="game-end-rain" aria-hidden="true" />
@@ -84,7 +86,7 @@ export function GameEndScreen({
       )}
 
       {/* Content. On a defeat it "droops" in (game-end-content--defeat). */}
-      <div className={`relative z-10 max-h-full overflow-y-auto py-6 flex flex-col items-center text-center px-6 max-w-md w-full gap-5 sm:gap-8 ${isVictory ? "" : "game-end-content--defeat"}`}>
+      <div className={`relative z-10 max-h-full overflow-y-auto py-6 flex flex-col items-center text-center px-6 max-w-md w-full gap-5 sm:gap-8 ${mood === "defeat" ? "game-end-content--defeat" : ""}`}>
 
         {/* Headline */}
         <div className="space-y-2">
@@ -94,17 +96,15 @@ export function GameEndScreen({
           {/* DialogPrimitive.Title / Description: the dialog's accessible name and
               description, read out when it opens. asChild keeps our own elements. */}
           <DialogPrimitive.Title asChild>
-            <h2 className={`text-6xl font-bold tracking-tight ${isVictory ? "text-amber-700 dark:text-amber-400" : "text-red-800 dark:text-red-400"}`}>
-              {isVictory ? "Victory" : "Defeated"}
+            <h2 className={`${race ? "text-5xl break-words" : "text-6xl"} font-bold tracking-tight ${isVictory ? "text-amber-700 dark:text-amber-400" : race ? "" : "text-red-800 dark:text-red-400"}`}>
+              {race?.title ?? (isVictory ? "Victory" : "Defeated")}
             </h2>
           </DialogPrimitive.Title>
           <DialogPrimitive.Description className="text-muted-foreground text-base">
             {gameEndDescription
 						? `${gameEndDescription}`
 						:isVictory
-              ? gameMode === "collaborative"
-                ? "The team placed every event in its proper place."
-                : `${winner?.username} takes the win.`
+              ? "The team placed every event in its proper place."
               : "The timeline could not be completed."}
           </DialogPrimitive.Description>
           {/* Intl.ListFormat is built into browsers: "Ada, Sam, and Jo" */}
@@ -113,8 +113,8 @@ export function GameEndScreen({
           )}
         </div>
 
-        {/* Stats */}
-        <div className="w-full rounded-xl border border-border bg-background/70 backdrop-blur-sm divide-y divide-border">
+        {/* Stats. In a competitive game they're in the ranking, per player. */}
+        {!race && <div className="w-full rounded-xl border border-border bg-background/70 backdrop-blur-sm divide-y divide-border">
           <div className="flex justify-between items-center px-5 py-3">
             <span className="text-sm text-muted-foreground">Events placed</span>
             <span className="font-semibold tabular-nums">{timelineLenth}</span>
@@ -127,34 +127,11 @@ export function GameEndScreen({
             <span className="text-sm text-muted-foreground">Events remaining</span>
             <span className="font-semibold tabular-nums">{remainingEvents}</span>
           </div>
-        </div>
+        </div>}
 
-        {seatStats && <PlayerStats names={seatNames} stats={seatStats} />}
+        {seatStats && <PlayerStats names={seatNames} stats={seatStats} race={race} />}
 
         {save && <SaveResult {...save} />}
-
-        {/* Competitive scoreboard */}
-        {gameMode === "competitive" && players.length > 1 && (
-          <div className="w-full rounded-xl border border-border bg-background/70 backdrop-blur-sm overflow-hidden">
-            <div className="px-5 py-3 border-b border-border">
-              <h3 className="text-sm font-semibold">Final Scores</h3>
-            </div>
-            {sortedPlayers.map((player, index) => (
-              <div
-                key={player._id || index}
-                className={`flex justify-between items-center px-5 py-3 ${index < sortedPlayers.length - 1 ? "border-b border-border" : ""} ${index === 0 ? "bg-amber-50 dark:bg-amber-950/30" : ""}`}
-              >
-                <div className="flex items-center gap-3">
-                  <span className="text-xs text-muted-foreground w-4">{index + 1}</span>
-                  <span className={`font-medium ${index === 0 ? "text-amber-700 dark:text-amber-400" : ""}`}>
-                    {player.username}
-                  </span>
-                </div>
-                <span className="font-semibold tabular-nums">{player.score ?? 0}</span>
-              </div>
-            ))}
-          </div>
-        )}
 
         {/* CTAs */}
         <div className="w-full flex flex-col gap-3">
@@ -169,7 +146,7 @@ export function GameEndScreen({
           )}
           <Button variant="outline" size="lg" className="w-full gap-2" onClick={onViewTimeline}>
             <ScrollText className="h-5 w-5" />
-            View Timeline
+            {race ? "View Timelines" : "View Timeline"}
           </Button>
           {/* One Ink button at a time: the other one is for a different game. */}
           <Button asChild size="lg" variant={again ? "outline" : "default"} className="w-full gap-2">

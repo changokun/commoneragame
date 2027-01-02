@@ -28,6 +28,15 @@ export interface NewsPost {
 
 export const NEWS_POSTS: NewsPost[] = [
 	{
+		date: "2027-01-02",
+		title: "Play against your friends",
+		paragraphs: [
+			"Who knows their history best? You can now play against each other, each on your own device or taking turns on one. Each of you builds your own timeline, with your own hearts. The longest timeline wins. You can even steal a card that a friend missed.",
+			"Tap a name to see how somebody else’s timeline is coming along. While you wait, your screen follows the player whose turn it is. Up to 6 can play.",
+		],
+		action: { label: "Start a game", to: "/new-game" },
+	},
+	{
 		date: "2027-01-01",
 		title: "Play with friends, wherever they are",
 		paragraphs: [

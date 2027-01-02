@@ -14,6 +14,45 @@ interface HealthBarProps {
 	mode: MistakeMode;
 }
 
+/** How many hearts are left; never below zero. */
+export const heartsLeft = (limit: number, lost: number): number => Math.max(0, limit - lost);
+
+interface HeartsProps extends HealthBarProps {
+	/** Smaller, for the tabs with the players */
+	isSmall?: boolean;
+}
+
+/**
+ * Only the pictures of {@link HealthBar}: one heart or skull for every life. They
+ * say nothing to screen readers, so what's around them has to.
+ */
+export function Hearts({ limit, lost, mode, isSmall = false }: HeartsProps) {
+	const left = heartsLeft(limit, lost);
+	const size = isSmall ? "size-3" : "size-4";
+	return (
+		<span aria-hidden="true" className="flex items-center gap-0.5">
+			{Array.from({ length: limit }, (_, index) => {
+				const alive = index < left;
+				const LostIcon = mode === "permanent" ? Skull : Heart;
+				return (
+					<span key={index} className={`relative inline-block ${size}`} data-alive={alive}>
+						{/* The full heart: lives left */}
+						<Heart
+							aria-hidden="true"
+							className={`absolute inset-0 ${size} text-miss-text fill-current transition-all duration-500 motion-reduce:transition-none ${alive ? "opacity-100 scale-100" : "opacity-0 scale-50"}`}
+						/>
+						{/* The lost life: skull (permanent) or hollow ghost heart (fixable) */}
+						<LostIcon
+							aria-hidden="true"
+							className={`absolute inset-0 ${size} text-muted-foreground transition-all duration-500 motion-reduce:transition-none ${alive ? "opacity-0 scale-150" : "opacity-50 scale-100"}`}
+						/>
+					</span>
+				);
+			})}
+		</span>
+	);
+}
+
 /**
  * The player's lives, shown as a row of hearts in the play header.
  *
@@ -31,7 +70,7 @@ interface HealthBarProps {
  * element (Radix Popover needs a DOM node to point at).
  */
 export const HealthBar = forwardRef<HTMLDivElement, HealthBarProps>(function HealthBar({ limit, lost, mode }, ref) {
-	const left = Math.max(0, limit - lost);
+	const left = heartsLeft(limit, lost);
 	// "hearts", not "lives": the same word the announcements and guide use.
 	const summary = `${left} of ${limit} ${limit === 1 ? "heart" : "hearts"} left.`;
 	const rule = mode === "permanent"
@@ -49,24 +88,7 @@ export const HealthBar = forwardRef<HTMLDivElement, HealthBarProps>(function Hea
 			className="flex items-center gap-0.5"
 			data-testid="health-bar"
 		>
-			{Array.from({ length: limit }, (_, index) => {
-				const alive = index < left;
-				const LostIcon = mode === "permanent" ? Skull : Heart;
-				return (
-					<span key={index} className="relative inline-block size-4" data-alive={alive}>
-						{/* The full heart: lives left */}
-						<Heart
-							aria-hidden="true"
-							className={`absolute inset-0 size-4 text-miss-text fill-current transition-all duration-500 motion-reduce:transition-none ${alive ? "opacity-100 scale-100" : "opacity-0 scale-50"}`}
-						/>
-						{/* The lost life: skull (permanent) or hollow ghost heart (fixable) */}
-						<LostIcon
-							aria-hidden="true"
-							className={`absolute inset-0 size-4 text-muted-foreground transition-all duration-500 motion-reduce:transition-none ${alive ? "opacity-0 scale-150" : "opacity-50 scale-100"}`}
-						/>
-					</span>
-				);
-			})}
+			<Hearts limit={limit} lost={lost} mode={mode} />
 		</div>
 	);
 });

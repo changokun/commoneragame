@@ -75,13 +75,15 @@ export interface SeatStats {
 	bestStreak: number;
 	/** Median time from drawing a card to placing it; null if they placed none */
 	secondsPerCard: number | null;
+	/** Competitive games: cards they placed right that somebody else had missed */
+	stolen?: number;
 }
 
 export interface GameState {
   gameMode: "competitive" | "collaborative";
   deviceMode: "single" | "multiple";
   settings: {
-    targetScore: number;    // Target score for victory in competitive mode
+    targetScore: number;    // How long a timeline has to be to win, starting cards included
     strikeLimit: number;    // Lives: mistakes allowed before defeat
     mistakeMode?: MistakeMode; // How mistakes count; the API defaults to "permanent"
     turnOrder: string;      // Order in which players take turns
@@ -89,6 +91,8 @@ export interface GameState {
   state: {
     state: string;          // Current state: 'lobby', 'underway', 'over'
     victor?: string;        // Player ID of the winner (if game is over)
+    isTied?: boolean;       // Competitive games: this is an extra round, because the longest timelines were equally long
+    winners?: number[];     // Competitive games that are over: who won, as indexes in `seats`
     timelineCollaborative: any[];  // Array of event IDs in the timeline
     currentTurn: number;    // Whose turn it is: index into seats (several players) or players
     currentEventIndex: number;
@@ -110,7 +114,20 @@ export interface GameState {
 	// Games for several players: who is playing, in turn order. `player` is the
 	// account's or guest's id, or null for a name used once on a shared device.
 	// See src/app/game/turns.ts.
-	seats?: { name: string; player: string | null; isGuest?: boolean }[];
+	seats?: {
+		name: string;
+		player: string | null;
+		isGuest?: boolean;
+		// Competitive games, once started: this player's own cards and hearts.
+		// See src/app/game/race.ts.
+		timeline?: string[]; // ids of the events
+		missed?: any[]; // like incorrectCardStack
+		mistakes?: number; // every wrong placement
+		heartsLost?: number; // can be less, in fixable mode
+		out?: "hearts" | "left"; // why they stopped playing
+		place?: number; // at the end: 1 = won
+	}[];
+	maxPlayers?: number; // Competitive games: how many can join with these settings
 	inviteHash?: number; // Several devices: the code in the invite link
 	updatedAt?: string; // When it last changed: tells which of two copies is newer
 	// Games for several players, once they're over: what each seat did, in the
@@ -118,7 +135,7 @@ export interface GameState {
 	seatStats?: SeatStats[];
 	// Several devices: the game somebody started with "Play again", and who
 	nextGame?: { _id: string; startedBy: string; name: string };
-	endReason?: "target" | "allPlaced" | "outOfHearts" | "surrender"; // Once it's over
+	endReason?: "target" | "allPlaced" | "outOfHearts" | "surrender" | "lastStanding"; // Once it's over
   remainingEventCount?: number;  // How many events are left to draw
 	viewData: {}; // snippets that the view layer uses that do not need to be sent to the api.
 }
@@ -165,6 +182,7 @@ export interface Event {
 	datePrecision: "minute" | "hour" | "day" | "month" | "year" | "decade" | "century" | "millennium" | "million-years" | "exact",
   description?: string;   // Detailed description of the event
   strikes?: object[];     // Array of {player IDs & the date ranges} who got this wrong
+  fromSeat?: number;      // Competitive games, the card in hand: whose missed pile it came from (index in `seats`)
   tags?: string[];        // Array of tag IDs associated with this event
   feedbacks?: Feedback[]; // Array of feedback objects for this event
 	difficulty?: number; // 1-5

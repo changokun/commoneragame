@@ -14,17 +14,24 @@ import { ensureVerifiedAuth, getGuestName, playerFetch } from "../services/auth"
 import { PAGE_ID } from "../services/live";
 import { useLiveGame, type LiveGameUpdate } from "../hooks/useLiveGame";
 import { PlayersBar } from "../components/PlayersBar";
+import { FollowSwitch } from "../components/play/FollowSwitch";
+import { HandoverScreen } from "../components/play/HandoverScreen";
+import { PlayerTabs, TAB_STRIP } from "../components/play/PlayerTabs";
+import { CardStrip } from "../components/play/CardStrip";
 import { EmojiLayer } from "../components/play/EmojiLayer";
 import { PlayHeader } from "../components/play/PlayHeader";
+import { SeatBar } from "../components/play/SeatBar";
 import { SeatLostDialog, SignInAgainDialog } from "../components/play/PlayDialogs";
+import type { ScrollMemory } from "../hooks/useKeptScroll";
 import { TimelineArea } from "../components/play/TimelineArea";
 import { becomeGuest, gameAddress, playAgain } from "../services/multiplayer";
 import { getStoredAccount, isGuestWaiting, useAccount } from "../services/account";
 import { getApiUrl } from "../config";
 import { countMistakes, mistakeModeOf, getGameEndResult, describeTeamEnd } from "../game/gameEnd";
-import { describeDraw, describeCorrectMove, describeIncorrectMove, describeTurn, describeTurnElsewhere, describeTheirDraw, describeTheirMove, describeGap } from "../game/announcements";
+import { describeDraw, describeCorrectMove, describeIncorrectMove, describeTurn, describeTurnElsewhere, describeTheirDraw, describeTheirMove, describeTheirSteal, describeGap, describeCorrectRaceMove } from "../game/announcements";
 import { currentPlayerName, isHost, isHotSeat, isMultiDevice, isTeamGame, isTurnOf, mayPlay, nextTurn } from "../game/turns";
 import { gapStatuses, sortEventsByDate } from "../game/placement";
+import { describeGoal, describeLooking, gameOfSeat, isRace, lengthOf, lootFor, outText, raceResult, seatIndexOf, shownView, tabOrder, victimName, type Seat, type SeatView } from "../game/race";
 
 /**
  * How many timeline gaps the drawn card's earlier misses rule out, for the
@@ -40,7 +47,7 @@ function countRuledOutGaps(gameId: string | null | undefined, timelineIds: strin
 	const cache = readEventCache(gameId);
 	const timeline = timelineIds.map((id) => cache[String(id)]).filter(Boolean);
 	if (timeline.length !== timelineIds.length) return 0; // cache not ready; say nothing rather than a wrong count
-	return gapStatuses(sortEventsByDate(timeline), drawnCard).filter((status) => status !== "open").length;
+	return gapStatuses(sortEventsByDate(timeline), drawnCard, cache).filter((status) => status !== "open").length;
 }
 
 /**
@@ -54,6 +61,13 @@ function mistakeGuideText(mode: MistakeMode): string {
 		? "That mistake cost a heart, for good: mistakes are permanent. You can still try the card again from your missed pile."
 		: "That mistake cost a heart. Place the missed card correctly later and you'll win its hearts back.";
 }
+
+/** The old list if the new one is the same, so React sees that nothing changed. */
+const keepIfSame = (before: string[] | undefined, after: string[]): string[] =>
+	(before?.length === after.length && before.every((id, index) => id === after[index]) ? before : after);
+
+/** How long to stay where a card was just placed, before following the next player. */
+const LINGER_MS = 2500;
 
 interface GameScreenProps {
 	/** The game to show */
@@ -173,14 +187,24 @@ function GameScreen({ gameId }: GameScreenProps) {
 	 * card in hand come as little more than ids, and get their events.
 	 */
 	const expandGame = async (data: any): Promise<{ game: GameState; card: Event | null }> => {
-		const missed = await Promise.all((data.state?.incorrectCardStack ?? []).map(async (cardOrId: any) => {
-			if (cardOrId.title) return cardOrId;
-			const event = await getEventById(cardOrId._id ?? cardOrId);
-			return event && { ...event, strikes: cardOrId.strikes ?? [] };
-		}));
-		// filter(Boolean) drops cards whose event couldn't be loaded, so one missing
-		// event can't break the whole page
-		const game = { ...data, state: { ...data.state, incorrectCardStack: missed.filter(Boolean) } };
+		const expandPile = async (pile: any[] = []) => {
+			const cards = await Promise.all(pile.map(async (cardOrId: any) => {
+				if (cardOrId.title) return cardOrId;
+				const event = await getEventById(cardOrId._id ?? cardOrId);
+				return event && { ...event, strikes: cardOrId.strikes ?? [] };
+			}));
+			// filter(Boolean) drops cards whose event couldn't be loaded, so one missing
+			// event can't break the whole page
+			return cards.filter(Boolean);
+		};
+		const game = { ...data, state: { ...data.state, incorrectCardStack: await expandPile(data.state?.incorrectCardStack) } };
+		// A competitive game has a pile per player, and a timeline. Load all of
+		// those events now, so looking at another player's is instant.
+		if (isRace(data)) {
+			const ids = data.seats.flatMap((seat: Seat) => [...(seat.timeline ?? []), ...(seat.missed ?? []).map((card) => card._id)]);
+			if (ids.length) await getEventById(ids);
+			game.seats = await Promise.all(data.seats.map(async (seat: Seat) => (seat.missed ? { ...seat, missed: await expandPile(seat.missed) } : seat)));
+		}
 		// limbo is the card that was drawn but not placed yet. It carries its
 		// earlier strikes, if any.
 		const limbo = data.state?.limbo;
@@ -265,6 +289,10 @@ function GameScreen({ gameId }: GameScreenProps) {
 	}, [account?._id])
 
 
+	// Competitive games on one shared device: the seat of whoever holds it. null =
+	// nobody has said so yet, when the page has just opened.
+	const [holder, setHolder] = useState<number | null>(null);
+
 	/**
 	 * Whenever gameState or userSession changes, update isSpectator and isUserTurn flags
 	 */
@@ -281,14 +309,65 @@ function GameScreen({ gameId }: GameScreenProps) {
 		setIsSpectator(!isPlayer);
 		// Remember the player's own unfinished game, so /play and "Resume" come
 		// back to it. Not one they only watch.
-		if (isPlayer && gameState.state.state !== 'complete') saveGameId(gameState._id);
+		// Nor a competitive game they're out of: the others play on without them.
+		// (On a shared device the others need it, so there it stays.)
+		const isOut = isMultiDevice(gameState) && Boolean(gameState.seats?.[seatIndexOf(gameState, userSession._id)]?.out);
+		if (isOut) forgetSavedGameId(gameState._id);
+		else if (isPlayer && gameState.state.state !== 'complete') saveGameId(gameState._id);
 
-		setIsUserTurn(isTurnOf(gameState, userSession._id));
+		// A competitive game on one device waits for the next player to take it.
+		const isPassing = isRace(gameState) && isHotSeat(gameState) && holder !== gameState.state.currentTurn;
+		setIsUserTurn(isTurnOf(gameState, userSession._id) && !isPassing);
 
-	}, [gameState, userSession]);
+	}, [gameState, userSession, holder]);
 
 
-	const guideLevel = gameState?.state ? Math.max(0, 7 - gameState.state.timelineCollaborative.length) : 5;
+	// ==========================================================================
+	// COMPETITIVE GAMES: whose cards are on the screen
+	// ==========================================================================
+	// Everybody has their own timeline (see ../game/race.ts). `myGame` is the game
+	// with this player's cards in it, and in any other game it's just the game.
+	const isCompetitive = Boolean(gameState && isRace(gameState));
+	// On one shared device, "I" am whoever holds it.
+	const isSharedRace = Boolean(gameState && isCompetitive && isHotSeat(gameState));
+	const mySeatIndex = !gameState ? -1
+		: isSharedRace ? (gameState.state.state === "complete" ? -1 : holder ?? gameState.state.currentTurn)
+		: seatIndexOf(gameState, userSession?._id);
+	// What this player chose to look at; null = their own on their turn, and
+	// otherwise along with the current player.
+	const [chosenView, setChosenView] = useState<SeatView | null>(null);
+	// "Follow their moves": while you wait, show what the current player sees.
+	// Looking at something else switches it off, and then it stays off.
+	const [followsMoves, setFollowsMoves] = useState(true);
+	const [lingeringView, setLingeringView] = useState<SeatView | null>(null);
+	const lingerTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+	useEffect(() => () => clearTimeout(lingerTimer.current), []); // the page closes
+
+	/** Stay with the card somebody just placed, for a moment. */
+	const lingerAt = (view: SeatView) => {
+		setLingeringView(view);
+		clearTimeout(lingerTimer.current);
+		lingerTimer.current = setTimeout(() => setLingeringView(null), LINGER_MS);
+	};
+
+	// useEffect: your turn starts on your own timeline, and after it you follow the
+	// others again, or stay there when you don't follow. In between, a choice stays
+	// until you change it.
+	useEffect(() => { setChosenView(null); }, [isUserTurn]);
+
+	const myGame = gameState && gameOfSeat(gameState, mySeatIndex);
+
+	// useEffect: the turn has passed on. Leave a moment to see how the last move
+	// went, and then ask to pass the device.
+	const [isHandover, setIsHandover] = useState(false);
+	const isPassing = isSharedRace && gameState?.state.state === "underway" && holder !== gameState.state.currentTurn;
+	useEffect(() => {
+		if (!isPassing) return setIsHandover(false);
+		const timer = setTimeout(() => setIsHandover(true), holder === null ? 0 : LINGER_MS);
+		return () => clearTimeout(timer);
+	}, [isPassing, holder]);
+
+	const guideLevel = myGame?.state ? Math.max(0, 7 - myGame.state.timelineCollaborative.length) : 5;
 	const guideClass = `guide-${guideLevel}`;
 
 	// no more cards left to draw. we will disable the button (permanently) and revise the verbiage.
@@ -332,7 +411,7 @@ function GameScreen({ gameId }: GameScreenProps) {
 
 			// On several devices the API decides, so that everybody sees the same
 			// ending. It arrives with the game (see handleLiveGame).
-			if (isMultiDevice(prevGameState)) return prevGameState;
+			if (isMultiDevice(prevGameState) || isRace(prevGameState)) return prevGameState;
 
 			console.log('currentGameState.remainingEventCount', currentGameState.remainingEventCount)
 
@@ -499,6 +578,11 @@ function GameScreen({ gameId }: GameScreenProps) {
 	// The newest copy of the game that arrived. A ref, because handleLiveGame
 	// waits for events to load, and a newer copy may overtake it meanwhile.
 	const newestUpdate = useRef("");
+	// Whose turn it was in that copy, to notice a turn that ended without a move.
+	const lastTurn = useRef<number | undefined>(undefined);
+	// Where each timeline was scrolled to, by seat. A ref, because it has to
+	// outlive the timelines that come and go, without rendering anything.
+	const scrollMemory = useRef<ScrollMemory>(new Map());
 
 	/**
 	 * The game changed on the server, by anybody's hand (this page's moves come
@@ -513,38 +597,60 @@ function GameScreen({ gameId }: GameScreenProps) {
 
 		const [{ game, card }] = await Promise.all([
 			expandGame(data),
-			getEventById(data.state.timelineCollaborative), // so the timeline has them at once
+			getEventById(data.state.timelineCollaborative ?? []), // so the timeline has them at once
 		]);
 		if (updatedAt < newestUpdate.current) return;
 
 		setGameState((previous) => {
-			const before = previous?.state.timelineCollaborative;
-			const after = game.state.timelineCollaborative;
 			// The same events: keep the old array, or the timeline would load again.
-			const isSame = before?.length === after.length && before.every((id, index) => id === after[index]);
-			return { ...game, state: { ...game.state, timelineCollaborative: isSame ? before : after } };
+			const timelineCollaborative = keepIfSame(previous?.state.timelineCollaborative, game.state.timelineCollaborative);
+			const seats = game.seats?.map((seat, index) => (
+				seat.timeline ? { ...seat, timeline: keepIfSame(previous?.seats?.[index]?.timeline, seat.timeline) } : seat
+			));
+			return { ...game, seats, state: { ...game.state, timelineCollaborative } };
 		});
 		setDrawnCard(card);
 		setIsPaused(Boolean(card));
 		if (game.state.state === "complete") forgetSavedGameId(gameId);
 
-		if (!move || from === PAGE_ID) return; // ours: shown and announced already
+		if (move && isRace(game)) lingerAt({ seat: move.seat });
+		const turnBefore = lastTurn.current;
+		lastTurn.current = game.state.currentTurn;
+		const whoIsNext = describeTurnElsewhere(currentPlayerName(game), isTurnOf(game, userSession?._id ?? ""));
+		if (!move) {
+			// Somebody was skipped.
+			const isNewTurn = turnBefore !== undefined && turnBefore !== game.state.currentTurn;
+			// (On a shared device the handover screen says so.)
+			if (isNewTurn && isMultiDevice(game) && game.state.state === "underway") announce(whoIsNext.trim());
+			return;
+		}
+		if (from === PAGE_ID) return; // ours: shown and announced already
 		const event = readEventCache(gameId)[move.eventId];
 		const name = game.seats?.[move.seat]?.name ?? "Somebody";
 		if (!event) return;
 		const setNew = move.success ? setNewlyPlacedId : setNewlyIncorrectId;
 		setNew(move.eventId);
 		setTimeout(() => setNew((current) => (current === move.eventId ? null : current)), 6000);
-		const missed = game.state.incorrectCardStack.find((other) => other._id === move.eventId);
-		const result = move.success
-			? describeCorrectMove(event, game.state.timelineCollaborative.length, game.settings.targetScore)
-			: describeIncorrectMove(missed ?? event, countMistakes(game, null), game.settings.strikeLimit);
-		announce(describeTheirMove(name, result) + (game.state.state === "underway"
-			? describeTurnElsewhere(currentPlayerName(game), isTurnOf(game, userSession?._id ?? ""))
-			: ""));
+		const theirs = gameOfSeat(game, move.seat);
+		const missed = theirs.state.incorrectCardStack.find((other) => other._id === move.eventId);
+		const result = !move.success
+			? describeIncorrectMove(missed ?? event, countMistakes(theirs, null), game.settings.strikeLimit, isRace(game) ? "their" : "your")
+			: isRace(game)
+				? describeCorrectRaceMove(event, lengthOf(game.seats?.[move.seat]))
+				: describeCorrectMove(event, game.state.timelineCollaborative.length, game.settings.targetScore);
+		announce(describeTheirMove(name, result) + (game.state.state === "underway" ? whoIsNext : ""));
 	};
 
 	const live = useLiveGame(isMulti && userSession ? gameId : null, handleLiveGame, userSession?._id);
+
+	// useEffect: the others follow along with what the current player looks at.
+	// Their own timeline is what everybody expects, so that is sent as null.
+	const lookAt = live.look;
+	const isLookingAway = Boolean(chosenView && chosenView.seat !== mySeatIndex);
+	useEffect(() => {
+		if (isCompetitive && isUserTurn) lookAt(isLookingAway ? chosenView : null);
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [isCompetitive, isUserTurn, isLookingAway, chosenView?.seat, lookAt]);
 
 	// Hide the emoji other players send. Kept for the next games on this device.
 	const [emojiMuted, setEmojiMuted] = useState(isEmojiMuted);
@@ -571,7 +677,7 @@ function GameScreen({ gameId }: GameScreenProps) {
 	// API's stats have to be fetched. They come with the game on several devices,
 	// and after a reload. The last move may still be on its way, so try until
 	// every card is counted, a few times at most.
-	const needsStats = Boolean(isGameOver && gameState && isHotSeat(gameState) && !gameState.seatStats);
+	const needsStats = Boolean(isGameOver && gameState && isHotSeat(gameState) && !isRace(gameState) && !gameState.seatStats);
 	useEffect(() => {
 		if (!needsStats || !gameState) return;
 		const { timelineCollaborative, mistakeCount = 0 } = gameState.state;
@@ -628,8 +734,10 @@ function GameScreen({ gameId }: GameScreenProps) {
 	// card (which replaces the object) doesn't announce it again.
 	useEffect(() => {
 		if (!drawnCard?.title) return;
-		if (isMulti && !isUserTurn) announce(describeTheirDraw(currentPlayerName(gameState!), drawnCard));
-		else announce(describeDraw(drawnCard, countRuledOutGaps(gameId, gameState?.state.timelineCollaborative ?? [], drawnCard)));
+		const name = currentPlayerName(gameState!);
+		const victim = victimName(gameState!, drawnCard);
+		if (isMulti && !isUserTurn) announce(victim ? describeTheirSteal(name, drawnCard, victim) : describeTheirDraw(name, drawnCard));
+		else announce(describeDraw(drawnCard, countRuledOutGaps(gameId, myGame?.state.timelineCollaborative ?? [], drawnCard)));
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [drawnCard?._id, announce]);
 
@@ -638,7 +746,7 @@ function GameScreen({ gameId }: GameScreenProps) {
 	const missedLeft = gameState?.state.incorrectCardStack.length ?? 0;
 	const pileEmpty = gameState ? (gameState.remainingEventCount ?? 0) <= 0 : false;
 	useEffect(() => {
-		if (pileEmpty && missedLeft > 0 && !drawnCard && gameState?.state.state === 'underway') {
+		if (!isCompetitive && pileEmpty && missedLeft > 0 && !drawnCard && gameState?.state.state === 'underway') {
 			announce('The draw pile is empty. Place your missed cards correctly to win.');
 		}
 		// eslint-disable-next-line react-hooks/exhaustive-deps
@@ -683,8 +791,26 @@ function GameScreen({ gameId }: GameScreenProps) {
 	if (isMulti && gameState.state.state === "lobby") return <Navigate to={`/join-game/${gameState.inviteHash}`} replace />;
 
 	const isShared = isHotSeat(gameState);
+	// The API decides what happens next, so its game replaces ours after each move.
+	const isServerLed = isMulti || isCompetitive;
+	const isWatching = isMulti && !isGameOver && !isUserTurn;
+	// On a shared device there's nobody to follow: stay with who holds it.
+	const staysHome = mySeatIndex >= 0 && ((isSharedRace && !isGameOver) || (isWatching && !followsMoves));
+	const view = shownView({
+		game: gameState, mine: mySeatIndex,
+		chosen: chosenView ?? (staysHome ? { seat: mySeatIndex } : null),
+		lingering: lingeringView, followed: live.view,
+	});
+	// The header and the draw panel are about you. Somebody who only watches gets
+	// those of the player on the screen.
+	const panelGame = mySeatIndex >= 0 ? gameOfSeat(gameState, mySeatIndex) : gameOfSeat(gameState, view.seat);
+	const shownGame = gameOfSeat(gameState, view.seat);
+	const mySeat = gameState.seats?.[mySeatIndex];
+	const amOut = isCompetitive && !isShared && Boolean(mySeat?.out);
+	const joinLabel = nextGame && nextGame.startedBy !== userSession?._id ? `Join ${nextGame.name}’s new game` : undefined;
 	const again = isGameOver && isTeamGame(gameState) && !isSpectator ? {
-		label: nextGame && nextGame.startedBy !== userSession?._id ? `Join ${nextGame.name}’s new game` : "Play again with the same players",
+		label: joinLabel ?? "Play again with the same players",
+		shortLabel: joinLabel ?? "Play again",
 		onClick: handlePlayAgain,
 		isBusy: isStartingAgain,
 		error: againError,
@@ -693,14 +819,13 @@ function GameScreen({ gameId }: GameScreenProps) {
 	// "saved" shows only once the account really has the game. `?saved` is in the
 	// address the sign-in page returns to: without it, everybody with an account
 	// would be told about saving after every game.
-	const mySeat = isMulti && isGameOver ? gameState.seats?.find((seat) => seat.player === userSession?._id) : undefined;
-	const saveState = mySeat?.isGuest ? "offer" as const
+	const seatToSave = isMulti && isGameOver ? mySeat : undefined;
+	const saveState = seatToSave?.isGuest ? "offer" as const
 		: !account || !searchParams.has("saved") ? undefined
-		: mySeat ? "saved" as const
+		: seatToSave ? "saved" as const
 		: isMulti && isGuestWaiting() ? "pending" as const : undefined;
-	const save = saveState && { state: saveState, name: mySeat?.name ?? account?.username ?? "", returnTo: `/play/${gameId}?saved` };
+	const save = saveState && { state: saveState, name: seatToSave?.name ?? account?.username ?? "", returnTo: `/play/${gameId}?saved` };
 	// Several devices, and somebody else has to play.
-	const isWatching = isMulti && !isGameOver && !isUserTurn;
 	const turnName = currentPlayerName(gameState);
 	// Where they're looking, in words. Undefined ids give undefined events.
 	const gapEvents = isWatching && live.gap ? readEventCache(gameId) : {};
@@ -711,12 +836,17 @@ function GameScreen({ gameId }: GameScreenProps) {
 	// If user is a participant but not their turn, show "{currentPlayerName}'s turn (Watching)"
 	// If user is a spectator, show "{currentPlayerName}'s turn (Spectating)"
 	// On a shared device "Your turn" would say nothing, so always use the name.
+	const victim = isGameOver ? undefined : victimName(gameState, drawnCard);
+	// Competitive: how long the game goes on, for the line under the header.
+	const goal = describeGoal(gameState);
 	const statusText = (isShared || isMulti) && isGameOver
 		? "Game over"
 		: isSpectator
 			? `${turnName}’s turn (Spectating)`
+			: amOut ? `You’re out. ${turnName}’s turn`
 			: isUserTurn && !isShared
-				? "Your turn"
+				? (victim ? `Stealing from ${victim}` : "Your turn")
+				: victim ? `${turnName} is stealing from ${victim === mySeat?.name ? "you" : victim}`
 				: `${turnName}’s turn`;
 
 	/**
@@ -738,6 +868,13 @@ function GameScreen({ gameId }: GameScreenProps) {
 	const handleDrawCard = async () => {
 		console.log('handleDrawCard()', 'isUserTurn:', isUserTurn, 'isSpectator:', isSpectator)
 		if (!isUserTurn || isSpectator) return;
+		// Competitive: the last move is still on its way to the API, which decides
+		// whose turn it is now.
+		if (isCompetitive && isPaused) return;
+		// Straight to your own timeline, where the card has to go, also when you were
+		// looking at somebody else's.
+		setLingeringView(null);
+		setChosenView(null);
 
 		setIsPaused(true);
 
@@ -746,9 +883,9 @@ function GameScreen({ gameId }: GameScreenProps) {
 			const response = await gameFetch('/draw');
 			// Not our game (any more): gameFetch opened the sign-in dialog.
 			// 409: on several devices, the host passed us over just now.
-			if (response.status === 403 || (isMulti && !response.ok)) {
+			if (response.status === 403 || (isServerLed && !response.ok)) {
 				setIsPaused(false);
-				if (isMulti) await reloadGame();
+				if (isServerLed) await reloadGame();
 				return;
 			}
 			let data = await response.json();
@@ -875,13 +1012,31 @@ function GameScreen({ gameId }: GameScreenProps) {
 				body: JSON.stringify({ eventId, success, a, b, aDisplay, bDisplay, earlierEventId, laterEventId, missGaps, missYears })
 			});
 			// Several devices: if it was refused, show what the others see.
-			if (isMulti && (!response.ok || !live.isConnected)) await reloadGame();
+			if (isServerLed && (!response.ok || !live.isConnected)) await reloadGame();
 			return response;
 		} catch (error) {
 			console.error("Failed to report move:", error);
-			if (isMulti) await reloadGame();
+			if (isServerLed) await reloadGame();
 			return null;
 		}
+	};
+
+	/** A competitive game with something changed in this player's own seat. */
+	const withMySeat = (change: (seat: Seat) => Partial<Seat>): GameState => ({
+		...gameState,
+		seats: gameState.seats?.map((seat, index) => (index === mySeatIndex ? { ...seat, ...change(seat) } : seat)),
+	});
+
+	/**
+	 * Show this player's own move in a competitive game at once. Only the cards:
+	 * whose turn it is, and whether somebody has won, comes from the API with the
+	 * new game a moment later. Until then the page stays paused.
+	 */
+	const showMyMove = (newGame: GameState, setNew: typeof setNewlyPlacedId, eventId: string) => {
+		setGameState(newGame);
+		setDrawnCard(null);
+		setNew(eventId);
+		setTimeout(() => setNew(null), 6000);
 	};
 
 	const handleCorrectMove = async (placement: { a: string; b: string }) => {
@@ -893,6 +1048,16 @@ function GameScreen({ gameId }: GameScreenProps) {
 
 		// Store the drawn card ID before clearing it, so we can use it below
 		const drawnCardId = drawnCard._id;
+
+		if (isCompetitive) {
+			const newGame = withMySeat((seat) => ({ timeline: [...(seat.timeline ?? []), drawnCardId] }));
+			showMyMove(newGame, setNewlyPlacedId, drawnCardId);
+			const result = describeCorrectRaceMove(drawnCard, lengthOf(newGame.seats![mySeatIndex]));
+			// On a shared device the next player reads it too (HandoverScreen).
+			announce(isShared ? describeTheirMove(turnName, result) : result);
+			await reportMove(drawnCardId, true);
+			return;
+		}
 
 		// make our own gameState to set with setGameState but also to pass along to other fnctions so that they aren't out of date.
 		const newGameState = {
@@ -959,6 +1124,18 @@ function GameScreen({ gameId }: GameScreenProps) {
 			drawnCard.strikes = [strike];
 		}
 
+		if (isCompetitive) {
+			const newGame = withMySeat((seat) => ({
+				missed: [...(seat.missed ?? []), drawnCard],
+				mistakes: (seat.mistakes ?? 0) + 1,
+				heartsLost: (seat.heartsLost ?? 0) + 1,
+			}));
+			showMyMove(newGame, setNewlyIncorrectId, drawnCardId);
+			announceMiss(gameOfSeat(newGame, mySeatIndex));
+			await reportMove(drawnCardId, false, a, b, aDisplay, bDisplay, earlierEventId, laterEventId, missGaps, missYears);
+			return;
+		}
+
 		const newGameState = {
 			...gameState,
 			state: {
@@ -977,8 +1154,25 @@ function GameScreen({ gameId }: GameScreenProps) {
 		setIsPaused(false);
 		setNewlyIncorrectId(drawnCardId);
 		setTimeout(() => setNewlyIncorrectId(null), 6000);
-		const livesLostNow = countMistakes(newGameState, null);
-		let spoken = describeIncorrectMove(drawnCard, livesLostNow, gameState.settings.strikeLimit);
+		announceMiss(newGameState, turnAnnouncement(newGameState));
+		checkForGameEnd(newGameState, null);
+
+		// Report the incorrect move to the server
+		reportMove(drawnCardId, false, a, b, aDisplay, bDisplay, earlierEventId, laterEventId, missGaps, missYears);
+	}
+
+	/**
+	 * Say that the card in hand was placed wrong, and explain the lost heart the
+	 * first time.
+	 * @param after - the game with the mistake in it
+	 * @param andThen - what else to say, after that
+	 */
+	const announceMiss = (after: GameState, andThen = "") => {
+		if (!drawnCard || !gameState) return;
+		const livesLostNow = countMistakes(after, null);
+		// "your" would be the wrong player on the next one's handover screen.
+		let spoken = describeIncorrectMove(drawnCard, livesLostNow, gameState.settings.strikeLimit, isSharedRace ? "their" : "your");
+		if (isSharedRace) spoken = describeTheirMove(turnName, spoken);
 
 		// First mistake in this mode for this player (remembered in
 		// localStorage): explain the lost heart once, by the hearts.
@@ -986,23 +1180,28 @@ function GameScreen({ gameId }: GameScreenProps) {
 		const livesLeft = Math.max(0, gameState.settings.strikeLimit - livesLostNow);
 		// markMistakeGuideSeen is true only the first time (and only asked
 		// while lives are left, so the last life's miss doesn't use it up).
-		if (livesLeft > 0 && markMistakeGuideSeen(mode)) {
+		// On a shared device the next player would get to read it.
+		if (!isSharedRace && livesLeft > 0 && markMistakeGuideSeen(mode)) {
 			const guide = mistakeGuideText(mode);
 			setMistakeGuide(guide);
 			spoken = `${spoken} ${guide}`;
 		}
-		announce(spoken + turnAnnouncement(newGameState));
-		checkForGameEnd(newGameState, null);
-
-		// Report the incorrect move to the server
-		reportMove(drawnCardId, false, a, b, aDisplay, bDisplay, earlierEventId, laterEventId, missGaps, missYears);
-	}
+		announce(spoken + andThen);
+	};
 
 	// Helper function to redraw a card from the incorrect stack
 	// Called when user clicks on an incorrect card instead of a random draw
+	// In a competitive game it can be anybody's: taking another player's is stealing.
 	const handleRedrawCard = async (card: any) => {
 		// Spectators can't draw
 		if (!gameState || isSpectator || !isUserTurn) return;
+		if (isCompetitive) {
+			if (isPaused) return; // see handleDrawCard
+			showView(null); // to your own timeline, where the card has to go
+			// Whose it was, for the header ("Stealing from Sam")
+			card = { ...card, fromSeat: gameState.seats?.findIndex((seat) => seat.missed?.some((other) => other._id === card._id)) };
+		}
+		setLingeringView(null);
 
 		console.log('user wants this card again', card)
 		setIsPaused(true);
@@ -1011,12 +1210,16 @@ function GameScreen({ gameId }: GameScreenProps) {
 		try {
 
 			// Remove from incorrect stack
+			if (isCompetitive) setGameState({
+				...gameState,
+				seats: gameState.seats?.map((seat) => ({ ...seat, missed: seat.missed?.filter((other) => other._id !== card._id) })),
+			});
 			const newIncorrectStack = gameState.state.incorrectCardStack.filter(
 				(c: any) => c._id !== card._id
 			);
 
 			// Set as drawn card and update state
-			setGameState({
+			if (!isCompetitive) setGameState({
 				...gameState,
 				state: {
 					...gameState.state,
@@ -1029,7 +1232,7 @@ function GameScreen({ gameId }: GameScreenProps) {
 			const response = await gameFetch(`/draw/${card._id}`, {
 				method: 'POST'
 			});
-			if (isMulti && (!response.ok || !live.isConnected)) await reloadGame();
+			if (isServerLed && (!response.ok || !live.isConnected)) await reloadGame();
 		} catch (error) {
 			console.error("Failed to redraw card:", error);
 		}
@@ -1040,10 +1243,12 @@ function GameScreen({ gameId }: GameScreenProps) {
 	 */
 	const confirmSurrender = async () => {
 		if (!gameId || !userSession || isSpectator || isGameOver) return;
-		if (isMulti) {
-			// The API ends the game for everybody, and tells us with the others.
+		if (isServerLed) {
+			// The API ends the game for everybody, or takes only this player out of a
+			// competitive one, and tells us with the others.
 			await gameFetch(`/player/${userSession._id}/surrender`, { method: "POST" })
 				.catch((error) => console.error("Failed to surrender:", error));
+			if (isSharedRace) announce(`${turnName} left the game.`);
 			if (!live.isConnected) await reloadGame();
 			return;
 		}
@@ -1052,9 +1257,12 @@ function GameScreen({ gameId }: GameScreenProps) {
 
 	// What both draw panels get: the one beside the timeline on desktop, and the
 	// row above it on mobile. CSS shows one of them.
+	// Competitive: whose missed cards come first. The player whose turn it is; or
+	// yours once it's over, and while a shared device still has to be passed on.
+	const activeSeat = isGameOver ? Math.max(0, mySeatIndex) : isPassing ? mySeatIndex : gameState.state.currentTurn;
 	const drawPanelProps = {
 		onDraw: handleDrawCard,
-		incorrectCards: gameState.state.incorrectCardStack,
+		incorrectCards: isCompetitive ? gameOfSeat(gameState, activeSeat).state.incorrectCardStack : panelGame.state.incorrectCardStack,
 		drawStackEmpty,
 		isGameOver,
 		onRedraw: handleRedrawCard,
@@ -1064,14 +1272,79 @@ function GameScreen({ gameId }: GameScreenProps) {
 		guideClass,
 		drawnCard,
 		gameState,
-		waitingFor: isWatching ? turnName : undefined,
+		waitingFor: isWatching || isPassing ? turnName : undefined,
+		// Competitive games: everybody's missed cards are here, the current
+		// player's first and labelled.
+		ownLabel: !isCompetitive ? undefined
+			: !isGameOver && isUserTurn ? "…or try one of your mistakes again:"
+			: activeSeat === mySeatIndex && !isShared ? "Your mistakes:" : `${gameState.seats?.[activeSeat]?.name}’s mistakes:`,
+		others: !isCompetitive ? undefined : {
+			piles: lootFor(gameState, activeSeat),
+			nameOf: (seat: number) => (seat === mySeatIndex && !isShared ? "You" : gameState.seats?.[seat]?.name ?? "Somebody"),
+			isMyTurn: isUserTurn,
+			onPick: isUserTurn && !isGameOver ? handleRedrawCard : undefined,
+			newlyIncorrectId,
+			allExpanded,
+			onExpandChange: handleExpandChange,
+			gameState,
+			isGameOver,
+		},
 	};
+
+	// Competitive games: the current player's own timeline is where the card in
+	// hand has to go, so only there are the card and the gaps.
+	const isCurrentTimeline = view.seat === gameState.state.currentTurn;
+	const isMyView = view.seat === mySeatIndex;
+	const showsCard = !isCompetitive || isCurrentTimeline;
+	const showView = (next: SeatView | null) => {
+		// A tap on the cards that are on the screen already changes nothing, so it
+		// doesn't stop following either.
+		if (isWatching && followsMoves && next?.seat === view.seat) return;
+		setLingeringView(null);
+		setChosenView(next);
+		if (isWatching) setFollowsMoves(next === null);
+	};
+	const follow = isWatching ? {
+		isOn: followsMoves,
+		onChange: (isOn: boolean) => {
+			setFollowsMoves(isOn);
+			// Competitive, off: stay with what's on the screen now. A shared timeline
+			// is always on the screen, and only stops scrolling along.
+			if (isCompetitive) setChosenView(isOn ? null : view);
+			if (isOn) setLingeringView(null);
+		},
+	} : undefined;
+	// The bar above the timeline. On your own only while you wait, for the switch.
+	const seatBar = isCompetitive && gameState.seats && (!isMyView || isWatching) && (
+		<SeatBar
+			seat={gameState.seats[view.seat]}
+			isMine={isMyView}
+			// Not while it stays with the last card for a moment: the turn has passed on.
+			looking={isWatching && followsMoves && !lingeringView ? describeLooking(gameState, mySeatIndex, view.seat) : undefined}
+			onBack={mySeatIndex >= 0 && !isMyView ? () => showView({ seat: mySeatIndex }) : undefined}
+			backTo={isShared ? gameState.seats[mySeatIndex]?.name : undefined}
+			// Blue on your turn, but the arrow only with a card in hand: before that,
+			// drawing is the next step, and it goes back by itself.
+			guideClass={isUserTurn && !isGameOver ? (drawnCard ? guideClass : "guide-0") : undefined}
+			follow={follow}
+		/>
+	);
+	const result = isCompetitive && isGameOver ? raceResult(gameState, mySeatIndex) : undefined;
 
 	// Signed out of a game that belongs to an account: the sign-in expired, or
 	// the player signed out in another tab. Offer the way back.
 	const wasMine = !isGameOver && mayPlay(gameState, accountAtStart?._id);
 	// On several devices, a refusal can also mean that the host removed the player.
 	const needsSignIn = !account && ((wasRefused && !isMulti) || (wasMine && accountAtStart !== null)) && !signInDismissed;
+
+	// Mobile: the draw button and the missed cards in a row above the timeline.
+	const mobileHand = (isUserTurn || isGameOver || isServerLed) && (
+		// isolate: the draw button's high z-index counts only in here, so it stays under dialogs
+		<section aria-labelledby="hand-heading-mobile" className={`isolate lg:hidden flex-shrink-0 border-b border-border ${isPaused && !isGameOver ? "opacity-50 pointer-events-none" : ""}`}>
+			<h2 id="hand-heading-mobile" className="sr-only">Draw pile and missed cards</h2>
+			<DrawPanelHorizontal {...drawPanelProps} />
+		</section>
+	);
 
 	// console.log('errorModal before render', errorModal)
 	return (
@@ -1093,7 +1366,7 @@ function GameScreen({ gameId }: GameScreenProps) {
 			<SeatLostDialog isOpen={hasLostSeat} onDismiss={() => setSeatLostDismissed(true)} />
 
 			<PlayHeader
-				game={gameState}
+				game={panelGame}
 				drawnCard={drawnCard}
 				statusText={statusText}
 				// On a shared device the name tells people to pass it on, so it stands out more.
@@ -1107,9 +1380,23 @@ function GameScreen({ gameId }: GameScreenProps) {
 				allExpanded={allExpanded}
 				onToggleAll={handleToggleAll}
 				// On several devices, only the host can give up for everybody.
-				maySurrender={!isMulti || isHost(gameState, userSession?._id)}
+				// In a competitive game it's only about yourself.
+				maySurrender={isCompetitive ? mySeatIndex >= 0 && !amOut && (!isShared || isUserTurn) : !isMulti || isHost(gameState, userSession?._id)}
+				isOnlyMe={isCompetitive}
+				quitter={isSharedRace ? turnName : undefined}
 				onSurrender={confirmSurrender}
 			/>
+
+			{/* What everybody plays for; blue once the end is near, or it's a tie.
+			    role="status": screen readers hear it when it changes. */}
+			{isCompetitive && (
+				<p role="status" className={`flex-shrink-0 border-b border-border px-4 text-center text-balance empty:hidden ${goal?.isNear ? "bg-guide py-1.5 text-xs sm:text-sm font-medium text-guide-foreground" : "py-1 text-xs text-muted-foreground"}`}>
+					{goal?.text}
+				</p>
+			)}
+
+			{/* Competitive: above the tabs, so that the open tab touches its timeline. */}
+			{isCompetitive && mobileHand}
 
 			{isMulti && (
 				<PlayersBar
@@ -1119,16 +1406,22 @@ function GameScreen({ gameId }: GameScreenProps) {
 					onChanged={(game) => handleLiveGame({ type: "game", game })}
 					isEmojiMuted={emojiMuted}
 					onEmojiMutedChange={changeEmojiMuted}
+					shownSeat={isCompetitive ? view.seat : undefined}
+					onShowSeat={(seat) => showView({ seat })}
+					mistakeGuide={isCompetitive ? mistakeGuide : null}
+					onDismissMistakeGuide={() => setMistakeGuide(null)}
 				/>
 			)}
 
-			{/* Mobile: Draw + Incorrect Stack Row - shown below header on small screens */}
-			{(isUserTurn || isGameOver || isMulti) && (
-				<section aria-labelledby="hand-heading-mobile" className={`lg:hidden flex-shrink-0 border-b border-border ${isPaused && !isGameOver ? "opacity-50 pointer-events-none" : ""}`}>
-					<h2 id="hand-heading-mobile" className="sr-only">Draw pile and missed cards</h2>
-					<DrawPanelHorizontal {...drawPanelProps} />
+			{isSharedRace && (
+				// Everybody's timeline length, in turn order. Nobody is "you" here, and nobody
+				// can be offline: that's what the two empty props say.
+				<section aria-label="Players" className={TAB_STRIP}>
+					<PlayerTabs game={gameState} playerId={undefined} online={null} shownSeat={view.seat} onShowSeat={(seat) => showView({ seat })} />
 				</section>
 			)}
+
+			{!isCompetitive && mobileHand}
 
 			{/* Main game area */}
 			<div className="flex-1 flex justify-center overflow-hidden relative">
@@ -1139,7 +1432,7 @@ function GameScreen({ gameId }: GameScreenProps) {
 					{/* Mobile Waiting: Stacked section */}
 					{/* h-[calc(100vh-120px)] */}
 					{/* Once the game is over, spectators see the missed cards and their years too. */}
-					{(isUserTurn || isGameOver || isMulti) && (
+					{(isUserTurn || isGameOver || isServerLed) && (
 						<section aria-labelledby="hand-heading" className={`hidden lg:block lg:max-w-[400px] lg:flex-shrink-0 lg:order-2 border-l border-border p-4 overflow-y-auto ${isPaused && !isGameOver ? "opacity-50 pointer-events-none" : ""}`}>
 							<h2 id="hand-heading" className="sr-only">Draw pile and missed cards</h2>
 							<DrawPanelVertical {...drawPanelProps} turnName={isShared ? turnName : undefined} />
@@ -1147,21 +1440,39 @@ function GameScreen({ gameId }: GameScreenProps) {
 					)}
 
 					<TimelineArea
+						scrollMemory={scrollMemory.current}
+						scrollKey={isCompetitive ? view.seat : 0}
+						// The same order as the tabs, which on a shared device is the turn order
+						place={isCompetitive ? tabOrder(gameState.seats!.length, isShared ? -1 : mySeatIndex).indexOf(view.seat) : 0}
 						game={gameState}
-						eventIds={gameState.state.timelineCollaborative}
-						drawnCard={drawnCard}
+						eventIds={shownGame.state.timelineCollaborative}
+						drawnCard={showsCard ? drawnCard : null}
+						bar={seatBar || (follow && (
+							// One timeline for everybody: there's only the switch to show
+							<div className="flex flex-shrink-0 items-center border-b border-border bg-background px-4 py-2">
+								<FollowSwitch {...follow} />
+							</div>
+						))}
+						isOthers={isCompetitive && !isMyView}
+						hideGaps={!showsCard && !isMyView}
 						isGameOver={isGameOver}
 						onCorrectMove={handleCorrectMove}
 						onIncorrectMove={handleIncorrectMove}
 						newlyPlacedId={newlyPlacedId}
 						allExpanded={allExpanded}
 						onExpandChange={handleExpandChange}
-						guideClass={guideClass}
-						watching={isWatching ? { name: turnName, gap: live.gap } : undefined}
+						// The guide explains "your timeline", so it's only on that one.
+						guideClass={isCompetitive && !isMyView ? "guide-0" : guideClass}
+						watching={isWatching ? { name: turnName, gap: live.gap, isFollowed: followsMoves } : undefined}
 						onConsider={isMulti && isUserTurn ? live.consider : undefined}
 						waitingFor={isShared || isWatching ? turnName : undefined}
 						lookingAt={lookingAt}
 					/>
+
+					{/* Looking around with a card in hand */}
+					{isCompetitive && isUserTurn && drawnCard && !showsCard && (
+						<CardStrip card={drawnCard} onBack={() => showView(null)} owner={isShared ? turnName : undefined} />
+					)}
 
 					{isMulti && (
 						<EmojiLayer
@@ -1175,16 +1486,29 @@ function GameScreen({ gameId }: GameScreenProps) {
 					)}
 				</div> {/* end 1200px container */}
 			</div> {/* end main game area */}
+			{isPassing && isHandover && (
+				<HandoverScreen
+					name={turnName}
+					// What was announced last is how the move went.
+					lastMove={holder === null ? undefined : announcement.text}
+					onReady={() => {
+						setNewlyPlacedId(null);
+						setNewlyIncorrectId(null);
+						setChosenView(null);
+						setHolder(gameState.state.currentTurn);
+					}}
+				/>
+			)}
 			{isGameOver && showEndScreen && (
 				<GameEndScreen
-					isVictory={isVictory}
-					gameMode={gameState.gameMode}
-					players={gameState.players}
+					// On a shared device the winner is there, so that's worth a celebration.
+					isVictory={result ? result.isMine || isShared : isVictory}
+					race={result && { title: result.title, seats: gameState.seats ?? [], mine: mySeatIndex }}
 					seatNames={gameState.seats?.map((seat) => seat.name)}
 					seatStats={gameState.seatStats}
 					again={again}
 					save={save}
-					gameEndDescription={gameEndDescription}
+					gameEndDescription={result?.description ?? gameEndDescription}
 					timelineLenth={gameState.state.timelineCollaborative.length}
 					// Every wrong guess, also on cards that were placed right later. Older
 					// games have no count, so use the cards still in the missed pile.
