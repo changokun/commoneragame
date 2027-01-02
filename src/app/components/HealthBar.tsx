@@ -20,15 +20,13 @@ export const heartsLeft = (limit: number, lost: number): number => Math.max(0, l
 interface HeartsProps extends HealthBarProps {
 	/** Smaller, for the tabs with the players */
 	isSmall?: boolean;
-	/** On the dark tab of whose turn it is, the usual red and grey are hard to see */
-	isOnDark?: boolean;
 }
 
 /**
  * Only the pictures of {@link HealthBar}: one heart or skull for every life. They
  * say nothing to screen readers, so what's around them has to.
  */
-export function Hearts({ limit, lost, mode, isSmall = false, isOnDark = false }: HeartsProps) {
+export function Hearts({ limit, lost, mode, isSmall = false }: HeartsProps) {
 	const left = heartsLeft(limit, lost);
 	const size = isSmall ? "size-3" : "size-4";
 	return (
@@ -41,12 +39,12 @@ export function Hearts({ limit, lost, mode, isSmall = false, isOnDark = false }:
 						{/* The full heart: lives left */}
 						<Heart
 							aria-hidden="true"
-							className={`absolute inset-0 ${size} ${isOnDark ? "text-red-400" : "text-miss-text"} fill-current transition-all duration-500 motion-reduce:transition-none ${alive ? "opacity-100 scale-100" : "opacity-0 scale-50"}`}
+							className={`absolute inset-0 ${size} text-miss-text fill-current transition-all duration-500 motion-reduce:transition-none ${alive ? "opacity-100 scale-100" : "opacity-0 scale-50"}`}
 						/>
 						{/* The lost life: skull (permanent) or hollow ghost heart (fixable) */}
 						<LostIcon
 							aria-hidden="true"
-							className={`absolute inset-0 ${size} ${isOnDark ? "text-primary-foreground" : "text-muted-foreground"} transition-all duration-500 motion-reduce:transition-none ${alive ? "opacity-0 scale-150" : `${isOnDark ? "opacity-70" : "opacity-50"} scale-100`}`}
+							className={`absolute inset-0 ${size} text-muted-foreground transition-all duration-500 motion-reduce:transition-none ${alive ? "opacity-0 scale-150" : "opacity-50 scale-100"}`}
 						/>
 					</span>
 				);

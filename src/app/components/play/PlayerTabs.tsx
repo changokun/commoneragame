@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { Hourglass } from "lucide-react";
 import { OnlineDot } from "../OnlineDot";
 import { Hearts, heartsLeft } from "../HealthBar";
 import { mistakeModeOf } from "../../game/gameEnd";
@@ -18,10 +19,18 @@ interface PlayerTabsProps {
 }
 
 /**
+ * The strip a competitive game's tabs stand in. Grey, so that the open tab and what's
+ * under it are one white shape. The line at the bottom is an inset shadow and not a
+ * border, because the tab has to cover it. The padding lines the tabs up with the
+ * timeline, which is in the middle of a wide screen.
+ */
+export const TAB_STRIP = "h-[41px] flex-shrink-0 flex items-center gap-3 overflow-x-auto bg-muted shadow-[inset_0_-1px_0_var(--border)] px-[max(0.5rem,calc((100%-1200px)/2+1rem))] text-xs";
+
+/**
  * PlayerTabs: the players in turn order, who is there, and whose turn it is. In a
  * competitive game they're buttons with everybody's score and hearts, which show
- * that player's cards: dark = their turn, underlined = on the screen now. Yours comes
- * first and is called "You".
+ * that player's cards. The open one looks like the tab of a folder: it's joined to
+ * the timeline under it. Yours comes first. An hourglass is for whose turn it is.
  */
 export function PlayerTabs({ game, playerId, online, shownSeat, onShowSeat }: PlayerTabsProps) {
 	const isPlaying = game.state.state === "underway";
@@ -43,49 +52,55 @@ export function PlayerTabs({ game, playerId, online, shownSeat, onShowSeat }: Pl
 
 	return (
 		// Tighter on a phone, so that three players with their hearts fit.
-		<ol className="flex items-center gap-0.5 sm:gap-1.5">
+		<ol className={`flex gap-0.5 sm:gap-1.5 ${hasOwnCards ? "self-stretch items-end" : "items-center"}`}>
 			{order.map((index) => {
 				const seat = seats[index];
 				const isTurn = isPlaying && index === game.state.currentTurn;
 				const dot = online !== null && <OnlineDot isOnline={isOnline(seat.player)} />;
-				const pill = `flex items-center gap-1 sm:gap-1.5 whitespace-nowrap rounded-full px-2 sm:px-2.5 py-1 text-xs ${isTurn ? "bg-primary text-primary-foreground font-semibold" : "text-muted-foreground"}`;
+				const row = "flex items-center gap-1 sm:gap-1.5 whitespace-nowrap px-2 sm:px-2.5 text-xs";
+				// Everybody else waits for them
+				const turnIcon = isTurn && <Hourglass aria-hidden="true" className="size-3 shrink-0" />;
 
 				if (!hasOwnCards) {
 					return (
 						// A removed guest has no id any more, so the place in the order has to do.
-						<li key={seat.player ?? index} aria-current={isTurn || undefined} className={pill}>
+						<li key={seat.player ?? index} aria-current={isTurn || undefined} className={`${row} text-muted-foreground`}>
 							{dot}
-							{seat.name}{index === mine && " (you)"}
+							{seat.name}
+							{turnIcon}
+							{isTurn && <span className="sr-only">(whose turn it is)</span>}
 						</li>
 					);
 				}
 
 				const out = outText(seat);
 				const isShown = index === shownSeat;
-				const name = index === mine ? "You" : seat.name;
 				const score = seat.score ?? 0;
 				const limit = game.settings.strikeLimit;
 				const lost = seat.heartsLost ?? 0;
 				// One sentence for screen readers, instead of loose words and a number.
 				const label = [
-					name, `${score} ${score === 1 ? "point" : "points"}`, `${heartsLeft(limit, lost)} of ${limit} ${limit === 1 ? "heart" : "hearts"} left`, out, isTurn && "whose turn it is",
+					// "you" is only said here: the page shows everybody by name
+					seat.name, index === mine && "you", `${score} ${score === 1 ? "point" : "points"}`, `${heartsLeft(limit, lost)} of ${limit} ${limit === 1 ? "heart" : "hearts"} left`, out, isTurn && "whose turn it is",
 					online !== null && (isOnline(seat.player) ? "online" : "offline"),
 				].filter(Boolean).join(", ");
 				return (
-					<li key={index} ref={isShown ? shownTab : undefined} aria-current={isTurn || undefined} className="relative py-1">
+					<li key={index} ref={isShown ? shownTab : undefined} aria-current={isTurn || undefined} className="h-[36px]">
 						<button
 							type="button"
 							aria-pressed={isShown}
 							aria-label={label}
 							onClick={() => onShowSeat?.(index)}
-							className={`${pill} cursor-pointer ${isTurn ? "" : "hover:bg-accent"} ${isShown && !isTurn ? "font-semibold text-foreground" : ""}`}
+							// The open tab has no line under it, and covers the strip's. A
+							// closed one has invisible borders, so nothing moves.
+							className={`${row} h-full cursor-pointer rounded-t-lg border border-b-0 border-t-2 ${isShown ? "border-border border-t-foreground bg-background font-semibold text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"}`}
 						>
 							{dot}
-							<span className={out && "line-through"}>{name}</span>
+							<span className={out && "line-through"}>{seat.name}</span>
+							{turnIcon}
 							<span className="tabular-nums">{score}</span>
-							<Hearts limit={limit} lost={lost} mode={mistakeModeOf(game)} isSmall isOnDark={isTurn} />
+							<Hearts limit={limit} lost={lost} mode={mistakeModeOf(game)} isSmall />
 						</button>
-						{isShown && <span aria-hidden="true" className="absolute inset-x-2.5 -bottom-0.5 h-0.5 rounded-full bg-foreground" />}
 					</li>
 				);
 			})}

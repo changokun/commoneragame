@@ -396,7 +396,7 @@ describe("PlayPage on several devices", () => {
 			await open();
 			expect(await screen.findByText("Event 1")).toBeInTheDocument();
 			expect(screen.queryByText("Event 2")).not.toBeInTheDocument();
-			expect(tab(/^You, 0 points/)).toHaveAttribute("aria-pressed", "true");
+			expect(tab(/^Ada, you, 0 points/)).toHaveAttribute("aria-pressed", "true");
 
 			act(() => FakeWebSocket.all.at(-1)!.open());
 			fireEvent.click(tab(/^Sam, 3 points/));
@@ -440,7 +440,7 @@ describe("PlayPage on several devices", () => {
 			expect(screen.getByRole("heading", { name: "Sam is looking at your timeline." })).toBeInTheDocument();
 			await receive({ type: "looking", view: null });
 			expect(await screen.findByText("Event 2")).toBeInTheDocument();
-			fireEvent.click(tab(/^You,/));
+			fireEvent.click(tab(/^Ada, you,/));
 			expect(await screen.findByRole("heading", { name: "Your timeline" })).toBeInTheDocument();
 			const follow = () => screen.getByRole("switch", { name: "Follow their moves" });
 			expect(follow()).not.toBeChecked();

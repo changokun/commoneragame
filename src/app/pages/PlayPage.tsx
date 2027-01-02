@@ -16,7 +16,7 @@ import { useLiveGame, type LiveGameUpdate } from "../hooks/useLiveGame";
 import { PlayersBar } from "../components/PlayersBar";
 import { FollowSwitch } from "../components/play/FollowSwitch";
 import { HandoverScreen } from "../components/play/HandoverScreen";
-import { PlayerTabs } from "../components/play/PlayerTabs";
+import { PlayerTabs, TAB_STRIP } from "../components/play/PlayerTabs";
 import { CardStrip } from "../components/play/CardStrip";
 import { EmojiLayer } from "../components/play/EmojiLayer";
 import { PlayHeader } from "../components/play/PlayHeader";
@@ -1333,6 +1333,14 @@ function GameScreen({ gameId }: GameScreenProps) {
 	// On several devices, a refusal can also mean that the host removed the player.
 	const needsSignIn = !account && ((wasRefused && !isMulti) || (wasMine && accountAtStart !== null)) && !signInDismissed;
 
+	// Mobile: the draw button and the missed cards in a row above the timeline.
+	const mobileHand = (isUserTurn || isGameOver || isServerLed) && (
+		<section aria-labelledby="hand-heading-mobile" className={`lg:hidden flex-shrink-0 border-b border-border ${isPaused && !isGameOver ? "opacity-50 pointer-events-none" : ""}`}>
+			<h2 id="hand-heading-mobile" className="sr-only">Draw pile and missed cards</h2>
+			<DrawPanelHorizontal {...drawPanelProps} />
+		</section>
+	);
+
 	// console.log('errorModal before render', errorModal)
 	return (
 		<div className={`${isPaused ? "is-paused " : ""}h-full w-full flex flex-col overflow-hidden relative`}>
@@ -1374,6 +1382,9 @@ function GameScreen({ gameId }: GameScreenProps) {
 				onSurrender={confirmSurrender}
 			/>
 
+			{/* Competitive: above the tabs, so that the open tab touches its timeline. */}
+			{isCompetitive && mobileHand}
+
 			{isMulti && (
 				<PlayersBar
 					game={gameState}
@@ -1388,20 +1399,14 @@ function GameScreen({ gameId }: GameScreenProps) {
 			)}
 
 			{isSharedRace && (
-				// Everybody's points, in turn order. Nobody is "You" here, and nobody
+				// Everybody's points, in turn order. Nobody is "you" here, and nobody
 				// can be offline: that's what the two empty props say.
-				<section aria-label="Players" className="h-[41px] flex-shrink-0 flex items-center overflow-x-auto border-b border-border px-4 text-xs">
+				<section aria-label="Players" className={TAB_STRIP}>
 					<PlayerTabs game={gameState} playerId={undefined} online={null} shownSeat={view.seat} onShowSeat={(seat) => showView({ seat })} />
 				</section>
 			)}
 
-			{/* Mobile: Draw + Incorrect Stack Row - shown below header on small screens */}
-			{(isUserTurn || isGameOver || isServerLed) && (
-				<section aria-labelledby="hand-heading-mobile" className={`lg:hidden flex-shrink-0 border-b border-border ${isPaused && !isGameOver ? "opacity-50 pointer-events-none" : ""}`}>
-					<h2 id="hand-heading-mobile" className="sr-only">Draw pile and missed cards</h2>
-					<DrawPanelHorizontal {...drawPanelProps} />
-				</section>
-			)}
+			{!isCompetitive && mobileHand}
 
 			{/* Main game area */}
 			<div className="flex-1 flex justify-center overflow-hidden relative">
@@ -1422,7 +1427,7 @@ function GameScreen({ gameId }: GameScreenProps) {
 					<TimelineArea
 						scrollMemory={scrollMemory.current}
 						scrollKey={isCompetitive ? view.seat : 0}
-						// The same order as the tabs, which on a shared device has no "You" first
+						// The same order as the tabs, which on a shared device is the turn order
 						place={isCompetitive ? tabOrder(gameState.seats!.length, isShared ? -1 : mySeatIndex).indexOf(view.seat) : 0}
 						game={gameState}
 						eventIds={shownGame.state.timelineCollaborative}

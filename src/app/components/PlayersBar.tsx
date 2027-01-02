@@ -5,7 +5,7 @@ import {
 	AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
 	AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "./ui/alert-dialog";
-import { PlayerTabs } from "./play/PlayerTabs";
+import { PlayerTabs, TAB_STRIP } from "./play/PlayerTabs";
 import { isRace } from "../game/race";
 import { currentPlayerName, isHost } from "../game/turns";
 import { MultiplayerError, removePlayer, skipPlayer } from "../services/multiplayer";
@@ -63,7 +63,7 @@ export function PlayersBar({ game, playerId, online, onChanged, isEmojiMuted, on
 	};
 
 	return (
-		<section aria-label="Players" className="h-[41px] flex-shrink-0 flex items-center gap-3 overflow-x-auto border-b border-border px-4 text-xs">
+		<section aria-label="Players" className={isRace(game) ? TAB_STRIP : "h-[41px] flex-shrink-0 flex items-center gap-3 overflow-x-auto border-b border-border px-4 text-xs"}>
 			<PlayerTabs game={game} playerId={playerId} online={online} shownSeat={shownSeat} onShowSeat={onShowSeat} />
 			{canSkip && (
 				<div className="flex items-center gap-1.5">
@@ -86,7 +86,7 @@ export function PlayersBar({ game, playerId, online, onChanged, isEmojiMuted, on
 			{isPlaying && amPlayer && (
 				<Button
 					variant="ghost" size="sm" aria-label="Mute emoji chatter" title="Mute emoji chatter" aria-pressed={isEmojiMuted}
-					className="sticky right-0 ml-auto h-7 bg-background text-xs text-muted-foreground"
+					className={`sticky right-0 ml-auto text-xs text-muted-foreground ${isRace(game) ? "h-[40px] self-start rounded-none bg-muted" : "h-7 bg-background"}`}
 					onClick={() => onEmojiMutedChange(!isEmojiMuted)}
 				>
 					{isEmojiMuted ? <MessageCircleOff aria-hidden="true" className="size-3.5" /> : <MessageCircle aria-hidden="true" className="size-3.5" />}
