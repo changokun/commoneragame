@@ -412,6 +412,25 @@ describe("PlayPage on several devices", () => {
 			expect(screen.getByRole("button", { name: /^Place before/ })).toBeInTheDocument();
 		});
 
+		it("goes back to your own timeline when you draw, and points the way back only with a card in hand", async () => {
+			current = race();
+			await open();
+			// Your turn starting puts your own timeline on the screen, so wait for that first.
+			expect(await screen.findByText("Your turn")).toBeInTheDocument();
+			expect(await screen.findByText("Event 1")).toBeInTheDocument();
+			fireEvent.click(tab(/^Sam, 3 points/));
+			expect(await screen.findByText("Event 2")).toBeInTheDocument();
+			expect(screen.getByRole("button", { name: "Back to mine" })).toHaveClass("back-to-mine", "guide-0");
+
+			fireEvent.click(screen.getAllByRole("button", { name: "Draw New Event…" })[0]);
+			expect(await screen.findByText("Event 1")).toBeInTheDocument();
+			expect(await screen.findByRole("button", { name: /^Place before/ })).toBeInTheDocument();
+			expect(screen.queryByText("Event 2")).not.toBeInTheDocument();
+
+			fireEvent.click(tab(/^Sam, 3 points/));
+			expect(await screen.findByRole("button", { name: "Back to mine" })).not.toHaveClass("guide-0");
+		});
+
 		it("shows a waiting player what the current one sees, until they choose a tab or switch it off", async () => {
 			current = race({ state: { currentTurn: 1 } });
 			await open();

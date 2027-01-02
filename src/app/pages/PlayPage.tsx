@@ -867,7 +867,10 @@ function GameScreen({ gameId }: GameScreenProps) {
 		// Competitive: the last move is still on its way to the API, which decides
 		// whose turn it is now.
 		if (isCompetitive && isPaused) return;
-		setLingeringView(null); // straight to your own timeline
+		// Straight to your own timeline, where the card has to go, also when you were
+		// looking at somebody else's.
+		setLingeringView(null);
+		setChosenView(null);
 
 		setIsPaused(true);
 
@@ -1316,7 +1319,9 @@ function GameScreen({ gameId }: GameScreenProps) {
 			looking={isWatching && followsMoves && !lingeringView ? describeLooking(gameState, mySeatIndex, view.seat) : undefined}
 			onBack={mySeatIndex >= 0 && !isMyView ? () => showView({ seat: mySeatIndex }) : undefined}
 			backTo={isShared ? gameState.seats[mySeatIndex]?.name : undefined}
-			guideClass={isUserTurn && !isGameOver ? guideClass : undefined}
+			// Blue on your turn, but the arrow only with a card in hand: before that,
+			// drawing is the next step, and it goes back by itself.
+			guideClass={isUserTurn && !isGameOver ? (drawnCard ? guideClass : "guide-0") : undefined}
 			follow={follow}
 		/>
 	);
