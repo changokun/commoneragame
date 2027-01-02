@@ -188,6 +188,10 @@ describe("PlayPage", () => {
 			expect(await screen.findByText("X 1920")).toBeInTheDocument();
 			// The card in hand isn't in the missed pile, but its wrong guess counts.
 			expect(screen.getByText("Incorrect guesses").nextSibling).toHaveTextContent("1");
+			// Back at the timeline: on to a new game, and nothing left to surrender
+			fireEvent.click(screen.getByRole("button", { name: "View Timeline" }));
+			expect(await screen.findByRole("link", { name: "New game" })).toBeInTheDocument();
+			expect(screen.queryByRole("button", { name: /^(Play again|Surrender)/ })).not.toBeInTheDocument();
 		});
 
 		it("shows it on missed cards, to spectators as well", async () => {
@@ -376,7 +380,12 @@ describe("PlayPage on several devices", () => {
 		vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => (url.endsWith("/games/g1/again")
 			? new Response(JSON.stringify({ ...multi({ state: "lobby" }), _id: "g2", inviteHash: 987654321 }))
 			: answer(url, init))));
-		fireEvent.click(await screen.findByRole("button", { name: "Join Sam’s new game" }));
+		// The header has the same buttons for who is looking at the timeline
+		await screen.findByRole("button", { name: "Join Sam’s new game" });
+		fireEvent.click(screen.getByRole("button", { name: "View Timeline" }));
+		expect(await screen.findByRole("link", { name: "New game" })).toHaveAttribute("href", "/new-game");
+		expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+		fireEvent.click(screen.getByRole("button", { name: "Join Sam’s new game" }));
 		expect(await screen.findByText("at /join-game/987654321")).toBeInTheDocument();
 	});
 

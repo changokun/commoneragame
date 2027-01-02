@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Flag } from "lucide-react";
+import { Link } from "react-router";
+import { Flag, Loader2, PlusCircle, RotateCcw } from "lucide-react";
 import { AccountLink } from "../AccountLink";
 import type { PlayAgainButton } from "../GameEndScreen";
 import { HealthBar } from "../HealthBar";
@@ -24,7 +25,7 @@ interface PlayHeaderProps {
 	isStatusStrong: boolean;
 	isSpectator: boolean;
 	isGameOver: boolean;
-	/** Set while the results are hidden after a game: shows them again */
+	/** Set while the results are hidden after a game: shows them again. The buttons for the next game are here then too */
 	onShowResults?: () => void;
 	/** The button for another game with the same players, if this player may */
 	again?: PlayAgainButton;
@@ -73,17 +74,13 @@ export function PlayHeader({
 							Results
 						</Button>
 					)}
-					{/* Looking at the timeline when another player starts the next game */}
-					{onShowResults && again && game.nextGame && (
-						<Button size="sm" disabled={again.isBusy} onClick={again.onClick}>{again.label}</Button>
-					)}
 				</div>
 				{/* Signing in mid-game keeps the game (the account claims it) and comes back here. */}
 				<AccountLink returnTo={`/play/${game._id}`} className="ml-auto lg:order-last" />
 			</div>
 
 			{/* Row 2 (mobile) / inline (desktop): status pill + spectator + stats */}
-			<div className="flex items-center gap-3 flex-wrap">
+			<div className="flex items-center gap-x-3 gap-y-2 flex-wrap">
 				<span className={`text-sm bg-muted px-3 py-1 rounded-full whitespace-nowrap ${isStatusStrong ? "font-semibold" : "text-muted-foreground"}`}>
 					{statusText}
 				</span>
@@ -93,7 +90,9 @@ export function PlayHeader({
 					</span>
 				)}
 
-				<div className="flex items-center gap-3 text-xs text-muted-foreground">
+				{/* contents: after a game this box disappears too, so that on a phone its
+				    buttons fill the rows better. The ones for the next game stay together. */}
+				<div className={`${onShowResults ? "contents" : "flex items-center gap-3"} text-xs text-muted-foreground`}>
 					{/* In a competitive game everybody's are in the tabs */}
 					{!isRace(game) && (
 						<>
@@ -109,12 +108,30 @@ export function PlayHeader({
 					)}
 					<Button variant="secondary" className="hover:bg-accent/50 cursor-pointer" onClick={onToggleAll}>{allExpanded ? 'Collapse All' : 'Expand All'}</Button>
 
+					{/* After the game: what the results screen offers, for who closed it to
+					    look at the cards. Shorter words, because there's less room; the
+					    title and screen readers have the results screen's. */}
+					{onShowResults && (
+						<div className="flex flex-wrap items-center gap-3">
+							{again && (
+								<Button disabled={again.isBusy} aria-label={again.label} title={again.label} onClick={again.onClick}>
+									{again.isBusy ? <Loader2 aria-hidden="true" className="animate-spin" /> : <RotateCcw aria-hidden="true" />}
+									{again.shortLabel}
+								</Button>
+							)}
+							<Button asChild variant={again ? "outline" : "default"}>
+								<Link to="/new-game" className={again ? "text-foreground" : ""}><PlusCircle aria-hidden="true" />New game</Link>
+							</Button>
+							{again?.error && <p role="alert" className="text-destructive">{again.error}</p>}
+						</div>
+					)}
+
 					{/* On several devices, only the host can give up for everybody. */}
-					{maySurrender && (
+					{maySurrender && !isGameOver && (
 						<Button 
 							variant="secondary" 
 							onClick={() => setShowSurrenderConfirm(true)}
-							disabled={isSpectator || isGameOver}
+							disabled={isSpectator}
 							className="gap-1 hover:bg-destructive/90 cursor-pointer"
 						>
 							<Flag className="h-3 w-3" />

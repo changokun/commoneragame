@@ -807,8 +807,10 @@ function GameScreen({ gameId }: GameScreenProps) {
 	const shownGame = gameOfSeat(gameState, view.seat);
 	const mySeat = gameState.seats?.[mySeatIndex];
 	const amOut = isCompetitive && !isShared && Boolean(mySeat?.out);
+	const joinLabel = nextGame && nextGame.startedBy !== userSession?._id ? `Join ${nextGame.name}’s new game` : undefined;
 	const again = isGameOver && isTeamGame(gameState) && !isSpectator ? {
-		label: nextGame && nextGame.startedBy !== userSession?._id ? `Join ${nextGame.name}’s new game` : "Play again with the same players",
+		label: joinLabel ?? "Play again with the same players",
+		shortLabel: joinLabel ?? "Play again",
 		onClick: handlePlayAgain,
 		isBusy: isStartingAgain,
 		error: againError,

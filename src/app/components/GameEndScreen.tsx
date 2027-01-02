@@ -10,6 +10,8 @@ import type { SeatStats } from "../types";
 /** The "Play again" button, as the page wants it. */
 export interface PlayAgainButton {
 	label: string;
+	/** The same for the play page's header, where there's less room */
+	shortLabel: string;
 	onClick: () => void;
 	isBusy: boolean;
 	/** Why it didn't work, if it didn't */
