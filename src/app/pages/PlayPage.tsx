@@ -19,7 +19,6 @@ import { HandoverScreen } from "../components/play/HandoverScreen";
 import { PlayerTabs } from "../components/play/PlayerTabs";
 import { CardStrip } from "../components/play/CardStrip";
 import { EmojiLayer } from "../components/play/EmojiLayer";
-import { MissedCards } from "../components/play/MissedCards";
 import { PlayHeader } from "../components/play/PlayHeader";
 import { SeatBar } from "../components/play/SeatBar";
 import { SeatLostDialog, SignInAgainDialog } from "../components/play/PlayDialogs";
@@ -614,7 +613,7 @@ function GameScreen({ gameId }: GameScreenProps) {
 		setIsPaused(Boolean(card));
 		if (game.state.state === "complete") forgetSavedGameId(gameId);
 
-		if (move && isRace(game)) lingerAt({ seat: move.seat, pane: move.success ? "timeline" : "missed" });
+		if (move && isRace(game)) lingerAt({ seat: move.seat });
 		const turnBefore = lastTurn.current;
 		lastTurn.current = game.state.currentTurn;
 		const whoIsNext = describeTurnElsewhere(currentPlayerName(game), isTurnOf(game, userSession?._id ?? ""));
@@ -651,7 +650,7 @@ function GameScreen({ gameId }: GameScreenProps) {
 	useEffect(() => {
 		if (isCompetitive && isUserTurn) lookAt(isLookingAway ? chosenView : null);
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [isCompetitive, isUserTurn, isLookingAway, chosenView?.seat, chosenView?.pane, lookAt]);
+	}, [isCompetitive, isUserTurn, isLookingAway, chosenView?.seat, lookAt]);
 
 	// Hide the emoji other players send. Kept for the next games on this device.
 	const [emojiMuted, setEmojiMuted] = useState(isEmojiMuted);
@@ -799,7 +798,7 @@ function GameScreen({ gameId }: GameScreenProps) {
 	const staysHome = mySeatIndex >= 0 && ((isSharedRace && !isGameOver) || (isWatching && !followsMoves));
 	const view = shownView({
 		game: gameState, mine: mySeatIndex,
-		chosen: chosenView ?? (staysHome ? { seat: mySeatIndex, pane: "timeline" } : null),
+		chosen: chosenView ?? (staysHome ? { seat: mySeatIndex } : null),
 		lingering: lingeringView, followed: live.view,
 	});
 	// The header and the draw panel are about you. Somebody who only watches gets
@@ -1287,13 +1286,13 @@ function GameScreen({ gameId }: GameScreenProps) {
 
 	// Competitive games: the current player's own timeline is where the card in
 	// hand has to go, so only there are the card and the gaps.
-	const isCurrentTimeline = view.seat === gameState.state.currentTurn && view.pane === "timeline";
+	const isCurrentTimeline = view.seat === gameState.state.currentTurn;
 	const isMyView = view.seat === mySeatIndex;
 	const showsCard = !isCompetitive || isCurrentTimeline;
 	const showView = (next: SeatView | null) => {
 		// A tap on the cards that are on the screen already changes nothing, so it
 		// doesn't stop following either.
-		if (isWatching && followsMoves && next?.seat === view.seat && next.pane === view.pane) return;
+		if (isWatching && followsMoves && next?.seat === view.seat) return;
 		setLingeringView(null);
 		setChosenView(next);
 		if (isWatching) setFollowsMoves(next === null);
@@ -1313,10 +1312,8 @@ function GameScreen({ gameId }: GameScreenProps) {
 		<SeatBar
 			seat={gameState.seats[view.seat]}
 			isMine={isMyView}
-			pane={view.pane}
-			onPaneChange={(pane) => showView({ seat: view.seat, pane })}
 			heartLimit={gameState.settings.strikeLimit}
-			onBack={mySeatIndex >= 0 && !isMyView ? () => showView({ seat: mySeatIndex, pane: "timeline" }) : undefined}
+			onBack={mySeatIndex >= 0 && !isMyView ? () => showView({ seat: mySeatIndex }) : undefined}
 			backTo={isShared ? gameState.seats[mySeatIndex]?.name : undefined}
 			follow={follow}
 		/>
@@ -1379,7 +1376,7 @@ function GameScreen({ gameId }: GameScreenProps) {
 					isEmojiMuted={emojiMuted}
 					onEmojiMutedChange={changeEmojiMuted}
 					shownSeat={isCompetitive ? view.seat : undefined}
-					onShowSeat={(seat) => showView({ seat, pane: "timeline" })}
+					onShowSeat={(seat) => showView({ seat })}
 				/>
 			)}
 
@@ -1387,7 +1384,7 @@ function GameScreen({ gameId }: GameScreenProps) {
 				// Everybody's points, in turn order. Nobody is "You" here, and nobody
 				// can be offline: that's what the two empty props say.
 				<section aria-label="Players" className="h-[41px] flex-shrink-0 flex items-center overflow-x-auto border-b border-border px-4 text-xs">
-					<PlayerTabs game={gameState} playerId={undefined} online={null} shownSeat={view.seat} onShowSeat={(seat) => showView({ seat, pane: "timeline" })} />
+					<PlayerTabs game={gameState} playerId={undefined} online={null} shownSeat={view.seat} onShowSeat={(seat) => showView({ seat })} />
 				</section>
 			)}
 
@@ -1444,24 +1441,7 @@ function GameScreen({ gameId }: GameScreenProps) {
 						onConsider={isMulti && isUserTurn ? live.consider : undefined}
 						waitingFor={isShared || isWatching ? turnName : undefined}
 						lookingAt={lookingAt}
-					>
-						{view.pane === "missed" ? (
-							<div className="space-y-2 overflow-y-auto p-4">
-								{shownGame.state.incorrectCardStack.length === 0 && (
-									<p className="text-sm text-muted-foreground">{gameState.seats?.[view.seat]?.name} has no missed cards.</p>
-								)}
-								<MissedCards
-									cards={shownGame.state.incorrectCardStack}
-									onPick={isUserTurn && !isGameOver && !drawnCard ? handleRedrawCard : undefined}
-									newlyIncorrectId={newlyIncorrectId}
-									allExpanded={allExpanded}
-									onExpandChange={handleExpandChange}
-									gameState={gameState}
-									isGameOver={isGameOver}
-								/>
-							</div>
-						) : undefined}
-					</TimelineArea>
+					/>
 
 					{/* Looking around with a card in hand */}
 					{isCompetitive && isUserTurn && drawnCard && !showsCard && (

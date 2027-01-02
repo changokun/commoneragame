@@ -62,10 +62,9 @@ export const lootFor = (game: GameState, thief: number): Loot[] =>
 export const victimName = (game: GameState, card: Event | null): string | undefined =>
 	(card?.fromSeat !== undefined && card.fromSeat !== game.state.currentTurn ? game.seats?.[card.fromSeat]?.name : undefined);
 
-/** What is on the screen: whose cards, and which of them. */
+/** What is on the screen: whose timeline. */
 export interface SeatView {
 	seat: number;
-	pane: "timeline" | "missed";
 }
 
 /**
@@ -162,12 +161,11 @@ interface ShownViewInput {
  * while you wait.
  */
 export function shownView({ game, mine, chosen, lingering, followed }: ShownViewInput): SeatView {
-	const timelineOf = (seat: number): SeatView => ({ seat, pane: "timeline" });
+	const timelineOf = (seat: number): SeatView => ({ seat });
 	if (chosen) return chosen;
 	if (game.state.state === "complete") return timelineOf(mine >= 0 ? mine : game.state.winners?.[0] ?? 0);
-	// Your own missed cards are in the draw panel, so they need no view.
-	if (lingering) return lingering.seat === mine ? timelineOf(mine) : lingering;
+	if (lingering) return lingering;
 	const turn = game.state.currentTurn;
 	if (turn === mine) return timelineOf(mine);
-	return followed && followed.seat !== mine ? followed : timelineOf(followed?.seat ?? turn);
+	return followed ?? timelineOf(turn);
 }

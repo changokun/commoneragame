@@ -38,8 +38,6 @@ interface TimelineAreaProps {
 	/** Where the page keeps each timeline's scroll position, and which one this is */
 	scrollMemory: ScrollMemory;
 	scrollKey: number;
-	/** ... something else than the timeline: a pile of missed cards */
-	children?: ReactNode;
 }
 
 /**
@@ -48,7 +46,7 @@ interface TimelineAreaProps {
  */
 export function TimelineArea({
 	game, eventIds, drawnCard, isGameOver, onCorrectMove, onIncorrectMove, newlyPlacedId,
-	allExpanded, onExpandChange, guideClass, watching, onConsider, waitingFor, lookingAt, bar, isOthers = false, hideGaps = false, scrollMemory, scrollKey, children,
+	allExpanded, onExpandChange, guideClass, watching, onConsider, waitingFor, lookingAt, bar, isOthers = false, hideGaps = false, scrollMemory, scrollKey,
 }: TimelineAreaProps) {
 	const hasPlayersBar = isMultiDevice(game) || isRace(game);
 	// What the card's earlier misses said about its date
@@ -64,7 +62,7 @@ export function TimelineArea({
 			{bar}
 			{/* relative: the drawn card's position starts here, under the bar */}
 			<div className={`relative flex min-h-0 flex-1 flex-col ${isOthers ? "bg-muted" : ""}`}>
-				{children ?? <Timeline
+				<Timeline
 					events={eventIds}
 					gameId={game._id}
 					// Giving up with a card in hand: it can't be placed any more
@@ -81,7 +79,7 @@ export function TimelineArea({
 					hideGaps={hideGaps}
 					scrollMemory={scrollMemory}
 					scrollKey={scrollKey}
-				/>}
+				/>
 
 				{/* Drawn Card - absolutely positioned over right middle of timeline */}
 				{drawnCard && (

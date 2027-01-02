@@ -31,7 +31,7 @@ describe("gameOfSeat", () => {
 
 describe("shownView", () => {
 	const nothing = { chosen: null, lingering: null, followed: null };
-	const timeline = (index: number) => ({ seat: index, pane: "timeline" });
+	const timeline = (index: number) => ({ seat: index });
 
 	it("is your own timeline on your turn, and the current player's while you wait", () => {
 		expect(shownView({ game: race(), mine: 0, ...nothing })).toEqual(timeline(0));
@@ -40,16 +40,14 @@ describe("shownView", () => {
 	});
 
 	it("follows the current player to another one's cards", () => {
-		const followed = { seat: 2, pane: "missed" as const };
+		const followed = { seat: 2 };
 		expect(shownView({ game: race(), mine: 1, ...nothing, followed })).toEqual(followed);
-		expect(shownView({ game: race(), mine: 1, ...nothing, followed, chosen: { seat: 1, pane: "timeline" } })).toEqual(timeline(1));
+		expect(shownView({ game: race(), mine: 1, ...nothing, followed, chosen: { seat: 1 } })).toEqual(timeline(1));
 	});
 
 	it("stays for a moment where a card was placed", () => {
-		const lingering = { seat: 1, pane: "missed" as const };
+		const lingering = { seat: 1 };
 		expect(shownView({ game: race(), mine: 0, ...nothing, lingering })).toEqual(lingering);
-		// Your own miss is in your draw panel, next to your timeline.
-		expect(shownView({ game: race(), mine: 1, ...nothing, lingering })).toEqual(timeline(1));
 	});
 
 	it("is your own after the game, or the winner's if you only watched", () => {

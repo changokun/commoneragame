@@ -403,10 +403,9 @@ describe("PlayPage on several devices", () => {
 			expect(await screen.findByRole("heading", { name: "Sam’s timeline" })).toBeInTheDocument();
 			expect(screen.getByText("Event 2")).toBeInTheDocument();
 			expect(screen.queryByRole("button", { name: /^Place (before|after|between)/ })).not.toBeInTheDocument();
-			fireEvent.click(screen.getByRole("button", { name: "Missed cards (0)" }));
-			expect(screen.getByText("Sam has no missed cards.")).toBeInTheDocument();
+			expect(screen.queryByRole("button", { name: /^Missed cards/ })).not.toBeInTheDocument();
 			// The others follow along.
-			expect(FakeWebSocket.all.at(-1)!.sent).toContainEqual({ type: "look", view: { seat: 1, pane: "missed" } });
+			expect(FakeWebSocket.all.at(-1)!.sent).toContainEqual({ type: "look", view: { seat: 1 } });
 
 			fireEvent.click(screen.getByRole("button", { name: "Place it" }));
 			expect(await screen.findByText("Event 1")).toBeInTheDocument();
@@ -417,7 +416,7 @@ describe("PlayPage on several devices", () => {
 			current = race({ state: { currentTurn: 1 } });
 			await open();
 			expect(await screen.findByRole("heading", { name: "Sam’s timeline" })).toBeInTheDocument();
-			await receive({ type: "looking", view: { seat: 0, pane: "timeline" } });
+			await receive({ type: "looking", view: { seat: 0 } });
 			expect(await screen.findByText("Event 1")).toBeInTheDocument();
 			await receive({ type: "looking", view: null });
 			expect(await screen.findByText("Event 2")).toBeInTheDocument();
@@ -434,7 +433,7 @@ describe("PlayPage on several devices", () => {
 
 			// Off: the screen stays as it is, whatever Sam looks at
 			fireEvent.click(follow());
-			await receive({ type: "looking", view: { seat: 0, pane: "timeline" } });
+			await receive({ type: "looking", view: { seat: 0 } });
 			expect(screen.getByRole("heading", { name: "Sam’s timeline" })).toBeInTheDocument();
 
 			// It stays off over your own turn, which has no switch
