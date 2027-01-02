@@ -227,7 +227,7 @@ describe("a competitive game on one shared device", () => {
 		fireEvent.click(await screen.findByRole("button", { name: "I’m Ada, show my timeline" }));
 		expect(await screen.findByText("Event 1")).toBeInTheDocument();
 		// Names, in turn order: there's no "You" on a shared device.
-		expect(screen.getAllByRole("button", { name: /points/ }).map((tab) => tab.getAttribute("aria-label"))).toEqual(["Ada, 0 points, whose turn it is", "Sam, 0 points"]);
+		expect(screen.getAllByRole("button", { name: /points/ }).map((tab) => tab.getAttribute("aria-label"))).toEqual(["Ada, 0 points, 3 of 3 hearts left, whose turn it is", "Sam, 0 points, 3 of 3 hearts left"]);
 
 		fireEvent.click(screen.getByRole("button", { name: "Surrender" }));
 		expect(screen.getByRole("alertdialog", { name: /^Ada, are you sure/ })).toBeInTheDocument();
@@ -415,9 +415,10 @@ describe("PlayPage on several devices", () => {
 		it("shows a waiting player what the current one sees, until they choose a tab or switch it off", async () => {
 			current = race({ state: { currentTurn: 1 } });
 			await open();
-			expect(await screen.findByRole("heading", { name: "Sam’s timeline" })).toBeInTheDocument();
+			expect(await screen.findByRole("heading", { name: "Sam is looking at their own timeline." })).toBeInTheDocument();
 			await receive({ type: "looking", view: { seat: 0 } });
 			expect(await screen.findByText("Event 1")).toBeInTheDocument();
+			expect(screen.getByRole("heading", { name: "Sam is looking at your timeline." })).toBeInTheDocument();
 			await receive({ type: "looking", view: null });
 			expect(await screen.findByText("Event 2")).toBeInTheDocument();
 			fireEvent.click(tab(/^You,/));
@@ -425,7 +426,7 @@ describe("PlayPage on several devices", () => {
 			const follow = () => screen.getByRole("switch", { name: "Follow their moves" });
 			expect(follow()).not.toBeChecked();
 			fireEvent.click(follow());
-			expect(await screen.findByRole("heading", { name: "Sam’s timeline" })).toBeInTheDocument();
+			expect(await screen.findByRole("heading", { name: "Sam is looking at their own timeline." })).toBeInTheDocument();
 			expect(follow()).toBeChecked();
 			// What's on the screen already: still following
 			fireEvent.click(tab(/^Sam,/));

@@ -31,7 +31,7 @@ import { countMistakes, mistakeModeOf, getGameEndResult, describeTeamEnd } from 
 import { describeDraw, describeCorrectMove, describeIncorrectMove, describeTurn, describeTurnElsewhere, describeTheirDraw, describeTheirMove, describeTheirSteal, describeGap, describePoint } from "../game/announcements";
 import { currentPlayerName, isHost, isHotSeat, isMultiDevice, isTeamGame, isTurnOf, mayPlay, nextTurn } from "../game/turns";
 import { gapStatuses, sortEventsByDate } from "../game/placement";
-import { gameOfSeat, isRace, lootFor, outText, raceResult, seatIndexOf, shownView, victimName, type Seat, type SeatView } from "../game/race";
+import { describeLooking, gameOfSeat, isRace, lootFor, outText, raceResult, seatIndexOf, shownView, victimName, type Seat, type SeatView } from "../game/race";
 
 /**
  * How many timeline gaps the drawn card's earlier misses rule out, for the
@@ -1312,7 +1312,8 @@ function GameScreen({ gameId }: GameScreenProps) {
 		<SeatBar
 			seat={gameState.seats[view.seat]}
 			isMine={isMyView}
-			heartLimit={gameState.settings.strikeLimit}
+			// Not while it stays with the last card for a moment: the turn has passed on.
+			looking={isWatching && followsMoves && !lingeringView ? describeLooking(gameState, mySeatIndex, view.seat) : undefined}
 			onBack={mySeatIndex >= 0 && !isMyView ? () => showView({ seat: mySeatIndex }) : undefined}
 			backTo={isShared ? gameState.seats[mySeatIndex]?.name : undefined}
 			follow={follow}

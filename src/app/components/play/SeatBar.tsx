@@ -1,4 +1,4 @@
-import { ArrowLeft, Heart } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { Button } from "../ui/button";
 import { FollowSwitch, type FollowSwitchProps } from "./FollowSwitch";
 import { outText, type Seat } from "../../game/race";
@@ -7,8 +7,8 @@ interface SeatBarProps {
 	/** Whose cards are on the screen */
 	seat: Seat;
 	isMine: boolean;
-	/** Hearts the game started with */
-	heartLimit: number;
+	/** While following: a sentence about what the current player looks at, instead of whose timeline this is */
+	looking?: string;
 	/** Go to this player's own timeline; left out when they're there, or have none */
 	onBack?: () => void;
 	/** On a shared device "mine" says nothing, so this is whose turn it is */
@@ -22,30 +22,23 @@ interface SeatBarProps {
  * it, so nobody takes another player's for their own. It also leads back, and has
  * the "Follow their moves" switch while you wait.
  */
-export function SeatBar({ seat, isMine, heartLimit, onBack, backTo, follow }: SeatBarProps) {
-	const heartsLeft = Math.max(0, heartLimit - (seat.heartsLost ?? 0));
+export function SeatBar({ seat, isMine, looking, onBack, backTo, follow }: SeatBarProps) {
 	const out = outText(seat);
-	const backText = `Back to ${backTo ? `${backTo}’s` : "mine"}`;
 
 	return (
-		<div className="flex flex-shrink-0 items-center gap-3 border-b border-border bg-background px-4 py-2 text-sm">
-			<h3 className="min-w-0 truncate text-sm font-semibold">{isMine ? "Your" : `${seat.name}’s`} timeline</h3>
-			{!isMine && (
-				<span className="flex items-center gap-1 whitespace-nowrap text-xs text-muted-foreground">
-					{out ?? (
-						<>
-							<Heart aria-hidden="true" className="size-3.5 fill-current text-miss-text" />
-							<span aria-label={`${heartsLeft} of ${heartLimit} hearts left`}>{heartsLeft}</span>
-						</>
-					)}
-				</span>
-			)}
+		<div className="flex flex-shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-border bg-background px-4 py-2 text-sm">
+			{/* On a phone with the switch, a row of its own (basis-full), also for the
+			    short text, so the timeline doesn't jump when the text changes. */}
+			<h3 className={`min-w-0 text-sm font-semibold ${follow ? "basis-full sm:basis-auto" : ""}`}>
+				{looking ?? `${isMine ? "Your" : `${seat.name}’s`} timeline`}
+			</h3>
+			{/* Their hearts are in the tab; the words say more than a struck-through name */}
+			{out && !isMine && <span className="whitespace-nowrap text-xs text-muted-foreground">{out}</span>}
 			{follow && <FollowSwitch {...follow} />}
 			{onBack && (
-				// aria-label: on a phone, next to the switch, only the arrow fits
-				<Button variant="outline" size="sm" className="ml-auto h-7 text-xs" onClick={onBack} aria-label={backText}>
+				<Button variant="outline" size="sm" className="ml-auto h-7 text-xs" onClick={onBack}>
 					<ArrowLeft aria-hidden="true" className="size-3.5" />
-					<span className={follow && "hidden sm:inline"}>{backText}</span>
+					Back to {backTo ? `${backTo}’s` : "mine"}
 				</Button>
 			)}
 		</div>

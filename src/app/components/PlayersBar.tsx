@@ -90,7 +90,8 @@ export function PlayersBar({ game, playerId, online, onChanged, isEmojiMuted, on
 					onClick={() => onEmojiMutedChange(!isEmojiMuted)}
 				>
 					{isEmojiMuted ? <MessageCircleOff aria-hidden="true" className="size-3.5" /> : <MessageCircle aria-hidden="true" className="size-3.5" />}
-					{isEmojiMuted ? "Emoji muted" : <span>Mute emoji<span className="hidden sm:inline"> chatter</span></span>}
+					{/* Only the icon on a phone: the tabs need the room */}
+					<span className="hidden sm:inline">{isEmojiMuted ? "Emoji muted" : "Mute emoji chatter"}</span>
 				</Button>
 			)}
 

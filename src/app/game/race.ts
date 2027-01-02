@@ -68,6 +68,18 @@ export interface SeatView {
 }
 
 /**
+ * Whose timeline the current player is looking at, for somebody who follows them.
+ * @param mine - the follower's own seat, or -1
+ * @param shown - the seat whose timeline it is
+ */
+export function describeLooking(game: GameState, mine: number, shown: number): string {
+	const nameOf = (seat: number) => game.seats?.[seat]?.name ?? "Somebody";
+	const turn = game.state.currentTurn;
+	const whose = shown === turn ? "their own" : shown === mine ? "your" : `${nameOf(shown)}’s`;
+	return `${nameOf(turn)} is looking at ${whose} timeline.`;
+}
+
+/**
  * The players for the tabs: yours first, then the others in turn order, starting
  * with who comes after you. Somebody watching sees the turn order.
  * @returns indexes in `seats`

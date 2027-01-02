@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Event, GameState } from "../types";
 import { countMistakes } from "./gameEnd";
-import { describeMaxRacers, gameOfSeat, lootFor, maxRacers, raceResult, seatIndexOf, shownView, tabOrder, victimName } from "./race";
+import { describeLooking, describeMaxRacers, gameOfSeat, lootFor, maxRacers, raceResult, seatIndexOf, shownView, tabOrder, victimName } from "./race";
 
 const seat = (name: string, changes = {}) => ({ name, player: name.toLowerCase(), timeline: [`${name}1`, `${name}2`], missed: [], mistakes: 0, heartsLost: 0, score: 0, ...changes });
 const race = (seats = [seat("Ada"), seat("Sam"), seat("Jo")], state = {}, rest = {}) => ({
@@ -27,6 +27,14 @@ describe("gameOfSeat", () => {
 		const game = race();
 		expect(gameOfSeat(game, -1)).toBe(game);
 	});
+});
+
+it("says whose timeline the current player is looking at", () => {
+	const game = race(); // Ada's turn
+	expect(describeLooking(game, 1, 0)).toBe("Ada is looking at their own timeline.");
+	expect(describeLooking(game, 1, 1)).toBe("Ada is looking at your timeline.");
+	expect(describeLooking(game, 2, 1)).toBe("Ada is looking at Sam’s timeline.");
+	expect(describeLooking(game, -1, 1)).toBe("Ada is looking at Sam’s timeline.");
 });
 
 describe("shownView", () => {
