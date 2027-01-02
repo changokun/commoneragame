@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import { Card } from "./ui/card";
 import { Button } from "./ui/button";
 import { readEventCache, cacheEvents } from "../services/storage";
@@ -9,6 +9,7 @@ import { describeGap } from "../game/announcements";
 import { getApiUrl } from "../config";
 import { findCorrectPosition, gapStatuses, GapStatus, missDistance, sortEventsByDate } from "../game/placement";
 import type { Gap } from "../services/live";
+import { useFollowGap } from "../hooks/useFollowGap";
 import { useKeptScroll, type ScrollMemory } from "../hooks/useKeptScroll";
 import { Ban, Eye } from "lucide-react";
 
@@ -148,33 +149,6 @@ interface PlacementOptionProps {
 	onConsider?: (gap: Gap) => void;
 }
 
-/** Leave the timeline where it is for this long after the watcher scrolled it. */
-const OWN_SCROLL_MS = 5000;
-
-/**
- * Scroll to the gap the current player is looking at, so the others follow along.
- * Somebody who scrolls by themselves is reading, and is left alone for a while.
- */
-function useFollowGap(watching: Watching | undefined) {
-	const container = useRef<HTMLDivElement>(null);
-	// A ref and not state: it changes while scrolling, and nothing on the screen
-	// depends on it, so React needn't render again.
-	const lastOwnScroll = useRef(0);
-	const gap = watching?.gap;
-
-	useEffect(() => {
-		if (!gap || Date.now() - lastOwnScroll.current < OWN_SCROLL_MS) return;
-		const isStill = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-		container.current?.querySelector("[data-considered]")
-			?.scrollIntoView?.({ block: "center", behavior: isStill ? "auto" : "smooth" });
-	}, [gap?.earlierEventId, gap?.laterEventId]);
-
-	// A "scroll" event also comes from scrollIntoView() above, so listen to what
-	// only a person does.
-	const noteOwnScroll = () => { lastOwnScroll.current = Date.now(); };
-	return { container, ownScrollProps: { onWheel: noteOwnScroll, onTouchMove: noteOwnScroll } };
-}
-
 /**
  * Report the gap in the middle of the screen while this player has a card. The
  * timeline snaps to the middle, so without a mouse that's the one they look at.
@@ -218,7 +192,7 @@ export function Timeline({ events: eventIds, gameId, drawnCard, handleCorrectMov
 	// player's timeline doesn't flash the grey placeholders first.
   const [events, setEvents] = useState<any[]>(() => cachedTimeline(eventIds, gameId) ?? []);
   const [isLoading, setIsLoading] = useState(() => cachedTimeline(eventIds, gameId) === null);
-	const { container, ownScrollProps } = useFollowGap(watching);
+	const { container, ownScrollProps } = useFollowGap(watching?.gap);
 	const keepScroll = useKeptScroll(container, scrollMemory, scrollKey, !isLoading && events.length > 0, !hideGaps);
 	useCentredGap(container, Boolean(drawnCard) && !watching, events, onConsider);
 

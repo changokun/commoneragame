@@ -208,7 +208,7 @@ Numbers that are compared (scores, counts) use `tabular-nums`.
 
 - **Page shell** (`RootLayout`): a header (24px sides, 16px top and bottom) and a `main` area with 24px / 32px padding. The account link (`AccountLink`: username or "Sign in") is at the right end of the header on every player page, including the play page's compact header. On the play page the shell is exactly one screen high and the timeline scrolls inside it.
 - **Play page:** a centred container up to 1200px. From 1024px (`lg`) up: the timeline column (up to 800px) on the left, and a 400px draw panel on the right behind a hairline border. Below 1024px the draw panel becomes a horizontal strip (`horizontal-draw-panel`) with the draw button stuck to the left edge and incorrect cards as two-line chips.
-- **Timeline:** a vertical list with 16px gaps and scroll-snapping (`.timeline`, `.snapper`), so a card or gap settles in the centre.
+- **Timeline:** a vertical list with 16px gaps and scroll-snapping (`.timeline`, `.snapper`), so a card or gap settles in the centre. While you watch another player place a card, it glides after them at reading speed, about one card a second, and faster only when it's far behind. Scrolling yourself stops it for 5 seconds; under reduced motion it jumps.
 - **Text pages:** centred, up to 768px (`max-w-3xl`), with the lede at up to 672px.
 - **Spacing:** Tailwind's 4px scale. Cards use 16px padding; lists use 8px or 16px gaps.
 
