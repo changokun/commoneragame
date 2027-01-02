@@ -110,13 +110,13 @@ export function PlayHeader({
 					</span>
 				)}
 
-				{/* contents: after a game this box disappears too, so that on a phone its
-				    buttons fill the rows better. The ones for the next game stay together. */}
-				<div className={`${onShowResults ? "contents" : "flex items-center gap-3"} text-xs text-muted-foreground`}>
+				{/* contents: this box disappears, so that on a phone everything in it
+				    wraps into the rows by itself, next to the status. */}
+				<div className="contents text-xs text-muted-foreground">
 					{/* In a competitive game everybody's are in the tabs */}
 					{!isRace(game) && (
 						<>
-							<span>Timeline: {game.state.timelineCollaborative.length} of {game.settings.targetScore} events</span>
+							<span className="whitespace-nowrap">Timeline: {game.state.timelineCollaborative.length} of {game.settings.targetScore} events</span>
 							<MistakeGuide text={mistakeGuide} onDismiss={onDismissMistakeGuide}>
 								<HealthBar
 									limit={game.settings.strikeLimit}
