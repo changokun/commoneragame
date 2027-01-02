@@ -5,6 +5,9 @@ import type { Event } from "../types";
 /** Another gap has to be this much closer (pixels), so the others' screens don't go back and forth when the pointer is halfway. */
 const CLEARLY_CLOSER = 12;
 
+/** The pointer has to lie still this long (ms) before the others hear about it, so passing over gaps on the way to a button doesn't count. */
+export const POINTER_REST_MS = 400;
+
 /**
  * Which gap is nearest to the pointer?
  * @param middles - the vertical middle of each gap that can be used, by its index
@@ -25,7 +28,9 @@ export function nearestGap(middles: Map<number, number>, y: number, current: num
  * React hook: tell the others which gap this player is looking at, while they
  * have a card to place.
  *
- * With a mouse, that's the gap nearest to the pointer, which needn't be on it.
+ * With a mouse, that's the gap nearest to the pointer, which needn't be on it,
+ * once the pointer rests. Leaving the timeline changes nothing: the others keep
+ * seeing the last gap the pointer rested at.
  * Without one, it's the gap in the middle of the screen, because the timeline
  * snaps to the middle. The keyboard's focus counts too: call the returned
  * function for that.
@@ -59,6 +64,11 @@ export function useConsideredGap(
 
 		// The pointer's height, or null when it isn't over the timeline.
 		let pointer: number | null = null;
+		// Has the mouse been over the timeline? Then the middle of the screen no longer counts.
+		let usesMouse = false;
+		// The debounce: every move starts this timer again, so it only runs out when
+		// the pointer lies still.
+		let restTimer: ReturnType<typeof setTimeout> | undefined;
 		const reportNearest = () => {
 			if (pointer === null) return;
 			const middles = new Map(gaps.map((gap) => {
@@ -71,27 +81,42 @@ export function useConsideredGap(
 		// On the window and not on the timeline: the card in hand floats over it, and
 		// the pointer may well be on that card.
 		const onPointerMove = (event: PointerEvent) => {
-			if (event.pointerType === "touch") return; // a finger scrolls: see below
+			if (event.pointerType === "touch") { // a finger scrolls: see below
+				usesMouse = false;
+				return;
+			}
 			const { left, right, top, bottom } = timeline.getBoundingClientRect();
 			const isInside = event.clientX >= left && event.clientX <= right && event.clientY >= top && event.clientY <= bottom;
 			pointer = isInside ? event.clientY : null;
-			reportNearest();
+			clearTimeout(restTimer); // also when it leaves: then it was only passing
+			restTimer = undefined;
+			if (!isInside) return;
+			usesMouse = true;
+			restTimer = setTimeout(() => {
+				restTimer = undefined;
+				reportNearest();
+			}, POINTER_REST_MS);
 		};
 		window.addEventListener("pointermove", onPointerMove);
-		// The wheel moves the gaps under a pointer that stays where it is.
-		timeline.addEventListener("scroll", reportNearest);
+		// The wheel moves the gaps under a pointer that stays where it is. While the
+		// pointer moves too (a trackpad's scrolling runs on for a while), its timer decides.
+		const onScroll = () => {
+			if (restTimer === undefined) reportNearest();
+		};
+		timeline.addEventListener("scroll", onScroll);
 
 		// IntersectionObserver calls back when an element enters or leaves an
 		// area. The margins shrink that area to a band across the middle.
 		const observer = typeof IntersectionObserver === "undefined" ? undefined : new IntersectionObserver((entries) => {
 			const entered = entries.find((entry) => entry.isIntersecting);
-			if (entered && pointer === null) report(indexOf(entered.target));
+			if (entered && !usesMouse) report(indexOf(entered.target));
 		}, { root: timeline, rootMargin: "-45% 0px -45% 0px" });
 		gaps.forEach((gap) => observer?.observe(gap));
 
 		return () => {
+			clearTimeout(restTimer);
 			window.removeEventListener("pointermove", onPointerMove);
-			timeline.removeEventListener("scroll", reportNearest);
+			timeline.removeEventListener("scroll", onScroll);
 			observer?.disconnect();
 		};
 	}, [container, isActive, events, onConsider, report]);
