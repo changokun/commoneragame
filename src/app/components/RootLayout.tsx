@@ -15,7 +15,12 @@ export function RootLayout() {
 
   return (
     <ThemeProvider>
-      <div className={`${isPlayPage && 'h-screen'} overflow-hidden flex flex-col bg-background text-foreground`}>
+      {/* min-h-[600px]: a page that is still loading has almost no content, and
+          without a minimum height the footer would sit right under the header and
+          then jump down. It's set here and not on <body>, because this is the flex
+          column that holds the footer: <main> (flex-1) takes up the spare height and
+          pushes the footer down. The play screen is always exactly one screen high. */}
+      <div className={`${isPlayPage ? "h-screen" : "min-h-[600px]"} overflow-hidden flex flex-col bg-background text-foreground`}>
         {!isPlayPage && (
           <header className="w-full px-6 py-4 flex-shrink-0 flex items-center justify-between gap-4">
             {/* Not an <h1>: each page has its own, which says what the page is about */}
