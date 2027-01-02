@@ -9,6 +9,7 @@ import { describeGap } from "../game/announcements";
 import { getApiUrl } from "../config";
 import { findCorrectPosition, gapStatuses, GapStatus, missDistance, sortEventsByDate } from "../game/placement";
 import type { Gap } from "../services/live";
+import { useConsideredGap } from "../hooks/useConsideredGap";
 import { useFollowGap } from "../hooks/useFollowGap";
 import { useKeptScroll, type ScrollMemory } from "../hooks/useKeptScroll";
 import { Ban, Eye } from "lucide-react";
@@ -91,10 +92,9 @@ function PlacementOption({ spliceStartIndex, before, after, drawnCard, onPlace, 
 				size="lg"
 				className={`w-full justify-start transition-none ${drawnCard ? `opacity-100 cursor-pointer ${guideClass} bg-sky-500/50` : "opacity-20 pointer-events-none text-muted-foreground/50"}`}
 				data-splicestartindex={spliceStartIndex}
-				// Several devices: the others see which gap the mouse or the
-				// keyboard is on. (On a phone it's the one in the middle; see useCentredGap.)
-				onMouseEnter={() => onConsider?.({ earlierEventId: after?._id, laterEventId: before?._id })}
-				onFocus={() => onConsider?.({ earlierEventId: after?._id, laterEventId: before?._id })}
+				// Several devices: the others see which gap the keyboard is on. (For a
+				// mouse or a finger, see useConsideredGap.)
+				onFocus={() => onConsider?.(spliceStartIndex)}
 				// earlierEventId / laterEventId: the events either side of this gap,
 				// stored with a miss so later tries can skip ruled-out gaps.
 				// gap: which gap this is, so a miss can be measured (missDistance)
@@ -148,32 +148,8 @@ interface PlacementOptionProps {
 	/** From gapStatuses(): open, or ruled out by the drawn card's earlier misses */
 	status?: GapStatus;
 	watching?: Watching;
-	onConsider?: (gap: Gap) => void;
-}
-
-/**
- * Report the gap in the middle of the screen while this player has a card. The
- * timeline snaps to the middle, so without a mouse that's the one they look at.
- *
- * @param isActive - does this player have a card to place, with others watching?
- * @param events - the timeline; its gaps are observed again when it changes
- */
-function useCentredGap(
-	container: React.RefObject<HTMLDivElement | null>, isActive: boolean, events: Event[], onConsider?: (gap: Gap) => void,
-) {
-	useEffect(() => {
-		// IntersectionObserver calls back when an element enters or leaves an
-		// area. The margins shrink that area to a band across the middle.
-		if (!isActive || !onConsider || typeof IntersectionObserver === "undefined") return;
-		const observer = new IntersectionObserver((entries) => {
-			const entered = entries.find((entry) => entry.isIntersecting);
-			if (!entered) return;
-			const index = Number((entered.target as HTMLElement).dataset.splicestartindex);
-			onConsider({ earlierEventId: events[index - 1]?._id, laterEventId: events[index]?._id });
-		}, { root: container.current, rootMargin: "-45% 0px -45% 0px" });
-		container.current?.querySelectorAll("button[data-splicestartindex]:not([disabled])").forEach((gap) => observer.observe(gap));
-		return () => observer.disconnect();
-	}, [isActive, events, onConsider]);
+	/** Called with this gap's index when the keyboard gets to it */
+	onConsider?: (index: number) => void;
 }
 
 /** A timeline's events in order, if the cache has all of them. Otherwise null: they have to be fetched. */
@@ -196,7 +172,7 @@ export function Timeline({ events: eventIds, gameId, drawnCard, handleCorrectMov
   const [isLoading, setIsLoading] = useState(() => cachedTimeline(eventIds, gameId) === null);
 	const { container, ownScrollProps } = useFollowGap(watching?.isFollowed ? watching.gap : null);
 	const keepScroll = useKeptScroll(container, scrollMemory, scrollKey, !isLoading && events.length > 0, !hideGaps);
-	useCentredGap(container, Boolean(drawnCard) && !watching, events, onConsider);
+	const considerGap = useConsideredGap(container, Boolean(drawnCard) && !watching && !isLoading, events, onConsider);
 
   useEffect(() => {
     // Don't load if gameId is not available
@@ -346,7 +322,7 @@ export function Timeline({ events: eventIds, gameId, drawnCard, handleCorrectMov
 
 	
 	if (!hideGaps) items.push(
-		<PlacementOption key={`po-1`} spliceStartIndex={0} before={events[0]} drawnCard={drawnCard} onPlace={drawnCard && correctPosition === 0 ? handleCorrectMove : onPlace} guideClass={guideClass} status={statuses[0]} watching={watching} onConsider={onConsider} />
+		<PlacementOption key={`po-1`} spliceStartIndex={0} before={events[0]} drawnCard={drawnCard} onPlace={drawnCard && correctPosition === 0 ? handleCorrectMove : onPlace} guideClass={guideClass} status={statuses[0]} watching={watching} onConsider={considerGap} />
 	)
 
 	events.forEach((event, index) => {
@@ -369,7 +345,7 @@ export function Timeline({ events: eventIds, gameId, drawnCard, handleCorrectMov
 		)
 		
 		if (!hideGaps) items.push(
-			<PlacementOption key={`po${index}`} spliceStartIndex={index + 1} before={events[index + 1]} after={events[index]} drawnCard={drawnCard} onPlace={drawnCard && correctPosition === index + 1 ? handleCorrectMove : onPlace} guideClass={guideClass} status={statuses[index + 1]} watching={watching} onConsider={onConsider} />
+			<PlacementOption key={`po${index}`} spliceStartIndex={index + 1} before={events[index + 1]} after={events[index]} drawnCard={drawnCard} onPlace={drawnCard && correctPosition === index + 1 ? handleCorrectMove : onPlace} guideClass={guideClass} status={statuses[index + 1]} watching={watching} onConsider={considerGap} />
 		)
 	})
 	

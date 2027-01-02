@@ -14,6 +14,7 @@ import { ensureVerifiedAuth, getGuestName, playerFetch } from "../services/auth"
 import { PAGE_ID } from "../services/live";
 import { useLiveGame, type LiveGameUpdate } from "../hooks/useLiveGame";
 import { PlayersBar } from "../components/PlayersBar";
+import { FollowSwitch } from "../components/play/FollowSwitch";
 import { HandoverScreen } from "../components/play/HandoverScreen";
 import { PlayerTabs } from "../components/play/PlayerTabs";
 import { CardStrip } from "../components/play/CardStrip";
@@ -1297,6 +1298,16 @@ function GameScreen({ gameId }: GameScreenProps) {
 		setChosenView(next);
 		if (isWatching) setFollowsMoves(next === null);
 	};
+	const follow = isWatching ? {
+		isOn: followsMoves,
+		onChange: (isOn: boolean) => {
+			setFollowsMoves(isOn);
+			// Competitive, off: stay with what's on the screen now. A shared timeline
+			// is always on the screen, and only stops scrolling along.
+			if (isCompetitive) setChosenView(isOn ? null : view);
+			if (isOn) setLingeringView(null);
+		},
+	} : undefined;
 	// The bar above the timeline. On your own only while you wait, for the switch.
 	const seatBar = isCompetitive && gameState.seats && (!isMyView || isWatching) && (
 		<SeatBar
@@ -1307,15 +1318,7 @@ function GameScreen({ gameId }: GameScreenProps) {
 			heartLimit={gameState.settings.strikeLimit}
 			onBack={mySeatIndex >= 0 && !isMyView ? () => showView({ seat: mySeatIndex, pane: "timeline" }) : undefined}
 			backTo={isShared ? gameState.seats[mySeatIndex]?.name : undefined}
-			follow={isWatching ? {
-				isOn: followsMoves,
-				onChange: (isOn) => {
-					if (isOn) return showView(null);
-					// Off: stay with what's on the screen now.
-					setFollowsMoves(false);
-					setChosenView(view);
-				},
-			} : undefined}
+			follow={follow}
 		/>
 	);
 	const result = isCompetitive && isGameOver ? raceResult(gameState, mySeatIndex) : undefined;
@@ -1421,7 +1424,12 @@ function GameScreen({ gameId }: GameScreenProps) {
 						game={gameState}
 						eventIds={shownGame.state.timelineCollaborative}
 						drawnCard={showsCard ? drawnCard : null}
-						bar={seatBar}
+						bar={seatBar || (follow && (
+							// One timeline for everybody: there's only the switch to show
+							<div className="flex flex-shrink-0 items-center border-b border-border bg-background px-4 py-2">
+								<FollowSwitch {...follow} />
+							</div>
+						))}
 						isOthers={isCompetitive && !isMyView}
 						hideGaps={!showsCard && !isMyView}
 						isGameOver={isGameOver}
@@ -1432,7 +1440,7 @@ function GameScreen({ gameId }: GameScreenProps) {
 						onExpandChange={handleExpandChange}
 						// The guide explains "your timeline", so it's only on that one.
 						guideClass={isCompetitive && !isMyView ? "guide-0" : guideClass}
-						watching={isWatching ? { name: turnName, gap: live.gap, isFollowed: !isCompetitive || followsMoves } : undefined}
+						watching={isWatching ? { name: turnName, gap: live.gap, isFollowed: followsMoves } : undefined}
 						onConsider={isMulti && isUserTurn ? live.consider : undefined}
 						waitingFor={isShared || isWatching ? turnName : undefined}
 						lookingAt={lookingAt}

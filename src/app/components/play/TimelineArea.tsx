@@ -29,7 +29,7 @@ interface TimelineAreaProps {
 	waitingFor?: string;
 	/** Where that player is looking, in words */
 	lookingAt: string;
-	/** Competitive games: what's above the timeline, and says whose it is (SeatBar) */
+	/** What's above the timeline: whose it is (SeatBar, competitive games), and the switch to follow the current player */
 	bar?: ReactNode;
 	/** ... a grey table under somebody else's cards */
 	isOthers?: boolean;

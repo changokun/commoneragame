@@ -286,6 +286,7 @@ describe("PlayPage on several devices", () => {
 
 		await receive({ type: "game", game: multi({ limbo: { _id: "e3" } }, "2027-01-01T00:01:00Z") });
 		expect(await screen.findByText("Event 3")).toBeInTheDocument();
+		expect(screen.getByRole("switch", { name: "Follow their moves" })).toBeChecked();
 		await receive({ type: "considering", gap: { earlierEventId: "e2" } });
 		expect(screen.getByText("Sam is looking here: after 1910")).toBeInTheDocument();
 		expect(screen.queryByRole("button", { name: /^Place/ })).not.toBeInTheDocument();

@@ -1,6 +1,6 @@
 import { ArrowLeft, Heart } from "lucide-react";
 import { Button } from "../ui/button";
-import { Switch } from "../ui/switch";
+import { FollowSwitch, type FollowSwitchProps } from "./FollowSwitch";
 import { outText, type Seat, type SeatView } from "../../game/race";
 
 interface SeatBarProps {
@@ -16,7 +16,7 @@ interface SeatBarProps {
 	/** On a shared device "mine" says nothing, so this is whose turn it is */
 	backTo?: string;
 	/** While waiting: does this screen show what the current player sees? Left out on your own turn */
-	follow?: { isOn: boolean; onChange: (isOn: boolean) => void };
+	follow?: FollowSwitchProps;
 }
 
 /**
@@ -29,13 +29,7 @@ export function SeatBar({ seat, isMine, pane, onPaneChange, heartLimit, onBack, 
 	const missedCount = seat.missed?.length ?? 0;
 	const heartsLeft = Math.max(0, heartLimit - (seat.heartsLost ?? 0));
 	const out = outText(seat);
-	// Inside a <label>, so that a click on the words works too.
-	const followSwitch = follow && (
-		<label className="flex cursor-pointer items-center gap-2 whitespace-nowrap text-xs font-medium">
-			<Switch checked={follow.isOn} onCheckedChange={follow.onChange} />
-			Follow their moves
-		</label>
-	);
+	const followSwitch = follow && <FollowSwitch {...follow} />;
 
 	return (
 		// flex-wrap: on a phone the switches go to a second row
